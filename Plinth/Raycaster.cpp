@@ -69,6 +69,16 @@ static auto IsWithinPlayerLight(player const& player, point_i cell) -> bool
     return toCell.length_squared() <= range * range;
 }
 
+// adds `add`, scaled by t, to a pixel
+static auto AddPixel(u32 px, u32 add, f64 t) -> u32
+{
+    u32 const w {static_cast<u32>(std::clamp(t, 0.0, 1.0) * 256.0)};
+    u32 const r {std::min((px & 0xFFu) + (((add & 0xFFu) * w) >> 8), 255u)};
+    u32 const g {std::min(((px >> 8) & 0xFFu) + ((((add >> 8) & 0xFFu) * w) >> 8), 255u)};
+    u32 const b {std::min(((px >> 16) & 0xFFu) + ((((add >> 16) & 0xFFu) * w) >> 8), 255u)};
+    return PackABGR(static_cast<u8>(r), static_cast<u8>(g), static_cast<u8>(b));
+}
+
 // whether a floor shows in its own glow color, whatever the light
 static auto IsSelfLit(cell_surface const& surface) -> bool { return surface.FloorSelfGlow && surface.FloorEmissive > 0.0; }
 
@@ -129,6 +139,7 @@ auto raycaster::draw(level& level, player const& player) -> std::span<u32>
     draw_sprites(frame);
     draw_voxel_objects(frame);
     draw_motes(frame);
+    draw_beams(frame);
 
     return _screen;
 }
@@ -846,14 +857,6 @@ void raycaster::draw_motes(frame const& frame)
     auto const& player {frame.Player};
     auto const& camera {frame.Camera};
 
-    static auto add_pixel {[](u32 px, u32 add, f64 t) -> u32 {
-        u32 const w {static_cast<u32>(std::clamp(t, 0.0, 1.0) * 256.0)};
-        u32 const r {std::min((px & 0xFFu) + (((add & 0xFFu) * w) >> 8), 255u)};
-        u32 const g {std::min(((px >> 8) & 0xFFu) + ((((add >> 8) & 0xFFu) * w) >> 8), 255u)};
-        u32 const b {std::min(((px >> 16) & 0xFFu) + ((((add >> 16) & 0xFFu) * w) >> 8), 255u)};
-        return PackABGR(static_cast<u8>(r), static_cast<u8>(g), static_cast<u8>(b));
-    }};
-
     static auto frac {[](f64 v) -> f64 { return v - std::floor(v); }};
 
     f64 const t {static_cast<f64>(level.time().count()) / 1000.0};
@@ -936,10 +939,143 @@ void raycaster::draw_motes(frame const& frame)
                         usize const idx {PixelIndex(_screenSize.Width, px, py)};
                         if (depth >= _objectDepthBuffer[idx]) { continue; }
 
-                        screenBuf[idx] = motes.Additive ? add_pixel(screenBuf[idx], moteColor, alpha) : BlendPixel(screenBuf[idx], moteColor, alpha);
+                        screenBuf[idx] = motes.Additive ? AddPixel(screenBuf[idx], moteColor, alpha) : BlendPixel(screenBuf[idx], moteColor, alpha);
                     }
                 }
             }
         }
     }
+}
+
+void raycaster::draw_beams(frame const& frame)
+{
+    constexpr static f64 NEAR_DEPTH {0.05};
+    constexpr static f64 MIN_PIXEL_RADIUS {0.75}; // a beam is never thinner than this many pixels, so far away it does not break up
+
+    // a beam, clipped to the front of the camera and projected
+    struct beam_view {
+        light_beam Beam;
+        point3_d   Start;
+        point3_d   Segment;
+        f64        SegmentLenSq {};
+        color_d    Base;
+        f64        NearestDepth {};
+        f64        Pad {}; // how far the glow reaches around its line on screen
+        f64        Ax {}, Ay {}, Bx {}, By {};
+        i32        Left {}, Right {};
+    };
+
+    auto const& player {frame.Player};
+    auto const& camera {frame.Camera};
+
+    std::vector<beam_view> views;
+    for (auto const& go : frame.Level.objects()) {
+        auto const placed {world_beam(go)};
+        if (!placed) { continue; }
+
+        auto const& beam {*placed};
+
+        // the part of the beam in front of the camera
+        point3_d a {beam.Start};
+        point3_d b {beam.End};
+
+        f64 const depthA {camera.project(a.xy()).Depth};
+        f64 const depthB {camera.project(b.xy()).Depth};
+        if (depthA <= NEAR_DEPTH && depthB <= NEAR_DEPTH) { continue; }
+        if (depthA <= NEAR_DEPTH) {
+            a = a + ((b - a) * ((NEAR_DEPTH - depthA) / (depthB - depthA)));
+        } else if (depthB <= NEAR_DEPTH) {
+            b = b + ((a - b) * ((NEAR_DEPTH - depthB) / (depthA - depthB)));
+        }
+
+        point3_d const seg {b - a};
+        f64 const      segLenSq {seg.length_squared()};
+        if (segLenSq < 1e-12) { continue; }
+
+        // where it lands on screen
+        auto const pa {camera.project(a.xy())};
+        auto const pb {camera.project(b.xy())};
+
+        beam_view view {.Beam         = beam,
+                        .Start        = a,
+                        .Segment      = seg,
+                        .SegmentLenSq = segLenSq,
+                        .Base         = {.R = beam.Color.R / 255.0, .G = beam.Color.G / 255.0, .B = beam.Color.B / 255.0},
+                        .NearestDepth = std::min(pa.Depth, pb.Depth),
+                        .Pad          = (beam.Radius * std::max(pa.Scale, pb.Scale)) + (2.0 * MIN_PIXEL_RADIUS),
+                        .Ax           = pa.ScreenX,
+                        .Ay           = camera.screen_y(a.Z, pa),
+                        .Bx           = pb.ScreenX,
+                        .By           = camera.screen_y(b.Z, pb)};
+        view.Left  = std::clamp(static_cast<i32>(std::floor(std::min(view.Ax, view.Bx) - view.Pad)), 0, _screenSize.Width);
+        view.Right = std::clamp(static_cast<i32>(std::ceil(std::max(view.Ax, view.Bx) + view.Pad)), 0, _screenSize.Width);
+        if (view.Left < view.Right) { views.push_back(view); }
+    }
+    if (views.empty()) { return; }
+
+    i32 const left {std::ranges::min(views, {}, &beam_view::Left).Left};
+    i32 const right {std::ranges::max(views, {}, &beam_view::Right).Right};
+
+    u32*           screenBuf {_screen.data()};
+    point3_d const eye {point3_d::Lift(player.Position, player.EyeZ)};
+
+    _taskManager.run_parallel([&](par_task const& ctx) {
+        for (i32 x {left + static_cast<i32>(ctx.Start)}; x < left + static_cast<i32>(ctx.End); ++x) {
+            auto const rayDir2D {ComputeCameraRayDir(x, _screenSize.Width, player)};
+
+            for (auto const& v : views) {
+                if (x < v.Left || x >= v.Right) { continue; }
+                if (v.NearestDepth >= _wallDepthBuffer[x]) { continue; } // the whole beam is behind the wall of this column
+
+                // the rows of this column that the beam's line crosses, give or take its width
+                f64 yFrom {std::min(v.Ay, v.By) - v.Pad};
+                f64 yTo {std::max(v.Ay, v.By) + v.Pad};
+                if (std::abs(v.Bx - v.Ax) > 1e-6) {
+                    f64 const  slope {std::abs(v.By - v.Ay) / std::abs(v.Bx - v.Ax)};
+                    auto const line_y {[&](f64 sx) { return v.Ay + (std::clamp((sx - v.Ax) / (v.Bx - v.Ax), 0.0, 1.0) * (v.By - v.Ay)); }};
+                    f64 const  half {v.Pad * std::sqrt(1.0 + (slope * slope))};
+                    yFrom = std::min(line_y(x), line_y(x + 1.0)) - half;
+                    yTo   = std::max(line_y(x), line_y(x + 1.0)) + half;
+                }
+
+                i32 const top {std::max(static_cast<i32>(std::floor(yFrom)), 0)};
+                i32 const bottom {std::min(static_cast<i32>(std::ceil(yTo)), _screenSize.Height)};
+
+                for (i32 y {top}; y < bottom; ++y) {
+                    // the view ray of this pixel: its parameter is the depth, as in the depth buffers
+                    point3_d const dir {.X = rayDir2D.X, .Y = rayDir2D.Y, .Z = (frame.CenterY - (y + 0.5)) / _projPlaneDist};
+
+                    // the point of the beam nearest to the ray, then the point of the ray nearest to that
+                    point3_d const toEye {eye - v.Start};
+                    f64 const      dd {dir.dot(dir)};
+                    f64 const      ds {dir.dot(v.Segment)};
+                    f64 const      de {dir.dot(toEye)};
+                    f64 const      se {v.Segment.dot(toEye)};
+                    f64 const      denom {(dd * v.SegmentLenSq) - (ds * ds)};
+
+                    f64 const along {denom > 1e-9 * dd * v.SegmentLenSq ? ((dd * se) - (ds * de)) / denom : se / v.SegmentLenSq};
+                    f64 const u {std::clamp(along, 0.0, 1.0)};
+
+                    point3_d const onBeam {v.Start + (v.Segment * u)};
+                    f64 const      depth {(onBeam - eye).dot(dir) / dd};
+                    if (depth <= 0.0) { continue; }
+
+                    usize const idx {PixelIndex(_screenSize.Width, x, y)};
+                    if (depth >= _objectDepthBuffer[idx]) { continue; } // behind a wall, an object or the floor
+
+                    f64 const radius {std::max(v.Beam.Radius, MIN_PIXEL_RADIUS * depth / _projPlaneDist)};
+                    f64 const dist {((eye + (dir * depth)) - onBeam).length()};
+                    if (dist >= radius) { continue; }
+
+                    // soft glow with a hot core
+                    f64 const fade {1.0 - (dist / radius)};
+                    f64 const glow {fade * fade};
+                    f64 const core {glow * glow};
+
+                    screenBuf[idx] = AddPixel(screenBuf[idx], ApplyTint(255, 255, 255, v.Base.lerp(color_d {.R = 1.0, .G = 1.0, .B = 1.0}, core)), glow * v.Beam.Intensity);
+                }
+            }
+        }
+    },
+                              right - left);
 }

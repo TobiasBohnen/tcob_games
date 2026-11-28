@@ -13,6 +13,7 @@
 #include <variant>
 
 #include "Common.hpp"
+#include "Lighting.hpp"
 #include "Voxel.hpp"
 
 ////////////////////////////////////////////////////////////
@@ -176,6 +177,8 @@ auto object_base::sprite() const -> sprite_object const* { return std::get_if<sp
 auto object_base::sprite() -> sprite_object* { return std::get_if<sprite_object>(&_visual); }
 auto object_base::voxel() const -> voxel_object const* { return std::get_if<voxel_object>(&_visual); }
 auto object_base::voxel() -> voxel_object* { return std::get_if<voxel_object>(&_visual); }
+auto object_base::beam() const -> light_beam const* { return std::get_if<light_beam>(&_visual); }
+auto object_base::beam() -> light_beam* { return std::get_if<light_beam>(&_visual); }
 
 ////////////////////////////////////////////////////////////
 
@@ -243,6 +246,18 @@ auto world_light(level_object const& o) -> std::optional<dynamic_light>
         }
     },
                       o);
+}
+
+auto world_beam(level_object const& o) -> std::optional<light_beam>
+{
+    auto const& base {base_of(o)};
+    auto const* beam {base.beam()};
+    if (!beam) { return std::nullopt; }
+
+    auto placed {*beam};
+    placed.Start = base.world_position() + beam->Start;
+    placed.End   = base.world_position() + beam->End;
+    return placed;
 }
 
 static auto OverlapsSolid(object_base const& self, solid const& body, point_d from, point_d to, f64 radius, std::optional<f64> z) -> bool

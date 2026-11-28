@@ -59,6 +59,21 @@ struct cell_light {
 
 ////////////////////////////////////////////////////////////
 
+// a visible shaft of light between two points, like a laser. As the visual of an object, Start and End are offsets from the object's
+// world position (see world_beam), in the lighting they are placed in the world.
+struct light_beam {
+    point3_d Start {};
+    point3_d End {};
+    f64      Radius {0.03};   // world units, where the glow has faded out
+    color    Color {colors::Red};
+    f64      Intensity {1.0};
+    f64      GlowRange {0.0}; // cells: how far it lights its surroundings, see lighting::glow_at; 0: not at all
+
+    friend auto operator==(light_beam const&, light_beam const&) -> bool = default;
+};
+
+////////////////////////////////////////////////////////////
+
 // who looks: where doors are seen from, and the light the viewer carries
 struct light_viewer {
     point_d      Position {};
@@ -129,6 +144,7 @@ public:
     void update(level const& lvl, usize losSamples);
 
     auto lights() const -> std::span<light_params const>;
+
     auto lights_at(point_i map) const -> std::span<cell_light const>;
 
     // the lights of the pixels of a stretch of surface in one cell (floors, ceilings), tested per pixel
@@ -150,6 +166,7 @@ private:
     std::vector<color_d>                 _glow;    // per cell: the light of the emissive floors around
     std::vector<dynamic_light>           _lights;
     std::vector<light_params>            _params;  // per light, same order
+    std::vector<light_beam>              _beams;   // the beams of the objects, placed in the world: when they change, the glow is stale
     std::vector<std::vector<cell_light>> _cellLights;
     usize                                _losSamples {0};
     bool                                 _dirty {true};

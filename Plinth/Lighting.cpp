@@ -11,6 +11,7 @@
 #include <numbers>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "CellWalk.hpp"
@@ -36,10 +37,20 @@ lighting::lighting()
 
 void lighting::update(level const& lvl, usize losSamples)
 {
-    if (_dirty) {
-        rebuild_blocking(lvl);
-        rebuild_glow(lvl);
+    bool glowStale {_dirty};
+    if (_dirty) { rebuild_blocking(lvl); }
+
+    // the beams of the objects, placed in the world; a change means the glow is stale
+    std::vector<light_beam> beams;
+    for (auto const& go : lvl.objects()) {
+        if (auto const beam {world_beam(go)}) { beams.push_back(*beam); }
     }
+    if (beams != _beams) {
+        _beams    = std::move(beams);
+        glowStale = true;
+    }
+
+    if (glowStale) { rebuild_glow(lvl); }
 
     constexpr static f64 CELL_DIAGONAL_HALF {std::numbers::sqrt2 / 2}; // max distance from a cell's center to its farthest corner
     constexpr static f64 MIN_CELL_LIGHT {1.0 / 512.0};                 // a light weaker than this, at the nearest point of a cell, is not worth listing for it
@@ -183,9 +194,8 @@ auto lighting::lights_at(point_i map) const -> std::span<cell_light const>
 }
 
 static constexpr f64 INV_255 {1.0 / 255.0};
-
 // where a surface inside a blocking cell (a door) is seen from: just outside the cell, on the way to the viewer
-static auto ViewerSide(point_d pos, point_d viewer) -> point_d
+static auto          ViewerSide(point_d pos, point_d viewer) -> point_d
 {
     point_d const diff {viewer - pos};
     f64 const     dist {diff.length()};
@@ -335,8 +345,8 @@ void lighting::rebuild_blocking(level const& lvl)
     }
 }
 
-// The light of emissive floors: every open cell whose floor has a FloorEmissive and a FloorGlowRange spreads its FloorGlowColor over
-// the open cells around it, with a smooth falloff and only where it can see them.
+// The glow: emissive floors (every open cell whose floor has a FloorEmissive and a FloorGlowRange spreads its FloorGlowColor) and light
+// beams with a GlowRange spread their light over the open cells around them, with a smooth falloff and only where they can see them.
 void lighting::rebuild_glow(level const& lvl)
 {
     auto const& map {lvl.map()};
@@ -344,11 +354,10 @@ void lighting::rebuild_glow(level const& lvl)
     _glow.assign(static_cast<usize>(MAP_WIDTH) * MAP_HEIGHT, color_d {});
     bool any {false};
 
-    auto const spread {[&](point_i source, cell_surface const& floor) {
+    auto const spread {[&](point_i source, color_d const& emitted, f64 range) {
         any = true;
-        color_d const emitted {color_d {.R = floor.FloorGlowColor.R * INV_255, .G = floor.FloorGlowColor.G * INV_255, .B = floor.FloorGlowColor.B * INV_255} * (floor.FloorEmissive * GLOW_INTENSITY)};
-        f64 const     rangeSq {floor.FloorGlowRange * floor.FloorGlowRange};
-        i32 const     reach {static_cast<i32>(std::ceil(floor.FloorGlowRange))};
+        f64 const rangeSq {range * range};
+        i32 const reach {static_cast<i32>(std::ceil(range))};
 
         for (i32 dy {-reach}; dy <= reach; ++dy) {
             for (i32 dx {-reach}; dx <= reach; ++dx) {
@@ -374,7 +383,29 @@ void lighting::rebuild_glow(level const& lvl)
             if (_blocked[PixelIndex(MAP_WIDTH, cx, cy)] != 0) { continue; }
 
             auto const floor {map.surface_at(cell)};
-            if (floor.FloorEmissive > 0.0 && floor.FloorGlowRange > 0.0) { spread(cell, floor); }
+            if (floor.FloorEmissive > 0.0 && floor.FloorGlowRange > 0.0) {
+                color_d const color {.R = floor.FloorGlowColor.R * INV_255, .G = floor.FloorGlowColor.G * INV_255, .B = floor.FloorGlowColor.B * INV_255};
+                spread(cell, color * (floor.FloorEmissive * GLOW_INTENSITY), floor.FloorGlowRange);
+            }
+        }
+    }
+
+    // a beam spreads from points along its length, each standing for the part of the beam around it
+    constexpr static f64 BEAM_SAMPLE_SPACING {0.5};
+    for (auto const& beam : _beams) {
+        if (beam.GlowRange <= 0.0 || beam.Intensity <= 0.0) { continue; }
+
+        point3_d const seg {beam.End - beam.Start};
+        f64 const      length {seg.length()};
+        i32 const      samples {std::max(1, static_cast<i32>(std::ceil(length / BEAM_SAMPLE_SPACING)))};
+        f64 const      part {length / samples};
+
+        color_d const color {.R = beam.Color.R * INV_255, .G = beam.Color.G * INV_255, .B = beam.Color.B * INV_255};
+        for (i32 i {0}; i < samples; ++i) {
+            point_i const cell {WorldToCell((beam.Start + (seg * ((i + 0.5) / samples))).xy())};
+            if (!map_grid::Size.contains(cell) || _blocked[PixelIndex(MAP_WIDTH, cell.X, cell.Y)] != 0) { continue; }
+
+            spread(cell, color * (beam.Intensity * GLOW_INTENSITY * std::max(part, 0.05)), beam.GlowRange);
         }
     }
 

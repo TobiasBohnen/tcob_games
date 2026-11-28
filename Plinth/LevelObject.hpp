@@ -68,7 +68,7 @@ public:
     auto filled_at(point3_d worldPos, point_d pos, f64 z) const -> bool;
 };
 
-using object_visual = std::variant<std::monostate, sprite_object, voxel_object>;
+using object_visual = std::variant<std::monostate, sprite_object, voxel_object, light_beam>; // a beam's Start and End are offsets from the object's world position
 
 ////////////////////////////////////////////////////////////
 
@@ -113,6 +113,8 @@ public:
     auto sprite() -> sprite_object*;
     auto voxel() const -> voxel_object const*;
     auto voxel() -> voxel_object*;
+    auto beam() const -> light_beam const*;
+    auto beam() -> light_beam*;
 
 protected:
     object_base(uid id, object_desc const& desc);
@@ -202,6 +204,9 @@ auto is_flying(level_object const& o) -> bool;
 
 // the object's light placed in the world: Position is the owner's world position plus the light's offset; empty for kinds without a light
 auto world_light(level_object const& o) -> std::optional<dynamic_light>;
+
+// the object's beam placed in the world: Start and End are offsets from the owner's world position; empty for objects without a beam
+auto world_beam(level_object const& o) -> std::optional<light_beam>;
 
 // whether the move from -> to of a circle with `radius` runs into the object; voxel objects are tested against their voxels at height z
 auto overlaps(level_object const& o, point_d from, point_d to, f64 radius, std::optional<f64> z) -> bool;
