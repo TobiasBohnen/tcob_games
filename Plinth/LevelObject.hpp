@@ -68,7 +68,7 @@ public:
     auto filled_at(point3_d worldPos, point_d pos, f64 z) const -> bool;
 };
 
-using object_visual = std::variant<std::monostate, sprite_object, voxel_object, light_beam>; // a beam's Start and End are offsets from the object's world position
+using object_visual = std::variant<std::monostate, sprite_object, voxel_object>;
 
 ////////////////////////////////////////////////////////////
 
@@ -113,8 +113,6 @@ public:
     auto sprite() -> sprite_object*;
     auto voxel() const -> voxel_object const*;
     auto voxel() -> voxel_object*;
-    auto beam() const -> light_beam const*;
-    auto beam() -> light_beam*;
 
 protected:
     object_base(uid id, object_desc const& desc);
@@ -193,9 +191,31 @@ public:
     static constexpr auto flying() -> bool { return false; }
 };
 
+// how a beam travels: a segment of fixed Length runs from the object along the path to Goal and can fork on the way
+struct beam_motion {
+    point3_d Goal;             // end of the path, relative to the object (the path starts at the object)
+    f64      Length {1.5};     // length of the travelling segment
+    f64      Speed {20.0};     // units per second
+    f64      ForkChance {0.0}; // forks per second while the head is travelling
+    f64      ForkSpread {0.7}; // largest angle of a fork against the path, radians
+    i32      Forks {0};        // generations of forks left; a child gets one less
+};
+
+// a light shaft: static, or a segment that travels (see beam_motion)
+class beam_object final : public object_base, public solid {
+public:
+    beam_object(uid id, object_desc const& desc, light_beam const& look, std::optional<beam_motion> motion = std::nullopt);
+
+    light_beam                 Look;            // Start and End: offsets from the object's world position
+    std::optional<beam_motion> Motion;          // empty: a static beam
+    f64                        Travelled {0.0}; // how far the head has come along the path
+
+    static constexpr auto flying() -> bool { return true; }
+};
+
 ////////////////////////////////////////////////////////////
 
-using level_object = std::variant<enemy, pickup, object, projectile>;
+using level_object = std::variant<enemy, pickup, object, projectile, beam_object>;
 
 auto base_of(level_object& o) -> object_base&;
 auto base_of(level_object const& o) -> object_base const&;

@@ -75,10 +75,19 @@ public:
     auto sky() const -> ::sky const&;
 
 private:
+    // a beam forked off a travelling beam, spawned once the update loop is done
+    struct beam_fork {
+        object_desc Desc;
+        light_beam  Look;
+        beam_motion Motion;
+    };
+
     auto floor_z_at(point_d pos) const -> f64; // absolute height of the floor under a position
     void set_floor_height(level_object& o) const;
 
     auto find_blocker(point_d from, point_d to, f64 radius, f64 z, bool flying, uid ignore) const -> std::optional<blocker>;
+
+    void update_beam(beam_object& beam, std::vector<beam_fork>& forks, std::vector<collision_event>& collisions, f64 dt);
 
     ::map      _map;
     ::motes    _motes;

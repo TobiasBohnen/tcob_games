@@ -289,36 +289,6 @@ void Plinth::on_fixed_update(milliseconds /* deltaTime */)
 
 void Plinth::on_update(milliseconds deltaTime)
 {
-    // beams travel along their direction: the head stops at the first wall, the tail follows until it reaches the head
-    constexpr f64 BEAM_SPEED {20.0}; // units per second
-    constexpr f64 BEAM_STEP {0.1};
-    f64 const     move {BEAM_SPEED * std::chrono::duration<f64> {deltaTime}.count()};
-
-    for (auto& o : _level->objects()) {
-        auto* const beam {base_of(o).beam()};
-        if (!beam) { continue; }
-
-        point3_d const rest {beam->End - beam->Start};
-        f64 const      length {rest.length()};
-        if (length < 1e-9) { continue; } // already collapsed, the lifetime removes it
-
-        point3_d const dir {rest * (1.0 / length)};
-        point_d const  origin {base_of(o).world_position().xy()};
-
-        // head: forward in small steps until a wall is ahead
-        for (f64 advanced {0.0}; advanced < move;) {
-            f64 const      step {std::min(BEAM_STEP, move - advanced)};
-            point3_d const next {beam->End + (dir * step)};
-            if (_level->map().is_blocking_light(WorldToCell(origin + next.xy()))) { break; }
-            beam->End = next;
-            advanced += step;
-        }
-
-        // tail: same speed, but never past the head
-        f64 const remaining {(beam->End - beam->Start).dot(dir)};
-        beam->Start = beam->Start + (dir * std::min(move, remaining));
-    }
-
     move_player(deltaTime);
     _player.update(deltaTime);
     _level->update(deltaTime, _quality.LightLosSamples, _player);
@@ -586,11 +556,15 @@ void Plinth::on_mouse_button_down(input::mouse::button_event const& ev)
             end = end + (dir * STEP);
         }
 
-        _level->spawn_object<object>({.Name     = "beam",
-                                      .Position = point3_d::Lift(start, _player.EyeZ - 0.15),
-                                      .Visual   = light_beam {.End = point3_d::Lift(end - start, 0.0), .GlowRange = 3.0},
-                                      .LifeTime = 3s},
-                                     0.0);
+        _level->spawn_object<beam_object>({.Name     = "beam",
+                                           .Position = point3_d::Lift(start, _player.EyeZ - 0.15),
+                                           .LifeTime = 3s},
+                                          light_beam {.GlowRange = 3.0},
+                                          beam_motion {.Goal       = point3_d::Lift(end - start, 0.0),
+                                                       .Length     = 1.5,
+                                                       .Speed      = 20.0,
+                                                       .ForkChance = 12.0,
+                                                       .Forks      = 1});
     }
 }
 

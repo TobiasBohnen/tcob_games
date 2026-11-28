@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <concepts>
 #include <cstdlib>
@@ -57,6 +58,7 @@ void level::update(milliseconds deltaTime, i32 lightLosSamples, player& player)
     if (_map.light_changed()) { _lighting.invalidate(); }
 
     std::vector<collision_event> collisions;
+    std::vector<beam_fork>       forks;
 
     for (auto& obj : _objects) {
         // only what moves by itself and collides is stepped
@@ -67,7 +69,10 @@ void level::update(milliseconds deltaTime, i32 lightLosSamples, player& player)
             x.age(deltaTime);
             if (x.dead()) { return; }
 
-            if constexpr (std::derived_from<kind, movable> && std::derived_from<kind, solid>) {
+            if constexpr (std::same_as<kind, beam_object>) {
+                update_beam(x, forks, collisions, dt);
+                return;
+            } else if constexpr (std::derived_from<kind, movable> && std::derived_from<kind, solid>) {
                 auto const oldPos {x.position().xy()};
                 auto const newPos {oldPos + x.Direction * dt};
                 if (newPos == oldPos) { return; }
@@ -89,6 +94,7 @@ void level::update(milliseconds deltaTime, i32 lightLosSamples, player& player)
         },
                    obj);
     }
+    for (auto const& fork : forks) { spawn_object<beam_object>(fork.Desc, fork.Look, fork.Motion); }
 
     // after the loop, so a handler can spawn or kill objects; whatever it kills is removed right below
     if (!collisions.empty()) { Collisions(collisions); }
@@ -185,6 +191,64 @@ auto level::find_blocker(point_d from, point_d to, f64 radius, f64 z, bool flyin
     if (other != _objects.end()) { return blocker {.Kind = block_kind::Object, .Object = base_of(*other).id()}; }
 
     return std::nullopt;
+}
+
+void level::update_beam(beam_object& beam, std::vector<beam_fork>& forks, std::vector<collision_event>& collisions, f64 dt)
+{
+    constexpr f64 FORK_STEP {0.1};
+    constexpr f64 MAX_FORK_LENGTH {4.0};
+
+    if (!beam.Motion) { return; } // static
+    auto& motion {*beam.Motion};
+
+    f64 const total {motion.Goal.length()};
+    if (total < 1e-9) { return; }
+    point3_d const dir {motion.Goal * (1.0 / total)};
+    point3_d const origin {beam.world_position()};
+
+    // the head moves along the path
+    f64 const previous {std::min(beam.Travelled, total)};
+    beam.Travelled += motion.Speed * dt;
+    f64 const head {std::min(beam.Travelled, total)};
+
+    // the head runs into something: the path ends there
+    if (head > previous) {
+        point_d const oldPos {origin.xy() + (dir.xy() * previous)};
+        point_d const newPos {origin.xy() + (dir.xy() * head)};
+        if (auto const hit {find_blocker(oldPos, newPos, beam.Look.Radius, origin.Z + (dir.Z * head), true, beam.id())}) {
+            collisions.push_back({.Id = beam.id(), .By = *hit, .At = oldPos});
+            motion.Goal = dir * head;
+        }
+    }
+
+    // the tail trails the head by Length
+    f64 const end {motion.Goal.length()};
+    f64 const tail {std::clamp(beam.Travelled - motion.Length, 0.0, end)};
+    beam.Look.End   = dir * head;
+    beam.Look.Start = dir * tail;
+
+    // fork off a child from the head
+    static rng gen;
+    if (motion.Forks <= 0 || head >= end) { return; }
+    if (gen(0.0, 1.0) >= motion.ForkChance * dt) { return; }
+
+    f64 const      angle {gen(-motion.ForkSpread, motion.ForkSpread)};
+    point_d const  forkDir {(dir.X * std::cos(angle)) - (dir.Y * std::sin(angle)), (dir.X * std::sin(angle)) + (dir.Y * std::cos(angle))};
+    point3_d const forkOrigin {origin + beam.Look.End};
+
+    f64 reach {0.0};
+    while (reach < MAX_FORK_LENGTH && !_map.is_blocking_light(WorldToCell(forkOrigin.xy() + (forkDir * (reach + FORK_STEP))))) { reach += FORK_STEP; }
+    if (reach < FORK_STEP) { return; }
+
+    beam_fork fork {.Desc = {}, .Look = beam.Look, .Motion = motion};
+    fork.Desc.Name     = "beam fork";
+    fork.Desc.Position = forkOrigin;
+    fork.Desc.LifeTime = std::chrono::duration_cast<milliseconds>(std::chrono::duration<f64> {(reach + motion.Length) / motion.Speed});
+    fork.Look.Start    = {};
+    fork.Look.End      = {};
+    fork.Motion.Goal   = point3_d::Lift(forkDir * reach, 0.0);
+    fork.Motion.Forks  = motion.Forks - 1;
+    forks.push_back(fork);
 }
 
 auto level::find_object(uid id) -> level_object*
