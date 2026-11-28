@@ -69,6 +69,9 @@ static auto IsWithinPlayerLight(player const& player, point_i cell) -> bool
     return toCell.length_squared() <= range * range;
 }
 
+// whether a floor shows in its own glow color, whatever the light
+static auto IsSelfLit(cell_surface const& surface) -> bool { return surface.FloorSelfGlow && surface.FloorEmissive > 0.0; }
+
 // whether a surface lit with this tint is bright enough to be made out on screen
 static auto IsVisiblyLit(color_d tint, f64 minLight = SEEN_MIN_LIGHT) -> bool { return std::max({tint.R, tint.G, tint.B}) >= minLight; }
 
@@ -148,21 +151,21 @@ auto raycaster::accumulate_light(frame const& frame, point_d const& surfacePos, 
     return lighting.accumulate(lighting.span_in_cell(cell, lightMask), frame.Level.map(), frame.Viewer, surfacePos, surfaceZ);
 }
 
-void raycaster::draw_surface_pixel(frame const& frame, surface_pixel const& surfacePixel)
+void raycaster::draw_texel(frame const& frame, lit_texel const& texel)
 {
     constexpr static f64 DITHER_MIN_DIST_SQ {0.5}; // closer than this, surfaces are drawn smooth
 
     auto const& player {frame.Player};
 
-    auto tint {surfacePixel.Light * surfacePixel.Shade};
-    if (surfacePixel.Emissive > 0.0) { tint = tint.lerp(surfacePixel.EmissiveColor, surfacePixel.Emissive); } // glows by itself in its own color, not lit by the level
+    auto tint {texel.Light * texel.Shade};
+    if (texel.Glow > 0.0) { tint = tint.lerp(texel.GlowColor, texel.Glow); } // glows by itself, not lit by the level
 
-    auto const toSurface {surfacePixel.SurfacePos - player.Position};
+    auto const toSurface {texel.WorldPos - player.Position};
     bool const close {toSurface.length_squared() < DITHER_MIN_DIST_SQ};
-    auto const ditheredTint {close || !_quality.Dithering ? tint : DitherTint(tint, surfacePixel.X, surfacePixel.Y)};
+    auto const ditheredTint {close || !_quality.Dithering ? tint : DitherTint(tint, texel.Column, texel.Row)};
 
     u32* screenBuf {_screen.data()};
-    CopyPixel(screenBuf, PixelIndex(_screenSize.Width, surfacePixel.X, surfacePixel.Y), surfacePixel.Tex, surfacePixel.SrcIdx, ditheredTint);
+    CopyPixel(screenBuf, PixelIndex(_screenSize.Width, texel.Column, texel.Row), texel.Texture, texel.Offset, ditheredTint);
 }
 
 void raycaster::draw_columns(frame const& frame, i32 columnStart, i32 columnEnd)
@@ -296,15 +299,7 @@ void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
             f64 const z {height_at(y)};
             i32 const texY {(WALL_SIZE.Height - 1) - (static_cast<i32>(std::floor(z * WALL_SIZE.Height)) & (WALL_SIZE.Height - 1))};
 
-            auto const          light {ramp.at(y, [&](i32 row) { return lighting.accumulate(lights, map, frame.Viewer, litPos, height_at(row)); })};
-            surface_pixel const srfPix {.X          = col.X,
-                                        .Y          = y,
-                                        .Tex        = tex,
-                                        .SrcIdx     = TexelOffset(texX, texY, WALL_SIZE.Width),
-                                        .SurfacePos = litPos,
-                                        .Light      = light,
-                                        .Shade      = 1.0};
-            draw_surface_pixel(frame, srfPix);
+            draw_texel(frame, {.Column = col.X, .Row = y, .Texture = tex, .Offset = TexelOffset(texX, texY, WALL_SIZE.Width), .WorldPos = litPos, .Light = ramp.at(y, [&](i32 row) { return lighting.accumulate(lights, map, frame.Viewer, litPos, height_at(row)); })});
             _objectDepthBuffer[pixel_index(y)] = t;
         }
 
@@ -385,7 +380,7 @@ void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
         }};
 
         // a floor can glow by itself, in the color it spreads around
-        f64 const     emissive {isFloor ? surface.FloorEmissive : 0.0};
+        bool const    selfLit {isFloor && IsSelfLit(surface)};
         color_d const glowColor {.R = surface.FloorGlowColor.R / 255.0, .G = surface.FloorGlowColor.G / 255.0, .B = surface.FloorGlowColor.B / 255.0};
 
         light_ramp ramp {from, to - 1, LIGHT_ROW_STEP};
@@ -398,24 +393,15 @@ void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
             i32 const texX {WrapTexel(pos.X, WALL_SIZE.Width)};
             i32 const texY {WrapTexel(pos.Y, WALL_SIZE.Height)};
 
-            auto const          tint {ramp.at(y, light_at_row)};
-            surface_pixel const srfPix {.X             = col.X,
-                                        .Y             = y,
-                                        .Tex           = tex,
-                                        .SrcIdx        = TexelOffset(texX, texY, WALL_SIZE.Width),
-                                        .SurfacePos    = pos,
-                                        .Light         = tint,
-                                        .Shade         = 1.0,
-                                        .Emissive      = emissive,
-                                        .EmissiveColor = surface.FloorSelfGlow ? glowColor : tint};
-            draw_surface_pixel(frame, srfPix);
+            draw_texel(frame, {.Column = col.X, .Row = y, .Texture = tex, .Offset = TexelOffset(texX, texY, WALL_SIZE.Width), .WorldPos = pos, .Light = ramp.at(y, light_at_row), .Glow = selfLit ? surface.FloorEmissive : 0.0, .GlowColor = glowColor});
             _objectDepthBuffer[pixel_index(y)] = t;
 
             u32& pixel {screenBuf[pixel_index(y)]};
 
+            // (a floor that glows by itself casts no shadow on itself)
             // distance to the nearest wall: along the ray for the wall that was hit (doors, diagonals), and to the solid
             // neighbour cells, so the shadow keeps its width at an angle and follows corners
-            if (_quality.ContactShadows && (walls != 0 || col.Hit.Distance - t < CONTACT_SHADOW_WIDTH)) {
+            if (_quality.ContactShadows && !selfLit && (walls != 0 || col.Hit.Distance - t < CONTACT_SHADOW_WIDTH)) {
                 f64 const fx {pos.X - cell.X};
                 f64 const fy {pos.Y - cell.Y};
 
@@ -509,7 +495,7 @@ void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
         if (col.Bottom < bottomBefore || col.Top > topBefore) {
             point_d const center {cell.X + 0.5, cell.Y + 0.5};
             f64 const     midZ {(HeightAt(slopes.Floor, cell, center) + HeightAt(slopes.Ceiling, cell, center)) * 0.5};
-            if (IsVisiblyLit(light_at(center, midZ))) { map.mark_visible(cell); }
+            if (IsSelfLit(surface) || IsVisiblyLit(light_at(center, midZ))) { map.mark_visible(cell); }
         }
     }
 
@@ -572,15 +558,7 @@ void raycaster::draw_wall_column(frame const& frame, column_hit const& col)
         i32 const texY {((static_cast<i32>(std::floor(texPos)) % WALL_SIZE.Height) + WALL_SIZE.Height) % WALL_SIZE.Height};
         texPos += texStep;
 
-        auto const          light {ramp.at(y, [&](i32 row) { return lighting.accumulate(lights, map, frame.Viewer, surfacePos, height_at(row)); })};
-        surface_pixel const srfPix {.X          = col.X,
-                                    .Y          = y,
-                                    .Tex        = tex,
-                                    .SrcIdx     = TexelOffset(texX, texY, WALL_SIZE.Width),
-                                    .SurfacePos = surfacePos,
-                                    .Light      = light,
-                                    .Shade      = cornerShade};
-        draw_surface_pixel(frame, srfPix);
+        draw_texel(frame, {.Column = col.X, .Row = y, .Texture = tex, .Offset = TexelOffset(texX, texY, WALL_SIZE.Width), .WorldPos = surfacePos, .Light = ramp.at(y, [&](i32 row) { return lighting.accumulate(lights, map, frame.Viewer, surfacePos, height_at(row)); }), .Shade = cornerShade});
         _objectDepthBuffer[PixelIndex(_screenSize.Width, col.X, y)] = hit.Distance;
     }
 }

@@ -35,22 +35,22 @@ private:
 
     struct column_hit;
 
-    auto accumulate_light(frame const& frame, point_d const& surfacePos, f64 surfaceZ, point_i cell, u32 lightMask) const -> color_d;
-
-    struct surface_pixel {
-        isize     X {};
-        isize     Y {};
-        u8 const* Tex {};
-        isize     SrcIdx {};
-        point_d   SurfacePos;
-        color_d   Light;
-        f64       Shade {};
-
-        f64     Emissive      = 0.0;
-        color_d EmissiveColor = {.R = 1.0, .G = 1.0, .B = 1.0};
+    // a texel of a surface and the light it gets, ready to be drawn
+    struct lit_texel {
+        isize     Column {};
+        isize     Row {};
+        u8 const* Texture {nullptr};
+        isize     Offset {};   // byte offset of the texel in the texture
+        point_d   WorldPos {}; // where it is: surfaces near the player are not dithered
+        color_d   Light {};
+        f64       Shade {1.0}; // darkens the light, e.g. near inside corners
+        f64       Glow {0.0};  // 0: shown with its light, 1: shown in GlowColor
+        color_d   GlowColor {.R = 1.0, .G = 1.0, .B = 1.0};
     };
 
-    void draw_surface_pixel(frame const& frame, surface_pixel const& surfacePixel);
+    auto accumulate_light(frame const& frame, point_d const& surfacePos, f64 surfaceZ, point_i cell, u32 lightMask) const -> color_d;
+
+    void draw_texel(frame const& frame, lit_texel const& texel);
 
     void draw_columns(frame const& frame, i32 columnStart, i32 columnEnd);
     void draw_floor_ceiling_column(frame const& frame, column_hit& col);
