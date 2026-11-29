@@ -543,27 +543,21 @@ void Plinth::on_mouse_button_down(input::mouse::button_event const& ev)
     if (ev.Button == input::mouse::button::Left) {
         handle_action(game_action::Fire);
     } else {
-        constexpr f64 STEP {0.1};
-        constexpr f64 BOLT_LENGTH {1.5}; // the beam starts this long, or shorter if a wall is closer
         constexpr f64 FORWARD_OFFSET {0.4};
         constexpr f64 RIGHT_OFFSET {0.2};
 
         point_d const dir {_player.Direction};
         point_d const right {-dir.Y, dir.X};
         point_d const start {_player.Position + (dir * FORWARD_OFFSET) + (right * RIGHT_OFFSET)};
-        point_d       end {start};
-        for (i32 i {0}; i < static_cast<i32>(BOLT_LENGTH / STEP) && !_level->map().is_blocking_light(WorldToCell(end + (dir * STEP))); ++i) {
-            end = end + (dir * STEP);
-        }
 
         _level->spawn_object<beam>({.Name     = "beam",
-                                    .Position = point3_d::Lift(start, _player.EyeZ - 0.15),
-                                    .LifeTime = 3s},
-                                   light_beam {.Color = colors::Blue, .GlowRange = 3.0},
-                                   beam_motion {.Goal       = point3_d::Lift(end - start, 0.0),
+                                    .Position = point3_d::Lift(start, _player.EyeZ - 0.15)},
+                                   light_beam {.GlowRange = 3.0},
+                                   uid {},
+                                   beam_motion {.Direction  = point3_d::Lift(dir, 0.0),
                                                 .Length     = 1.5,
                                                 .Speed      = 20.0,
-                                                .ForkChance = 12.0,
+                                                .ForkChance = 2.0,
                                                 .Forks      = 1});
     }
 }

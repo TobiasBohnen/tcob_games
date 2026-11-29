@@ -191,24 +191,28 @@ public:
     static constexpr auto flying() -> bool { return false; }
 };
 
-// how a beam travels: a segment of fixed Length runs from the object along the path to Goal and can fork on the way
+// how a beam travels: a segment of fixed Length flies from the object along Direction until it runs into something, then it is gone
 struct beam_motion {
-    point3_d Goal;             // end of the path, relative to the object (the path starts at the object)
+    point3_d Direction;        // unit vector
     f64      Length {1.5};     // length of the travelling segment
     f64      Speed {20.0};     // units per second
-    f64      ForkChance {0.0}; // forks per second while the head is travelling
-    f64      ForkSpread {0.7}; // largest angle of a fork against the path, radians
+    f64      ForkChance {0.0}; // forks per second while the head is flying
+    f64      ForkSpread {0.7}; // largest angle of a fork against the direction, radians
     i32      Forks {0};        // generations of forks left; a child gets one less
 };
 
-// a light shaft: static, or a segment that travels (see beam_motion)
-class beam final : public object_base, public solid {
+// a light shaft: static, or a segment that flies (see beam_motion)
+class beam final : public object_base {
 public:
-    beam(uid id, object_desc const& desc, light_beam const& look, std::optional<beam_motion> motion = std::nullopt);
+    beam(uid id, object_desc const& desc, light_beam const& look, uid owner, std::optional<beam_motion> motion = std::nullopt);
 
-    light_beam                 Look;            // Start and End: offsets from the object's world position
-    std::optional<beam_motion> Motion;          // empty: a static beam
-    f64                        Travelled {0.0}; // how far the head has come along the path
+    uid                        Owner {};
+    light_beam                 Look;   // Start and End: offsets from the object's world position
+    std::optional<beam_motion> Motion; // empty: a static beam
+
+    f64  Head {0.0};                   // how far the head has flown
+    f64  Tail {0.0};                   // how far the tail has flown
+    bool Blocked {false};              // the head ran into something, the tail catches up
 
     static constexpr auto flying() -> bool { return true; }
 };

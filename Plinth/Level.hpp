@@ -79,6 +79,7 @@ private:
     struct beam_fork {
         object_desc Desc;
         light_beam  Look;
+        uid         Owner {};
         beam_motion Motion;
     };
 

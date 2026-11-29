@@ -7,7 +7,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <concepts>
 #include <cstdlib>
@@ -94,7 +93,7 @@ void level::update(milliseconds deltaTime, i32 lightLosSamples, player& player)
         },
                    obj);
     }
-    for (auto const& fork : forks) { spawn_object<beam>(fork.Desc, fork.Look, fork.Motion); }
+    for (auto const& fork : forks) { spawn_object<beam>(fork.Desc, fork.Look, fork.Owner, fork.Motion); }
 
     // after the loop, so a handler can spawn or kill objects; whatever it kills is removed right below
     if (!collisions.empty()) { Collisions(collisions); }
@@ -195,59 +194,68 @@ auto level::find_blocker(point_d from, point_d to, f64 radius, f64 z, bool flyin
 
 void level::update_beam(beam& beam, std::vector<beam_fork>& forks, std::vector<collision_event>& collisions, f64 dt)
 {
-    constexpr f64 FORK_STEP {0.1};
-    constexpr f64 MAX_FORK_LENGTH {4.0};
+    constexpr i32 REFINE_STEPS {5};
 
     if (!beam.Motion) { return; } // static
-    auto& motion {*beam.Motion};
+    auto const& motion {*beam.Motion};
 
-    f64 const total {motion.Goal.length()};
-    if (total < 1e-9) { return; }
-    point3_d const dir {motion.Goal * (1.0 / total)};
     point3_d const origin {beam.world_position()};
+    point3_d const dir {motion.Direction};
+    f64 const      step {motion.Speed * dt};
 
-    // the head moves along the path
-    f64 const previous {std::min(beam.Travelled, total)};
-    beam.Travelled += motion.Speed * dt;
-    f64 const head {std::min(beam.Travelled, total)};
+    // what the head runs into on its way from distance `from` to distance `to`
+    auto const blocked_between {[&](f64 from, f64 to) {
+        return find_blocker((origin + (dir * from)).xy(), (origin + (dir * to)).xy(), beam.Look.Radius, origin.Z + (dir.Z * to), true, beam.id());
+    }};
 
-    // the head runs into something: the path ends there
-    if (head > previous) {
-        point_d const oldPos {origin.xy() + (dir.xy() * previous)};
-        point_d const newPos {origin.xy() + (dir.xy() * head)};
-        if (auto const hit {find_blocker(oldPos, newPos, beam.Look.Radius, origin.Z + (dir.Z * head), true, beam.id())}) {
-            collisions.push_back({.Id = beam.id(), .By = *hit, .At = oldPos});
-            motion.Goal = dir * head;
+    // the head flies until it runs into something
+    if (!beam.Blocked) {
+        f64 const next {beam.Head + step};
+        if (auto const hit {blocked_between(beam.Head, next)}) {
+            // close in on the obstacle
+            f64 free {beam.Head};
+            f64 blocked {next};
+            for (i32 i {0}; i < REFINE_STEPS; ++i) {
+                f64 const mid {(free + blocked) * 0.5};
+                if (blocked_between(free, mid)) {
+                    blocked = mid;
+                } else {
+                    free = mid;
+                }
+            }
+
+            collisions.push_back({.Id = beam.id(), .By = *hit, .At = (origin + (dir * free)).xy()});
+            beam.Head    = free;
+            beam.Blocked = true;
+        } else {
+            beam.Head = next;
         }
     }
 
-    // the tail trails the head by Length
-    f64 const end {motion.Goal.length()};
-    f64 const tail {std::clamp(beam.Travelled - motion.Length, 0.0, end)};
-    beam.Look.End   = dir * head;
-    beam.Look.Start = dir * tail;
+    // the tail trails the head by Length; once the head is stopped it catches up, and the beam is gone
+    beam.Tail       = beam.Blocked ? std::min(beam.Tail + step, beam.Head) : std::max(0.0, beam.Head - motion.Length);
+    beam.Look.Start = dir * beam.Tail;
+    beam.Look.End   = dir * beam.Head;
+
+    if (beam.Blocked) {
+        if (beam.Tail >= beam.Head) { beam.kill(); }
+        return;
+    }
 
     // fork off a child from the head
     static rng gen;
-    if (motion.Forks <= 0 || head >= end) { return; }
-    if (gen(0.0, 1.0) >= motion.ForkChance * dt) { return; }
+    if (motion.Forks <= 0 || gen(0.0, 1.0) >= motion.ForkChance * dt) { return; }
 
-    f64 const      angle {gen(-motion.ForkSpread, motion.ForkSpread)};
-    point_d const  forkDir {(dir.X * std::cos(angle)) - (dir.Y * std::sin(angle)), (dir.X * std::sin(angle)) + (dir.Y * std::cos(angle))};
-    point3_d const forkOrigin {origin + beam.Look.End};
+    f64 const angle {gen(-motion.ForkSpread, motion.ForkSpread)};
 
-    f64 reach {0.0};
-    while (reach < MAX_FORK_LENGTH && !_map.is_blocking_light(WorldToCell(forkOrigin.xy() + (forkDir * (reach + FORK_STEP))))) { reach += FORK_STEP; }
-    if (reach < FORK_STEP) { return; }
-
-    beam_fork fork {.Desc = {}, .Look = beam.Look, .Motion = motion};
+    beam_fork fork {.Desc = {}, .Look = beam.Look, .Owner = beam.Owner, .Motion = motion};
     fork.Desc.Name     = "beam fork";
-    fork.Desc.Position = forkOrigin;
-    fork.Desc.LifeTime = std::chrono::duration_cast<milliseconds>(std::chrono::duration<f64> {(reach + motion.Length) / motion.Speed});
+    fork.Desc.Position = origin + beam.Look.End;
     fork.Look.Start    = {};
     fork.Look.End      = {};
-    fork.Motion.Goal   = point3_d::Lift(forkDir * reach, 0.0);
-    fork.Motion.Forks  = motion.Forks - 1;
+
+    fork.Motion.Direction = {.X = (dir.X * std::cos(angle)) - (dir.Y * std::sin(angle)), .Y = (dir.X * std::sin(angle)) + (dir.Y * std::cos(angle)), .Z = dir.Z};
+    fork.Motion.Forks     = motion.Forks - 1;
     forks.push_back(fork);
 }
 

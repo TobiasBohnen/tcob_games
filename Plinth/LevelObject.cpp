@@ -206,8 +206,9 @@ pickup::pickup(uid id, object_desc const& desc, f64 radius, i32 item, std::optio
     Light = light;
 }
 
-beam::beam(uid id, object_desc const& desc, light_beam const& look, std::optional<beam_motion> motion)
+beam::beam(uid id, object_desc const& desc, light_beam const& look, uid owner, std::optional<beam_motion> motion)
     : object_base {id, desc}
+    , Owner {owner}
     , Look {look}
     , Motion {motion}
 {
