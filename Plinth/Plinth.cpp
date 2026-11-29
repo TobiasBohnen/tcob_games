@@ -555,10 +555,10 @@ void Plinth::on_mouse_button_down(input::mouse::button_event const& ev)
                                    light_beam {.GlowRange = 3.0},
                                    uid {},
                                    beam_motion {.Direction  = point3_d::Lift(dir, 0.0),
-                                                .Length     = 1.5,
+                                                .Length     = 0.5,
                                                 .Speed      = 20.0,
-                                                .ForkChance = 2.0,
-                                                .Forks      = 1});
+                                                .ForkChance = 10.0,
+                                                .Forks      = 10});
     }
 }
 

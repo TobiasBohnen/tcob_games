@@ -60,7 +60,6 @@ void level::update(milliseconds deltaTime, i32 lightLosSamples, player& player)
     std::vector<beam_fork>       forks;
 
     for (auto& obj : _objects) {
-        // only what moves by itself and collides is stepped
         std::visit([&](auto& x) {
             using kind = std::remove_cvref_t<decltype(x)>;
 
@@ -72,23 +71,8 @@ void level::update(milliseconds deltaTime, i32 lightLosSamples, player& player)
                 update_beam(x, forks, collisions, dt);
                 return;
             } else if constexpr (std::derived_from<kind, movable> && std::derived_from<kind, solid>) {
-                auto const oldPos {x.position().xy()};
-                auto const newPos {oldPos + x.Direction * dt};
-                if (newPos == oldPos) { return; }
-
-                auto const hit {find_blocker(oldPos, newPos, x.Radius, x.center_z(), x.flying(), x.id())};
-                if (!hit) {
-                    x.Blocked = false;
-                    x.set_xy(newPos);
-                    set_floor_height(obj);
-                    return;
-                }
-
-                // reported once, when the object runs into something; it stays put until it moves again or the game removes it
-                if (!x.Blocked) {
-                    x.Blocked = true;
-                    collisions.push_back({.Id = x.id(), .By = *hit, .At = oldPos});
-                }
+                update_movable(obj, x, x, dt, collisions);
+                return;
             }
         },
                    obj);
@@ -257,6 +241,29 @@ void level::update_beam(beam& beam, std::vector<beam_fork>& forks, std::vector<c
     fork.Motion.Direction = {.X = (dir.X * std::cos(angle)) - (dir.Y * std::sin(angle)), .Y = (dir.X * std::sin(angle)) + (dir.Y * std::cos(angle)), .Z = dir.Z};
     fork.Motion.Forks     = motion.Forks - 1;
     forks.push_back(fork);
+}
+
+void level::update_movable(level_object& obj, solid const& body, movable& mover, f64 dt, std::vector<collision_event>& collisions)
+{
+    auto& base {base_of(obj)};
+
+    auto const oldPos {base.position().xy()};
+    auto const newPos {oldPos + (mover.Direction * dt)};
+    if (newPos == oldPos) { return; }
+
+    auto const hit {find_blocker(oldPos, newPos, body.Radius, base.center_z(), is_flying(obj), base.id())};
+    if (!hit) {
+        mover.Blocked = false;
+        base.set_xy(newPos);
+        set_floor_height(obj);
+        return;
+    }
+
+    // reported once, when the object runs into something; it stays put until it moves again or the game removes it
+    if (!mover.Blocked) {
+        mover.Blocked = true;
+        collisions.push_back({.Id = base.id(), .By = *hit, .At = oldPos});
+    }
 }
 
 auto level::find_object(uid id) -> level_object*
