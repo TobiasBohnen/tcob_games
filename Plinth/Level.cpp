@@ -161,8 +161,19 @@ auto level::find_blocker(point_d from, point_d to, f64 radius, f64 z, bool flyin
         });
     }};
 
+    // no wall geometry along the move: the circle is tested every `radius`, so no wall can slip between two tests
+    auto const is_path_clear {[&](point_d a, point_d b) -> bool {
+        f64 const step {std::max(radius, 0.05)};
+        i32 const count {std::max(1, static_cast<i32>(std::ceil((b - a).length() / step)))};
+
+        for (i32 i {1}; i <= count; ++i) {
+            if (!is_wall_clear(a + ((b - a) * (static_cast<f64>(i) / count)))) { return false; }
+        }
+        return true;
+    }};
+
     // walls first: a flyer next to a wall also fails the floor and ceiling test, which would hide what it really hit
-    if (!is_wall_clear(to)) { return blocker {.Kind = block_kind::Wall}; }
+    if (!is_path_clear(from, to)) { return blocker {.Kind = block_kind::Wall}; }
 
     // walkers only make moves that can be undone, otherwise the player can walk into a spot the same rule won't let them leave;
     // flyers are stopped by risers, slopes and ceilings in their way

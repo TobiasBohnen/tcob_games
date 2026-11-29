@@ -21,6 +21,8 @@
 #include "Map.hpp"
 #include "Walls.hpp"
 
+static constexpr f64 INV_255 {1.0 / 255.0};
+
 auto cell_light::sees(point_d pos) const -> bool
 {
     if (Seen == 0xFFFF) { return true; }
@@ -193,9 +195,8 @@ auto lighting::lights_at(point_i map) const -> std::span<cell_light const>
     return _cellLights[PixelIndex(MAP_WIDTH, map.X, map.Y)];
 }
 
-static constexpr f64 INV_255 {1.0 / 255.0};
 // where a surface inside a blocking cell (a door) is seen from: just outside the cell, on the way to the viewer
-static auto          ViewerSide(point_d pos, point_d viewer) -> point_d
+static auto ViewerSide(point_d pos, point_d viewer) -> point_d
 {
     point_d const diff {viewer - pos};
     f64 const     dist {diff.length()};
