@@ -111,7 +111,7 @@ auto level::find_blocker(point_d from, point_d to, f64 radius, f64 z, bool flyin
     constexpr static f64 MAX_CLIMB {0.25};
 
     // true if `pred` holds for every cell in the bounding box of the circle at `pos`; it gets the cell and the point of it nearest to `pos`
-    auto const box_all {[&](point_d pos, auto&& pred) -> bool {
+    auto const all_cells_in_box {[&](point_d pos, auto&& pred) -> bool {
         for (i32 ty {static_cast<i32>(std::floor(pos.Y - radius))}; ty <= static_cast<i32>(std::floor(pos.Y + radius)); ++ty) {
             for (i32 tx {static_cast<i32>(std::floor(pos.X - radius))}; tx <= static_cast<i32>(std::floor(pos.X + radius)); ++tx) {
                 point_d const closest {std::clamp(pos.X, static_cast<f64>(tx), tx + 1.0), std::clamp(pos.Y, static_cast<f64>(ty), ty + 1.0)};
@@ -121,14 +121,14 @@ auto level::find_blocker(point_d from, point_d to, f64 radius, f64 z, bool flyin
         return true;
     }};
 
-    // the same for the cells that the circle overlaps
-    auto const footprint_all {[&](point_d pos, auto&& pred) -> bool {
-        return box_all(pos, [&](point_i cell, point_d closest) { return (pos - closest).length_squared() >= radius * radius || pred(cell, closest); });
+    // the same for the cells that the circle actually overlaps
+    auto const all_cells_under_circle {[&](point_d pos, auto&& pred) -> bool {
+        return all_cells_in_box(pos, [&](point_i cell, point_d closest) { return (pos - closest).length_squared() >= radius * radius || pred(cell, closest); });
     }};
 
     // no wall geometry within `radius` of `pos`, and inside the map
-    auto const is_wall_clear {[&](point_d pos) -> bool {
-        return box_all(pos, [&](point_i cell, point_d /* closest */) {
+    auto const no_wall_at {[&](point_d pos) -> bool {
+        return all_cells_in_box(pos, [&](point_i cell, point_d /* closest */) {
             if (!map_grid::Size.contains(cell)) { return false; }
 
             auto const wall {_map.closest_point_on_wall(cell, pos)};
@@ -136,19 +136,30 @@ auto level::find_blocker(point_d from, point_d to, f64 radius, f64 z, bool flyin
         });
     }};
 
-    // every floor under the footprint at `pos` has to be within climbing range of the floor at `ref`
-    auto const footprint_reachable {[&](point_d pos, point_d ref) -> bool {
-        point_i const refCell {WorldToCell(ref)};
-        f64 const     height {HeightAt(_map.slopes_at(refCell).Floor, refCell, ref)};
+    // no wall geometry along the move: the circle is tested every `radius`, so no wall can slip between two tests
+    auto const no_wall_along {[&](point_d start, point_d end) -> bool {
+        f64 const step {std::max(radius, 0.05)};
+        i32 const count {std::max(1, static_cast<i32>(std::ceil((end - start).length() / step)))};
 
-        return footprint_all(pos, [&](point_i cell, point_d closest) {
-            return std::abs(HeightAt(_map.slopes_at(cell).Floor, cell, closest) - height) <= MAX_CLIMB;
+        for (i32 i {1}; i <= count; ++i) {
+            if (!no_wall_at(start + ((end - start) * (static_cast<f64>(i) / count)))) { return false; }
+        }
+        return true;
+    }};
+
+    // every floor under the circle at `pos` is within climbing range of the floor at `standing`
+    auto const floor_climbable {[&](point_d pos, point_d standing) -> bool {
+        point_i const standingCell {WorldToCell(standing)};
+        f64 const     standingHeight {HeightAt(_map.slopes_at(standingCell).Floor, standingCell, standing)};
+
+        return all_cells_under_circle(pos, [&](point_i cell, point_d closest) {
+            return std::abs(HeightAt(_map.slopes_at(cell).Floor, cell, closest) - standingHeight) <= MAX_CLIMB;
         });
     }};
 
-    // a flying object is a sphere at height `z`. Its center and eight points on its rim are tested against the floor and ceiling
+    // a flying object is a sphere at `height`. Its center and eight points on its rim are tested against the floor and ceiling
     // of the cell they are in: a slope under the rim touches the sphere before the center sees any rise.
-    auto const z_clear {[&](point_d pos, f64 zz) -> bool {
+    auto const fits_vertically {[&](point_d pos, f64 height) -> bool {
         constexpr static f64 DIAG {0.7071067811865476};
 
         std::array<point_d, 9> const samples {{{0.0, 0.0}, {1.0, 0.0}, {-1.0, 0.0}, {0.0, 1.0}, {0.0, -1.0}, {DIAG, DIAG}, {DIAG, -DIAG}, {-DIAG, DIAG}, {-DIAG, -DIAG}}};
@@ -157,32 +168,21 @@ auto level::find_blocker(point_d from, point_d to, f64 radius, f64 z, bool flyin
             point_d const p {pos + (offset * radius)};
             point_i const cell {WorldToCell(p)};
             auto const    s {_map.slopes_at(cell)};
-            return HeightAt(s.Floor, cell, p) <= zz - radius && HeightAt(s.Ceiling, cell, p) >= zz + radius;
+            return HeightAt(s.Floor, cell, p) <= height - radius && HeightAt(s.Ceiling, cell, p) >= height + radius;
         });
     }};
 
-    // no wall geometry along the move: the circle is tested every `radius`, so no wall can slip between two tests
-    auto const is_path_clear {[&](point_d a, point_d b) -> bool {
-        f64 const step {std::max(radius, 0.05)};
-        i32 const count {std::max(1, static_cast<i32>(std::ceil((b - a).length() / step)))};
-
-        for (i32 i {1}; i <= count; ++i) {
-            if (!is_wall_clear(a + ((b - a) * (static_cast<f64>(i) / count)))) { return false; }
-        }
-        return true;
-    }};
-
     // walls first: a flyer next to a wall also fails the floor and ceiling test, which would hide what it really hit
-    if (!is_path_clear(from, to)) { return blocker {.Kind = block_kind::Wall}; }
+    if (!no_wall_along(from, to)) { return blocker {.Kind = block_kind::Wall}; }
 
     // walkers only make moves that can be undone, otherwise the player can walk into a spot the same rule won't let them leave;
     // flyers are stopped by risers, slopes and ceilings in their way
-    bool const surface_ok {flying ? z_clear(to, z) : (footprint_reachable(to, from) && footprint_reachable(from, to))};
-    if (!surface_ok) { return blocker {.Kind = block_kind::Surface}; }
+    bool const surface_clear {flying ? fits_vertically(to, z) : (floor_climbable(to, from) && floor_climbable(from, to))};
+    if (!surface_clear) { return blocker {.Kind = block_kind::Surface}; }
 
     // the first other solid object that the move runs into; voxel objects are tested against their actual voxels at height z
-    auto const other {std::ranges::find_if(_objects, [&](level_object const& go) { return base_of(go).id() != ignore && overlaps(go, from, to, radius, z); })};
-    if (other != _objects.end()) { return blocker {.Kind = block_kind::Object, .Object = base_of(*other).id()}; }
+    auto const hitObject {std::ranges::find_if(_objects, [&](level_object const& go) { return base_of(go).id() != ignore && overlaps(go, from, to, radius, z); })};
+    if (hitObject != _objects.end()) { return blocker {.Kind = block_kind::Object, .Object = base_of(*hitObject).id()}; }
 
     return std::nullopt;
 }
