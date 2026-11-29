@@ -322,7 +322,7 @@ void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
                            .CenterY       = static_cast<f64>(col.CenterY),
                            .Position      = player.Position,
                            .EyeZ          = player.EyeZ,
-                           .Time          = static_cast<f64>(frame.Level.time().count()) / 1000.0};
+                           .Time          = frame.Level.time().count() / 1000.0};
 
     auto const draw_flat {[&](bool isFloor, cell_surface const& surface, point_i cell, auto const& slopes, f64 tIn, f64 tOut, u32 walls) {
         auto const& slope {isFloor ? slopes.Floor : slopes.Ceiling};
@@ -858,7 +858,7 @@ void raycaster::draw_motes(frame const& frame)
 
     static auto frac {[](f64 v) -> f64 { return v - std::floor(v); }};
 
-    f64 const t {static_cast<f64>(level.time().count()) / 1000.0};
+    f64 const t {level.time().count() / 1000.0};
     f64 const lightRange {player.Settings.LightRange};
 
     i32 const     reach {static_cast<i32>(std::ceil(lightRange))};
