@@ -27,10 +27,9 @@
 #include "Voxel.hpp"
 #include "Walls.hpp"
 
-constexpr f64 WALL_RECESS_EPS {1e-6}; // a wall hit further into its cell than this is recessed (door, diagonal)
-constexpr f64 MIN_RAY_DIST {1e-4};    // keeps row projection finite for surfaces at the player
-constexpr f64 SEEN_MIN_LIGHT {0.02};  // a surface lit dimmer than this (brightest channel) does not count as seen
-constexpr i32 LIGHT_ROW_STEP {4};     // the light along a run of pixels is worked out for every 4th one and blended in between
+constexpr f64 MIN_RAY_DIST {1e-4};   // keeps row projection finite for surfaces at the player
+constexpr f64 SEEN_MIN_LIGHT {0.02}; // a surface lit dimmer than this (brightest channel) does not count as seen
+constexpr i32 LIGHT_ROW_STEP {4};    // the light along a run of pixels is worked out for every 4th one and blended in between
 
 static void CopyPixel(u32* dst, usize dstIdx, u8 const* src, usize srcIdx, color_d tint) { dst[dstIdx] = ApplyTint(src[srcIdx + 0], src[srcIdx + 1], src[srcIdx + 2], tint); }
 
@@ -218,7 +217,7 @@ void raycaster::draw_columns(frame const& frame, i32 columnStart, i32 columnEnd)
 
         bool const hitInPlayerCell {crossed.size() == 1};
         auto const prevCell {hitInPlayerCell ? walk.cell() : crossed[crossed.size() - 2].Cell}; // open cell the ray came from
-        bool const recessed {hitInPlayerCell || ((hitResult->Distance - crossed.back().Dist) > WALL_RECESS_EPS)};
+        bool const recessed {hitInPlayerCell || ((hitResult->Distance - crossed.back().Dist) > EPSILON)};
         auto const baseCell {recessed ? walk.cell() : prevCell};
         auto const baseSlope {map.slopes_at(baseCell)};
         auto const hitPoint {player.Position + (rayDir * hitResult->Distance)};
@@ -464,7 +463,7 @@ void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
         f64 const  t0 {col.Crossed[i].Dist};
         bool const isLast {i + 1 == count};
 
-        if (isLast && col.Hit.Distance - t0 <= WALL_RECESS_EPS) { break; } // wall on the cell face: it covers the rest of the column
+        if (isLast && col.Hit.Distance - t0 <= EPSILON) { break; } // wall on the cell face: it covers the rest of the column
 
         f64 const t1 {isLast ? col.Hit.Distance : col.Crossed[i + 1].Dist};
         if (t1 <= t0) { continue; }
@@ -648,7 +647,7 @@ void raycaster::draw_voxel_objects(frame const& frame)
     // screen x, screen y and depth of a world point; depth is 0 for anything not safely in front of the camera
     auto const project {[&](point3_d const& world) -> point3_d {
         auto const p {camera.project(world.xy())};
-        if (p.Depth <= 1e-6) { return {}; }
+        if (p.Depth <= EPSILON) { return {}; }
 
         return {.X = p.ScreenX, .Y = camera.screen_y(world.Z, p), .Z = p.Depth};
     }};
@@ -990,7 +989,7 @@ void raycaster::draw_beams(frame const& frame)
 
         point3_d const seg {b - a};
         f64 const      segLenSq {seg.length_squared()};
-        if (segLenSq < 1e-12) { continue; }
+        if (segLenSq < EPSILON * EPSILON) { continue; }
 
         // where it lands on screen
         auto const pa {camera.project(a.xy())};
@@ -1030,7 +1029,7 @@ void raycaster::draw_beams(frame const& frame)
                 // the rows of this column that the beam's line crosses, give or take its width
                 f64 yFrom {std::min(v.Ay, v.By) - v.Pad};
                 f64 yTo {std::max(v.Ay, v.By) + v.Pad};
-                if (std::abs(v.Bx - v.Ax) > 1e-6) {
+                if (std::abs(v.Bx - v.Ax) > EPSILON) {
                     f64 const  slope {std::abs(v.By - v.Ay) / std::abs(v.Bx - v.Ax)};
                     auto const line_y {[&](f64 sx) { return v.Ay + (std::clamp((sx - v.Ax) / (v.Bx - v.Ax), 0.0, 1.0) * (v.By - v.Ay)); }};
                     f64 const  half {v.Pad * std::sqrt(1.0 + (slope * slope))};

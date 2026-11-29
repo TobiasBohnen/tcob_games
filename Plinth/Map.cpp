@@ -172,7 +172,7 @@ auto map::has_line_of_sight(point_d from, point_d to) const -> bool
 {
     point_d const diff {to - from};
     f64 const     dist {diff.length()};
-    if (dist < 1e-6) { return true; }
+    if (dist < EPSILON) { return true; }
 
     auto const toCell {WorldToCell(to)};
 

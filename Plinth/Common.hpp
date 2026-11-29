@@ -21,6 +21,7 @@ inline constexpr i32    TEXTURE_BPP {3};
 inline constexpr size_i WALL_SIZE {64, 64};
 inline constexpr isize  MAX_TRANSPARENT_WALLS {8};
 inline constexpr f64    FOV {90};
+inline constexpr f64    EPSILON {1e-6};
 
 inline constexpr u32 LIGHT_LAYER_WORLD {1u << 0};
 inline constexpr u32 LIGHT_LAYER_SPELL {1u << 1};
@@ -72,7 +73,7 @@ struct point3_d {
     auto normalized() const -> point3_d
     {
         f64 const len {std::sqrt(dot(*this))};
-        return len > 1e-12 ? *this * (1.0 / len) : point3_d {.X = 0.0, .Y = 0.0, .Z = 1.0};
+        return len > EPSILON ? *this * (1.0 / len) : point3_d {.X = 0.0, .Y = 0.0, .Z = 1.0};
     }
 
     auto constexpr xy() const -> point_d { return {X, Y}; }

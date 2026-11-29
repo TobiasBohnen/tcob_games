@@ -371,12 +371,12 @@ auto diagonal_wall::intersect(cell_intersect const& ci) const -> std::optional<w
 
     if (Orientation == orientation::NorthWestToSouthEast) {
         f64 const denom {ci.RayDir.X - ci.RayDir.Y};
-        if (std::abs(denom) > 1e-6) {
+        if (std::abs(denom) > EPSILON) {
             t = ((cX - cY) - (ci.RayOrigin.X - ci.RayOrigin.Y)) / denom;
         }
     } else {
         f64 const denom {ci.RayDir.X + ci.RayDir.Y};
-        if (std::abs(denom) > 1e-6) {
+        if (std::abs(denom) > EPSILON) {
             t = ((cX + cY + 1.0) - (ci.RayOrigin.X + ci.RayOrigin.Y)) / denom;
         }
     }

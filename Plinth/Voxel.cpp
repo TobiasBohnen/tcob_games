@@ -72,7 +72,7 @@ auto voxel_grid::raycast(point3_d const& origin, point3_d const& dir, f64 maxT) 
 
     for (i32 axis {0}; axis < 3; ++axis) {
         f64 const hi {static_cast<f64>(size[axis])};
-        if (std::abs(d[axis]) < 1e-12) {
+        if (std::abs(d[axis]) < EPSILON) {
             if (o[axis] < 0.0 || o[axis] > hi) { return result; }
             continue;
         }

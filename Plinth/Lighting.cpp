@@ -200,7 +200,7 @@ static auto ViewerSide(point_d pos, point_d viewer) -> point_d
 {
     point_d const diff {viewer - pos};
     f64 const     dist {diff.length()};
-    if (dist < 1e-6) { return pos; }
+    if (dist < EPSILON) { return pos; }
 
     point_d const dir {diff / dist};
     f64 const     t {cell_walk {pos, dir}.exit() + SURFACE_LIGHT_BIAS};
@@ -326,7 +326,7 @@ auto lighting::glow_at(point_d pos) const -> color_d
     add(x0, y0 + 1, (1.0 - fx) * fy);
     add(x0 + 1, y0 + 1, fx * fy);
 
-    return weights > 1e-6 ? sum * (1.0 / weights) : color_d {};
+    return weights > EPSILON ? sum * (1.0 / weights) : color_d {};
 }
 
 auto lighting::blocks_light(point_i cell) const -> bool
