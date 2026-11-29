@@ -81,6 +81,9 @@ static auto AddPixel(u32 px, u32 add, f64 t) -> u32
 // whether a floor shows in its own glow color, whatever the light
 static auto IsSelfLit(cell_surface const& surface) -> bool { return surface.FloorSelfGlow && surface.FloorEmissive > 0.0; }
 
+// how brightly a surface is lit, 0..1: the light is tone mapped and rarely gets past 0.5, so that counts as fully lit
+static auto LightLevel(color_d light) -> f64 { return std::min(std::max({light.R, light.G, light.B}) * 2.0, 1.0); }
+
 // whether a surface lit with this tint is bright enough to be made out on screen
 static auto IsVisiblyLit(color_d tint, f64 minLight = SEEN_MIN_LIGHT) -> bool { return std::max({tint.R, tint.G, tint.B}) >= minLight; }
 
@@ -244,7 +247,8 @@ void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
 {
     constexpr static f64 CONTACT_SHADOW_WIDTH {0.2};
     constexpr static f64 CONTACT_SHADOW_STRENGTH {0.45};
-    constexpr static f64 REFLECTION_HEIGHT {1.0}; // floor reflections fade out this far up a wall
+    constexpr static f64 CONTACT_SHADOW_LIGHT_RELIEF {0.6}; // how much of the shadow a fully lit surface loses: under a bright light the shadow is weaker
+    constexpr static f64 REFLECTION_HEIGHT {1.0};           // floor reflections fade out this far up a wall
     constexpr static f64 MIN_RISER_HEIGHT {1e-4};
 
     // solid neighbours of a cell
@@ -403,7 +407,8 @@ void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
             i32 const texX {WrapTexel(pos.X, WALL_SIZE.Width)};
             i32 const texY {WrapTexel(pos.Y, WALL_SIZE.Height)};
 
-            draw_texel(frame, {.Column = col.X, .Row = y, .Texture = tex, .Offset = TexelOffset(texX, texY, WALL_SIZE.Width), .WorldPos = pos, .Light = ramp.at(y, light_at_row), .Glow = selfLit ? surface.FloorEmissive : 0.0, .GlowColor = glowColor});
+            auto const light {ramp.at(y, light_at_row)};
+            draw_texel(frame, {.Column = col.X, .Row = y, .Texture = tex, .Offset = TexelOffset(texX, texY, WALL_SIZE.Width), .WorldPos = pos, .Light = light, .Glow = selfLit ? surface.FloorEmissive : 0.0, .GlowColor = glowColor});
             _objectDepthBuffer[pixel_index(y)] = t;
 
             u32& pixel {screenBuf[pixel_index(y)]};
@@ -432,7 +437,7 @@ void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
 
                 if (dist < CONTACT_SHADOW_WIDTH) {
                     f64 const c {1.0 - (dist / CONTACT_SHADOW_WIDTH)};
-                    pixel = BlendPixel(pixel, 0xFF000000u, CONTACT_SHADOW_STRENGTH * c * c);
+                    pixel = BlendPixel(pixel, 0xFF000000u, CONTACT_SHADOW_STRENGTH * (1.0 - (CONTACT_SHADOW_LIGHT_RELIEF * LightLevel(light))) * c * c);
                 }
             }
 
@@ -516,8 +521,9 @@ void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
 
 void raycaster::draw_wall_column(frame const& frame, column_hit const& col)
 {
-    constexpr static f64 CORNER_WIDTH {0.25}; // world units from an inside corner
+    constexpr static f64 CORNER_WIDTH {0.25};       // world units from an inside corner
     constexpr static f64 CORNER_STRENGTH {0.6};
+    constexpr static f64 CORNER_LIGHT_RELIEF {0.6}; // how much of the corner shade a fully lit wall loses
 
     auto const& hit {col.Hit};
     auto const* tex {_cache.texture(hit.Texture, 0)};
@@ -568,7 +574,10 @@ void raycaster::draw_wall_column(frame const& frame, column_hit const& col)
         i32 const texY {((static_cast<i32>(std::floor(texPos)) % WALL_SIZE.Height) + WALL_SIZE.Height) % WALL_SIZE.Height};
         texPos += texStep;
 
-        draw_texel(frame, {.Column = col.X, .Row = y, .Texture = tex, .Offset = TexelOffset(texX, texY, WALL_SIZE.Width), .WorldPos = surfacePos, .Light = ramp.at(y, [&](i32 row) { return lighting.accumulate(lights, map, frame.Viewer, surfacePos, height_at(row)); }), .Shade = cornerShade});
+        auto const light {ramp.at(y, [&](i32 row) { return lighting.accumulate(lights, map, frame.Viewer, surfacePos, height_at(row)); })};
+        f64 const  shade {1.0 - ((1.0 - cornerShade) * (1.0 - (CORNER_LIGHT_RELIEF * LightLevel(light))))}; // the brighter the light, the weaker the corner shade
+
+        draw_texel(frame, {.Column = col.X, .Row = y, .Texture = tex, .Offset = TexelOffset(texX, texY, WALL_SIZE.Width), .WorldPos = surfacePos, .Light = light, .Shade = shade});
         _objectDepthBuffer[PixelIndex(_screenSize.Width, col.X, y)] = hit.Distance;
     }
 }
