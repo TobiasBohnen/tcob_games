@@ -552,7 +552,7 @@ void Plinth::on_mouse_button_down(input::mouse::button_event const& ev)
 
         _level->spawn_object<beam>({.Name     = "beam",
                                     .Position = point3_d::Lift(start, _player.EyeZ - 0.15)},
-                                   light_beam {.GlowRange = 3.0},
+                                   light_beam {.Color = colors::Red, .GlowRange = 3.0},
                                    uid {},
                                    beam_motion {.Direction  = point3_d::Lift(dir, 0.0),
                                                 .Length     = 0.5,

@@ -89,7 +89,7 @@ void player::fire(level& level) const
     // the light sits in the middle of the ball: an offset from the projectile
     dynamic_light const light {.Position  = {.Z = BALL_SIZE * 0.5},
                                .Range     = 2.5,
-                               .Color     = colors::White,
+                               .Color     = colors::Red,
                                .Intensity = 1.5,
                                .Layers    = LIGHT_LAYER_WORLD | LIGHT_LAYER_SPELL};
 

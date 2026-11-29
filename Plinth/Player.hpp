@@ -13,7 +13,7 @@ struct player_settings {
     f64 BobHeight {0};
 
     f64 LightRange {6.0};
-    f64 LightIntensity {3.0};
+    f64 LightIntensity {2.0};
 };
 
 class player {

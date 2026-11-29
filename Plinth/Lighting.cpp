@@ -264,9 +264,12 @@ auto lighting::accumulate(light_span const& span, map const& map, light_viewer c
 
     static auto tone_map {[](f64 x) -> f64 { return x / (1.0 + x); }};
 
-    color_d total {};
+    constexpr static f64 VIEWER_LIGHT_YIELD {0.85}; // how much of the viewer's own light the other lights push out where they are strong
 
-    if ((span.Mask & LIGHT_LAYER_WORLD) != 0) { add_light_contribution(viewer.Light, pos, z, total); }
+    color_d total {};
+    color_d viewerLight {};
+
+    if ((span.Mask & LIGHT_LAYER_WORLD) != 0) { add_light_contribution(viewer.Light, pos, z, viewerLight); }
 
     if (span.Resolved) {
         total += span.Glow;
@@ -288,6 +291,10 @@ auto lighting::accumulate(light_span const& span, map const& map, light_viewer c
             add_light_contribution(lt, pos, z, total);
         }
     }
+
+    // the viewer's light is white and would wash out the colors of the other lights: it gives way where they are strong
+    f64 const others {std::min(std::max({total.R, total.G, total.B}), 1.0)};
+    total += viewerLight * (1.0 - (VIEWER_LIGHT_YIELD * others));
 
     return {.R = tone_map(total.R), .G = tone_map(total.G), .B = tone_map(total.B)};
 }
