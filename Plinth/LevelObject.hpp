@@ -202,9 +202,9 @@ struct beam_motion {
 };
 
 // a light shaft: static, or a segment that travels (see beam_motion)
-class beam_object final : public object_base, public solid {
+class beam final : public object_base, public solid {
 public:
-    beam_object(uid id, object_desc const& desc, light_beam const& look, std::optional<beam_motion> motion = std::nullopt);
+    beam(uid id, object_desc const& desc, light_beam const& look, std::optional<beam_motion> motion = std::nullopt);
 
     light_beam                 Look;            // Start and End: offsets from the object's world position
     std::optional<beam_motion> Motion;          // empty: a static beam
@@ -215,7 +215,7 @@ public:
 
 ////////////////////////////////////////////////////////////
 
-using level_object = std::variant<enemy, pickup, object, projectile, beam_object>;
+using level_object = std::variant<enemy, pickup, object, projectile, beam>;
 
 auto base_of(level_object& o) -> object_base&;
 auto base_of(level_object const& o) -> object_base const&;

@@ -87,7 +87,7 @@ private:
 
     auto find_blocker(point_d from, point_d to, f64 radius, f64 z, bool flying, uid ignore) const -> std::optional<blocker>;
 
-    void update_beam(beam_object& beam, std::vector<beam_fork>& forks, std::vector<collision_event>& collisions, f64 dt);
+    void update_beam(beam& beam, std::vector<beam_fork>& forks, std::vector<collision_event>& collisions, f64 dt);
 
     ::map      _map;
     ::motes    _motes;

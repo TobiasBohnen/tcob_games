@@ -556,15 +556,15 @@ void Plinth::on_mouse_button_down(input::mouse::button_event const& ev)
             end = end + (dir * STEP);
         }
 
-        _level->spawn_object<beam_object>({.Name     = "beam",
-                                           .Position = point3_d::Lift(start, _player.EyeZ - 0.15),
-                                           .LifeTime = 3s},
-                                          light_beam {.GlowRange = 3.0},
-                                          beam_motion {.Goal       = point3_d::Lift(end - start, 0.0),
-                                                       .Length     = 1.5,
-                                                       .Speed      = 20.0,
-                                                       .ForkChance = 12.0,
-                                                       .Forks      = 1});
+        _level->spawn_object<beam>({.Name     = "beam",
+                                    .Position = point3_d::Lift(start, _player.EyeZ - 0.15),
+                                    .LifeTime = 3s},
+                                   light_beam {.Color = colors::Blue, .GlowRange = 3.0},
+                                   beam_motion {.Goal       = point3_d::Lift(end - start, 0.0),
+                                                .Length     = 1.5,
+                                                .Speed      = 20.0,
+                                                .ForkChance = 12.0,
+                                                .Forks      = 1});
     }
 }
 

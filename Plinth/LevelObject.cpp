@@ -206,18 +206,18 @@ pickup::pickup(uid id, object_desc const& desc, f64 radius, i32 item, std::optio
     Light = light;
 }
 
+beam::beam(uid id, object_desc const& desc, light_beam const& look, std::optional<beam_motion> motion)
+    : object_base {id, desc}
+    , Look {look}
+    , Motion {motion}
+{
+}
+
 object::object(uid id, object_desc const& desc, f64 radius, std::optional<dynamic_light> light)
     : object_base {id, desc}
     , solid {.Radius = radius}
 {
     Light = light;
-}
-
-beam_object::beam_object(uid id, object_desc const& desc, light_beam const& look, std::optional<beam_motion> motion)
-    : object_base {id, desc}
-    , Look {look}
-    , Motion {motion}
-{
 }
 
 ////////////////////////////////////////////////////////////
@@ -255,7 +255,7 @@ auto world_light(level_object const& o) -> std::optional<dynamic_light>
 
 auto world_beam(level_object const& o) -> std::optional<light_beam>
 {
-    auto const* const b {std::get_if<beam_object>(&o)};
+    auto const* const b {std::get_if<beam>(&o)};
     if (!b) { return std::nullopt; }
 
     point3_d const origin {b->world_position()};

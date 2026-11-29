@@ -65,7 +65,7 @@ struct light_beam {
     point3_d Start {};
     point3_d End {};
     f64      Radius {0.03};   // world units, where the glow has faded out
-    color    Color {colors::Red};
+    color    Color {colors::White};
     f64      Intensity {1.0};
     f64      GlowRange {0.0}; // cells: how far it lights its surroundings, see lighting::glow_at; 0: not at all
 

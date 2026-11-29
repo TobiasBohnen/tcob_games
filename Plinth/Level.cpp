@@ -69,7 +69,7 @@ void level::update(milliseconds deltaTime, i32 lightLosSamples, player& player)
             x.age(deltaTime);
             if (x.dead()) { return; }
 
-            if constexpr (std::same_as<kind, beam_object>) {
+            if constexpr (std::same_as<kind, beam>) {
                 update_beam(x, forks, collisions, dt);
                 return;
             } else if constexpr (std::derived_from<kind, movable> && std::derived_from<kind, solid>) {
@@ -94,7 +94,7 @@ void level::update(milliseconds deltaTime, i32 lightLosSamples, player& player)
         },
                    obj);
     }
-    for (auto const& fork : forks) { spawn_object<beam_object>(fork.Desc, fork.Look, fork.Motion); }
+    for (auto const& fork : forks) { spawn_object<beam>(fork.Desc, fork.Look, fork.Motion); }
 
     // after the loop, so a handler can spawn or kill objects; whatever it kills is removed right below
     if (!collisions.empty()) { Collisions(collisions); }
@@ -193,7 +193,7 @@ auto level::find_blocker(point_d from, point_d to, f64 radius, f64 z, bool flyin
     return std::nullopt;
 }
 
-void level::update_beam(beam_object& beam, std::vector<beam_fork>& forks, std::vector<collision_event>& collisions, f64 dt)
+void level::update_beam(beam& beam, std::vector<beam_fork>& forks, std::vector<collision_event>& collisions, f64 dt)
 {
     constexpr f64 FORK_STEP {0.1};
     constexpr f64 MAX_FORK_LENGTH {4.0};
