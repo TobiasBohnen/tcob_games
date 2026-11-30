@@ -189,7 +189,7 @@ enemy::enemy(uid id, object_desc const& desc, f64 radius, bool flying, i32 healt
 {
 }
 
-projectile::projectile(uid id, object_desc const& desc, f64 radius, point_d direction, uid owner, std::optional<dynamic_light> light)
+projectile::projectile(uid id, object_desc const& desc, f64 radius, point_d direction, uid owner, std::optional<light_source> light)
     : object_base {id, desc}
     , solid {.Radius = radius}
     , movable {.Direction = direction}
@@ -198,7 +198,7 @@ projectile::projectile(uid id, object_desc const& desc, f64 radius, point_d dire
     Light = light;
 }
 
-pickup::pickup(uid id, object_desc const& desc, f64 radius, i32 item, std::optional<dynamic_light> light)
+pickup::pickup(uid id, object_desc const& desc, f64 radius, i32 item, std::optional<light_source> light)
     : object_base {id, desc}
     , solid {.Radius = radius}
     , Item {item}
@@ -214,7 +214,7 @@ beam::beam(uid id, object_desc const& desc, light_beam const& look, uid owner, s
 {
 }
 
-object::object(uid id, object_desc const& desc, f64 radius, std::optional<dynamic_light> light)
+object::object(uid id, object_desc const& desc, f64 radius, std::optional<light_source> light)
     : object_base {id, desc}
     , solid {.Radius = radius}
 {
@@ -238,9 +238,9 @@ auto is_flying(level_object const& o) -> bool
     return std::visit([](auto const& x) { return x.flying(); }, o);
 }
 
-auto world_light(level_object const& o) -> std::optional<dynamic_light>
+auto world_light(level_object const& o) -> std::optional<light_source>
 {
-    return std::visit([](auto const& x) -> std::optional<dynamic_light> {
+    return std::visit([](auto const& x) -> std::optional<light_source> {
         if constexpr (std::derived_from<std::remove_cvref_t<decltype(x)>, emitter>) {
             if (!x.Light) { return std::nullopt; }
 

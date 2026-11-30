@@ -147,7 +147,7 @@ public:
 // carries a light; the light's Position is an offset from the owner's world position (see world_light)
 class emitter {
 public:
-    std::optional<dynamic_light> Light;
+    std::optional<light_source> Light;
 };
 
 ////////////////////////////////////////////////////////////
@@ -167,7 +167,7 @@ private:
 
 class projectile final : public object_base, public solid, public movable, public emitter {
 public:
-    projectile(uid id, object_desc const& desc, f64 radius, point_d direction, uid owner, std::optional<dynamic_light> light = std::nullopt);
+    projectile(uid id, object_desc const& desc, f64 radius, point_d direction, uid owner, std::optional<light_source> light = std::nullopt);
 
     uid Owner {};
 
@@ -176,7 +176,7 @@ public:
 
 class pickup final : public object_base, public solid, public emitter {
 public:
-    pickup(uid id, object_desc const& desc, f64 radius, i32 item, std::optional<dynamic_light> light = std::nullopt);
+    pickup(uid id, object_desc const& desc, f64 radius, i32 item, std::optional<light_source> light = std::nullopt);
 
     i32 Item {0};
 
@@ -186,7 +186,7 @@ public:
 // a plain thing in the world: prop, decoration, torch
 class object final : public object_base, public solid, public emitter {
 public:
-    object(uid id, object_desc const& desc, f64 radius, std::optional<dynamic_light> light = std::nullopt);
+    object(uid id, object_desc const& desc, f64 radius, std::optional<light_source> light = std::nullopt);
 
     static constexpr auto flying() -> bool { return false; }
 };
@@ -227,7 +227,7 @@ auto base_of(level_object const& o) -> object_base const&;
 auto is_flying(level_object const& o) -> bool;
 
 // the object's light placed in the world: Position is the owner's world position plus the light's offset; empty for kinds without a light
-auto world_light(level_object const& o) -> std::optional<dynamic_light>;
+auto world_light(level_object const& o) -> std::optional<light_source>;
 
 // the object's beam placed in the world: Start and End are offsets from the owner's world position; empty for objects without a beam
 auto world_beam(level_object const& o) -> std::optional<light_beam>;

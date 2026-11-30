@@ -556,9 +556,9 @@ void Plinth::on_mouse_button_down(input::mouse::button_event const& ev)
                                    uid {},
                                    beam_motion {.Direction  = point3_d::Lift(dir, 0.0),
                                                 .Length     = 0.5,
-                                                .Speed      = 20.0,
-                                                .ForkChance = 10.0,
-                                                .Forks      = 10});
+                                                .Speed      = 2.2,
+                                                .ForkChance = 0.0,
+                                                .Forks      = 0});
     }
 }
 

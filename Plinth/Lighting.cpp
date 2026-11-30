@@ -10,6 +10,7 @@
 #include <cmath>
 #include <numbers>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <utility>
 #include <vector>
@@ -54,33 +55,34 @@ void lighting::update(level const& lvl, usize losSamples)
 
     if (glowStale) { rebuild_glow(lvl); }
 
-    constexpr static f64 CELL_DIAGONAL_HALF {std::numbers::sqrt2 / 2}; // max distance from a cell's center to its farthest corner
-    constexpr static f64 MIN_CELL_LIGHT {1.0 / 512.0};                 // a light weaker than this, at the nearest point of a cell, is not worth listing for it
-
-    bool rebuild {_dirty || losSamples != _losSamples};
+    // The cells are listed in two parts. Lights that stay where they are (torches, pickups) are rebuilt only when one of them changes,
+    // a door moves or the sample count changes. Lights that move by themselves (projectiles) are listed after them and rebuilt
+    // whenever one of them changed.
+    bool staticStale {_dirty || losSamples != _losSamples};
     _dirty = false;
 
-    // the lights of the objects, placed in the world; a change in position or range means the cell lists are stale
-    usize index {0};
+    _incoming.clear();
+    _incomingMoving.clear();
     for (auto const& go : lvl.objects()) {
-        auto const light {world_light(go)};
-        if (!light) { continue; }
-
-        if (index >= _lights.size()) {
-            _lights.push_back(*light);
-            rebuild = true;
-        } else {
-            auto& cached {_lights[index]};
-            if (light->Position != cached.Position || light->Range != cached.Range) { rebuild = true; }
-            cached = *light;
-        }
-        ++index;
+        if (auto const light {world_light(go)}) { (light->Moving ? _incomingMoving : _incoming).push_back(*light); }
     }
 
-    if (index != _lights.size()) {
-        _lights.resize(index);
-        rebuild = true;
-    }
+    // a light counts as changed when what the cell lists are made of changed: where it is, how far it reaches, how bright it is
+    auto const differs {[&](std::vector<light_source> const& now, usize first, usize count) -> bool {
+        if (now.size() != count) { return true; }
+
+        return std::ranges::any_of(std::views::iota(usize {0}, count), [&](usize i) {
+            auto const& was {_lights[first + i]};
+            return now[i].Position != was.Position || now[i].Range != was.Range || now[i].Intensity != was.Intensity;
+        });
+    }};
+
+    if (differs(_incoming, 0, _staticCount)) { staticStale = true; }
+    bool movingStale {differs(_incomingMoving, _staticCount, _lights.size() - _staticCount)};
+
+    _staticCount = _incoming.size();
+    _lights      = _incoming;
+    _lights.insert(_lights.end(), _incomingMoving.begin(), _incomingMoving.end());
 
     _params.resize(_lights.size());
     for (usize i {0}; i < _lights.size(); ++i) {
@@ -88,103 +90,124 @@ void lighting::update(level const& lvl, usize losSamples)
         _params[i] = MakeLightParams(lt.Position.xy(), lt.Position.Z, lt.Range, lt.Intensity, lt.Color, lt.Layers);
     }
 
-    if (!rebuild) { return; }
+    if (staticStale) {
+        _losSamples = losSamples;
+        rebuild_cells(lvl, losSamples, false);
+        movingStale = true; // the static rebuild dropped what the moving lights had listed
+    }
+    if (movingStale) { rebuild_cells(lvl, losSamples, true); }
+}
 
-    _losSamples = losSamples;
+void lighting::rebuild_cells(level const& lvl, usize losSamples, bool moving)
+{
+    constexpr static f64 CELL_DIAGONAL_HALF {std::numbers::sqrt2 / 2}; // max distance from a cell's center to its farthest corner
+    constexpr static f64 MIN_CELL_LIGHT {1.0 / 512.0};                 // a light weaker than this, at the nearest point of a cell, is not worth listing for it
 
-    _cellLights.resize(static_cast<usize>(MAP_WIDTH) * MAP_HEIGHT);
-    for (auto& list : _cellLights) { list.clear(); }
-    if (_lights.empty()) { return; }
+    usize const cellCount {static_cast<usize>(MAP_WIDTH) * MAP_HEIGHT};
+    _cellLights.resize(cellCount);
+    _staticSizes.resize(cellCount, 0);
 
-    // which parts of a cell see a light: all of it when its center does, which costs one walk. Otherwise the corners are tried,
-    // and only if one of them sees the light, the parts are told apart, so the cell is lit up to the shadow edge and not beyond
-    auto const seen_parts {[&](point_i cell, point_d const& lightPos) -> std::optional<u16> {
-        std::array<point_d, 5> const samples {{
-            {cell.X + 0.5, cell.Y + 0.5},
-            {cell.X + 0.1, cell.Y + 0.1},
-            {cell.X + 0.9, cell.Y + 0.9},
-            {cell.X + 0.9, cell.Y + 0.1},
-            {cell.X + 0.1, cell.Y + 0.9},
+    // a static rebuild starts from nothing, a moving one drops what the previous frame listed after the static entries
+    for (usize i {0}; i < cellCount; ++i) { _cellLights[i].resize(moving ? _staticSizes[i] : 0); }
+
+    usize const first {moving ? _staticCount : 0};
+    usize const last {moving ? _lights.size() : _staticCount};
+
+    if (first < last) {
+        // which parts of a cell see a light: all of it when its center does, which costs one walk. Otherwise the corners are tried,
+        // and only if one of them sees the light, the parts are told apart, so the cell is lit up to the shadow edge and not beyond
+        auto const seen_parts {[&](point_i cell, point_d const& lightPos) -> std::optional<u16> {
+            std::array<point_d, 5> const samples {{
+                {cell.X + 0.5, cell.Y + 0.5},
+                {cell.X + 0.1, cell.Y + 0.1},
+                {cell.X + 0.9, cell.Y + 0.9},
+                {cell.X + 0.9, cell.Y + 0.1},
+                {cell.X + 0.1, cell.Y + 0.9},
+            }};
+
+            auto const used {std::span {samples}.first(losSamples)};
+            auto const sees {[&](point_d const& from) { return lvl.map().has_line_of_sight(from, lightPos); }};
+
+            if (used.empty()) { return std::nullopt; }
+            if (sees(used.front())) { return u16 {0xFFFF}; }
+            if (!std::ranges::any_of(used.subspan(1), sees)) { return std::nullopt; }
+
+            u16 mask {0};
+            for (i32 y {0}; y < 4; ++y) {
+                for (i32 x {0}; x < 4; ++x) {
+                    if (sees({cell.X + ((x + 0.5) / 4.0), cell.Y + ((y + 0.5) / 4.0)})) { mask |= static_cast<u16>(1 << ((y * 4) + x)); }
+                }
+            }
+            return mask != 0 ? std::optional<u16> {mask} : std::nullopt;
         }};
 
-        auto const used {std::span {samples}.first(losSamples)};
-        auto const sees {[&](point_d const& from) { return lvl.map().has_line_of_sight(from, lightPos); }};
+        struct light_sweep {
+            bool Active {false};
+            i32  CxMin {0};
+            i32  CxMax {-1};
+            i32  CyMin {0};
+            i32  CyMax {-1};
+        };
 
-        if (used.empty()) { return std::nullopt; }
-        if (sees(used.front())) { return u16 {0xFFFF}; }
-        if (!std::ranges::any_of(used.subspan(1), sees)) { return std::nullopt; }
+        std::vector<light_sweep> sweeps(last - first);
+        for (usize li {first}; li < last; ++li) {
+            auto const&   lt {_lights[li]};
+            point_d const lightXY {lt.Position.xy()};
+            if (!map_grid::Size.contains(WorldToCell(lightXY))) { continue; }
 
-        u16 mask {0};
-        for (i32 y {0}; y < 4; ++y) {
-            for (i32 x {0}; x < 4; ++x) {
-                if (sees({cell.X + ((x + 0.5) / 4.0), cell.Y + ((y + 0.5) / 4.0)})) { mask |= static_cast<u16>(1 << ((y * 4) + x)); }
-            }
+            f64 const sweepRadius {lt.Range + CELL_DIAGONAL_HALF};
+
+            auto& sweep {sweeps[li - first]};
+            sweep.Active = true;
+            sweep.CxMin  = std::clamp(static_cast<i32>(std::floor(lightXY.X - sweepRadius)), 0, MAP_WIDTH - 1);
+            sweep.CxMax  = std::clamp(static_cast<i32>(std::floor(lightXY.X + sweepRadius)), 0, MAP_WIDTH - 1);
+            sweep.CyMin  = std::clamp(static_cast<i32>(std::floor(lightXY.Y - sweepRadius)), 0, MAP_HEIGHT - 1);
+            sweep.CyMax  = std::clamp(static_cast<i32>(std::floor(lightXY.Y + sweepRadius)), 0, MAP_HEIGHT - 1);
         }
-        return mask != 0 ? std::optional<u16> {mask} : std::nullopt;
-    }};
 
-    struct light_sweep {
-        bool Active {false};
-        i32  CxMin {0};
-        i32  CxMax {-1};
-        i32  CyMin {0};
-        i32  CyMax {-1};
-    };
+        _taskManager.run_parallel([&](par_task const& ctx) {
+            for (i32 cy {static_cast<i32>(ctx.Start)}; cy < static_cast<i32>(ctx.End); ++cy) {
+                for (usize li {first}; li < last; ++li) {
+                    auto const& sweep {sweeps[li - first]};
+                    if (!sweep.Active || cy < sweep.CyMin || cy > sweep.CyMax) { continue; }
 
-    std::vector<light_sweep> sweeps(_lights.size());
-    for (usize li {0}; li < _lights.size(); ++li) {
-        auto const&   lt {_lights[li]};
-        point_d const lightXY {lt.Position.xy()};
-        if (!map_grid::Size.contains(WorldToCell(lightXY))) { continue; }
+                    auto const&   lt {_lights[li]};
+                    point_d const lightXY {lt.Position.xy()};
 
-        f64 const sweepRadius {lt.Range + CELL_DIAGONAL_HALF};
+                    for (i32 cx {sweep.CxMin}; cx <= sweep.CxMax; ++cx) {
+                        point_d const cellCenter {cx + 0.5, cy + 0.5};
+                        point_d const toLightXY {lightXY - cellCenter};
+                        auto const&   params {_params[li]};
 
-        auto& sweep {sweeps[li]};
-        sweep.Active = true;
-        sweep.CxMin  = std::clamp(static_cast<i32>(std::floor(lightXY.X - sweepRadius)), 0, MAP_WIDTH - 1);
-        sweep.CxMax  = std::clamp(static_cast<i32>(std::floor(lightXY.X + sweepRadius)), 0, MAP_WIDTH - 1);
-        sweep.CyMin  = std::clamp(static_cast<i32>(std::floor(lightXY.Y - sweepRadius)), 0, MAP_HEIGHT - 1);
-        sweep.CyMax  = std::clamp(static_cast<i32>(std::floor(lightXY.Y + sweepRadius)), 0, MAP_HEIGHT - 1);
-    }
+                        auto const slp {lvl.map().slopes_at(point_i {cx, cy})};
+                        f64 const  lowZ {std::min({slp.Floor.TL, slp.Floor.TR, slp.Floor.BL, slp.Floor.BR})};
+                        f64 const  highZ {std::max({slp.Ceiling.TL, slp.Ceiling.TR, slp.Ceiling.BL, slp.Ceiling.BR})};
+                        f64 const  dz {std::max({lowZ - lt.Position.Z, lt.Position.Z - highZ, 0.0})};
 
-    _taskManager.run_parallel([&](par_task const& ctx) {
-        for (i32 cy {static_cast<i32>(ctx.Start)}; cy < static_cast<i32>(ctx.End); ++cy) {
-            for (usize li {0}; li < sweeps.size(); ++li) {
-                auto const& sweep {sweeps[li]};
-                if (!sweep.Active || cy < sweep.CyMin || cy > sweep.CyMax) { continue; }
+                        // the point of the cell nearest to the light decides: if even there the light is too weak to show, the cell does not list it
+                        f64 const nearX {std::max(std::abs(toLightXY.X) - 0.5, 0.0)};
+                        f64 const nearY {std::max(std::abs(toLightXY.Y) - 0.5, 0.0)};
+                        f64 const nearSq {(nearX * nearX) + (nearY * nearY) + (dz * dz)};
+                        if (nearSq >= params.RangeSq) { continue; }
 
-                auto const&   lt {_lights[li]};
-                point_d const lightXY {lt.Position.xy()};
+                        f64 const ratio {nearSq * params.InvRangeSq};
+                        f64 const envelope {1.0 - (ratio * ratio)};
+                        f64 const strength {envelope * envelope / std::max(nearSq, 0.01) * std::max({params.R, params.G, params.B})};
+                        if (strength < MIN_CELL_LIGHT) { continue; }
 
-                for (i32 cx {sweep.CxMin}; cx <= sweep.CxMax; ++cx) {
-                    point_d const cellCenter {cx + 0.5, cy + 0.5};
-                    point_d const toLightXY {lightXY - cellCenter};
-                    auto const&   params {_params[li]};
-
-                    auto const slp {lvl.map().slopes_at(point_i {cx, cy})};
-                    f64 const  lowZ {std::min({slp.Floor.TL, slp.Floor.TR, slp.Floor.BL, slp.Floor.BR})};
-                    f64 const  highZ {std::max({slp.Ceiling.TL, slp.Ceiling.TR, slp.Ceiling.BL, slp.Ceiling.BR})};
-                    f64 const  dz {std::max({lowZ - lt.Position.Z, lt.Position.Z - highZ, 0.0})};
-
-                    // the point of the cell nearest to the light decides: if even there the light is too weak to show, the cell does not list it
-                    f64 const nearX {std::max(std::abs(toLightXY.X) - 0.5, 0.0)};
-                    f64 const nearY {std::max(std::abs(toLightXY.Y) - 0.5, 0.0)};
-                    f64 const nearSq {(nearX * nearX) + (nearY * nearY) + (dz * dz)};
-                    if (nearSq >= params.RangeSq) { continue; }
-
-                    f64 const ratio {nearSq * params.InvRangeSq};
-                    f64 const envelope {1.0 - (ratio * ratio)};
-                    f64 const strength {envelope * envelope / std::max(nearSq, 0.01) * std::max({params.R, params.G, params.B})};
-                    if (strength < MIN_CELL_LIGHT) { continue; }
-
-                    if (auto const parts {seen_parts(point_i {cx, cy}, lightXY)}) {
-                        _cellLights[PixelIndex(MAP_WIDTH, cx, cy)].push_back({.Light = static_cast<u32>(li), .Seen = *parts});
+                        if (auto const parts {seen_parts(point_i {cx, cy}, lightXY)}) {
+                            _cellLights[PixelIndex(MAP_WIDTH, cx, cy)].push_back({.Light = static_cast<u32>(li), .Seen = *parts});
+                        }
                     }
                 }
             }
-        }
-    },
-                              MAP_HEIGHT);
+        },
+                                  MAP_HEIGHT);
+    }
+
+    if (!moving) {
+        for (usize i {0}; i < cellCount; ++i) { _staticSizes[i] = _cellLights[i].size(); }
+    }
 }
 
 auto lighting::lights() const -> std::span<light_params const> { return _params; }

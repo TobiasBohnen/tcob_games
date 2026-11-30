@@ -34,7 +34,7 @@ inline constexpr i32 SKY_TEXTURE {-2};
 class texture_cache;
 class level;
 class player;
-struct dynamic_light;
+struct light_source;
 class voxel_object;
 class sprite_object;
 

@@ -18,12 +18,13 @@ inline constexpr f64 SURFACE_LIGHT_BIAS {0.001}; // lights a surface from the op
 
 ////////////////////////////////////////////////////////////
 
-struct dynamic_light {
+struct light_source {
     point3_d Position {};
     f64      Range {8.0};
     color    Color {colors::White};
     f64      Intensity {1.0};
     u32      Layers {LIGHT_LAYER_WORLD};
+    bool     Moving {false}; // moves by itself: its cells are worked out again every frame it changes, not only when something static does
 };
 
 ////////////////////////////////////////////////////////////
@@ -160,14 +161,20 @@ public:
 
 private:
     void rebuild_blocking(level const& lvl);
+    // which cells the static lights (moving == false) or the moving lights reach; the moving ones are listed after the static ones
+    void rebuild_cells(level const& lvl, usize losSamples, bool moving);
     void rebuild_glow(level const& lvl);
 
-    std::vector<u8>                      _blocked; // per cell: whether it blocks light, as of the last rebuild
-    std::vector<color_d>                 _glow;    // per cell: the light of the emissive floors around
-    std::vector<dynamic_light>           _lights;
-    std::vector<light_params>            _params;  // per light, same order
-    std::vector<light_beam>              _beams;   // the beams of the objects, placed in the world: when they change, the glow is stale
+    std::vector<u8>                      _blocked;     // per cell: whether it blocks light, as of the last rebuild
+    std::vector<color_d>                 _glow;        // per cell: the light of the emissive floors around
+    std::vector<light_source>            _lights;      // the static lights first, then the moving ones
+    usize                                _staticCount {0};
+    std::vector<light_source>            _incoming;    // this frame's lights, collected before they are compared with _lights
+    std::vector<light_source>            _incomingMoving;
+    std::vector<light_params>            _params;      // per light, same order
+    std::vector<light_beam>              _beams;       // the beams of the objects, placed in the world: when they change, the glow is stale
     std::vector<std::vector<cell_light>> _cellLights;
+    std::vector<usize>                   _staticSizes; // per cell: how many of its entries are static ones, the moving ones follow
     usize                                _losSamples {0};
     bool                                 _dirty {true};
 
