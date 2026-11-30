@@ -5,6 +5,7 @@
 
 #include "Map.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <optional>
@@ -26,6 +27,80 @@ static auto BlocksLight(T const& c) -> bool
     } else {
         return true;                        // normal_wall, obstacle, diagonal_wall: always solid
     }
+}
+
+// Light only stops where something solid is. Walls and closed doors fill their whole cell, obstacles and diagonal walls only the part they occupy,
+// so a thin pillar does not shade the whole cell behind it.
+static auto SegmentHitsRect(rect_d const& r, point_d a, point_d b) -> bool
+{
+    point_d const d {b.X - a.X, b.Y - a.Y};
+    f64           tMin {0.0};
+    f64           tMax {1.0};
+
+    auto const slab {[&](f64 origin, f64 dir, f64 lo, f64 hi) -> bool {
+        if (std::abs(dir) < EPSILON) { return origin >= lo && origin <= hi; }
+
+        f64 t0 {(lo - origin) / dir};
+        f64 t1 {(hi - origin) / dir};
+        if (t0 > t1) { std::swap(t0, t1); }
+        tMin = std::max(tMin, t0);
+        tMax = std::min(tMax, t1);
+        return tMin <= tMax;
+    }};
+
+    return slab(a.X, d.X, r.left(), r.right()) && slab(a.Y, d.Y, r.top(), r.bottom());
+}
+
+static auto SegmentHitsEllipse(rect_d const& r, point_d a, point_d b) -> bool
+{
+    point_d const center {r.center()};
+    auto const [ra, rb] {r.local_center()};
+    if (ra <= 0.0 || rb <= 0.0) { return false; }
+
+    // in the space where the ellipse is the unit circle
+    point_d const ua {(a.X - center.X) / ra, (a.Y - center.Y) / rb};
+    point_d const ub {(b.X - center.X) / ra, (b.Y - center.Y) / rb};
+    point_d const d {ub.X - ua.X, ub.Y - ua.Y};
+    f64 const     dd {(d.X * d.X) + (d.Y * d.Y)};
+
+    f64 const     t {dd < EPSILON * EPSILON ? 0.0 : std::clamp(-((ua.X * d.X) + (ua.Y * d.Y)) / dd, 0.0, 1.0)};
+    point_d const nearest {ua.X + (t * d.X), ua.Y + (t * d.Y)};
+    return (nearest.X * nearest.X) + (nearest.Y * nearest.Y) <= 1.0;
+}
+
+static auto SegmentHitsSegment(point_d a, point_d b, point_d p, point_d q) -> bool
+{
+    auto const cross {[](point_d u, point_d v) { return (u.X * v.Y) - (u.Y * v.X); }};
+
+    point_d const r {b.X - a.X, b.Y - a.Y};
+    point_d const s {q.X - p.X, q.Y - p.Y};
+    point_d const ap {p.X - a.X, p.Y - a.Y};
+    f64 const     denom {cross(r, s)};
+    if (std::abs(denom) < EPSILON) { return false; }
+
+    f64 const t {cross(ap, s) / denom};
+    f64 const u {cross(ap, r) / denom};
+    return t >= 0.0 && t <= 1.0 && u >= 0.0 && u <= 1.0;
+}
+
+static auto SegmentHitsSolid(cell const& c, point_i pos, point_d a, point_d b) -> bool
+{
+    if (auto const* obs {std::get_if<obstacle>(&c)}) {
+        return std::ranges::any_of(obs->Shapes, [&](obstacle_shape const& shape) {
+            rect_d r {shape.LocalBounds};
+            r.move_by(pos);
+            return shape.IsRound ? SegmentHitsEllipse(r, a, b) : SegmentHitsRect(r, a, b);
+        });
+    }
+
+    if (auto const* diag {std::get_if<diagonal_wall>(&c)}) {
+        f64 const  cX {static_cast<f64>(pos.X)};
+        f64 const  cY {static_cast<f64>(pos.Y)};
+        bool const nwSe {diag->Orientation == diagonal_wall::orientation::NorthWestToSouthEast};
+        return SegmentHitsSegment(a, b, {cX, nwSe ? cY : cY + 1.0}, {cX + 1.0, nwSe ? cY + 1.0 : cY});
+    }
+
+    return true;
 }
 
 map::map()
@@ -184,8 +259,20 @@ auto map::has_line_of_sight(point_d from, point_d to) const -> bool
         auto const cell {walk.cell()};
         if (cell == toCell) { return true; }
         if (!map_grid::Size.contains(cell)) { return true; }
-        if (is_blocking_light(cell)) { return false; }
+        if (is_blocking_light(cell) && SegmentHitsSolid(get_cell(cell), cell, from, to)) { return false; }
     }
+}
+
+auto map::has_line_of_sight_from_surface(point_d surface, point_d light) const -> bool
+{
+    // an obstacle or a diagonal wall hides the light from its own far side, which the walk from here would never test: it skips the cell it starts in
+    auto const cell {WorldToCell(surface)};
+    if (map_grid::Size.contains(cell)) {
+        auto const& c {get_cell(cell)};
+        if ((std::holds_alternative<obstacle>(c) || std::holds_alternative<diagonal_wall>(c)) && SegmentHitsSolid(c, cell, surface, light)) { return false; }
+    }
+
+    return has_line_of_sight(surface, light);
 }
 
 auto map::closest_point_on_wall(point_i cellPos, point_d pos) const -> std::optional<point_d>

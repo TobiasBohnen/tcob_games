@@ -254,7 +254,7 @@ auto lighting::span_at(map const& map, light_viewer const& viewer, point_d pos, 
         // a cell at a shadow edge is lit only where its part sees the light
         if (!entry.sees(pos)) { continue; }
 
-        if (span.InBlocker && !map.has_line_of_sight(visibleFrom, lt.Position)) { continue; }
+        if (span.InBlocker && !(map.has_line_of_sight(visibleFrom, lt.Position) && map.has_line_of_sight_from_surface(pos, lt.Position))) { continue; }
         span.Reaching.push_back(entry.Light);
     }
 
@@ -310,7 +310,7 @@ auto lighting::accumulate(light_span const& span, map const& map, light_viewer c
             // a cell at a shadow edge is lit only where its part sees the light
             if (!entry.sees(pos)) { continue; }
 
-            if (span.InBlocker && !map.has_line_of_sight(visibleFrom, lt.Position)) { continue; }
+            if (span.InBlocker && !(map.has_line_of_sight(visibleFrom, lt.Position) && map.has_line_of_sight_from_surface(pos, lt.Position))) { continue; }
             add_light_contribution(lt, pos, z, total);
         }
     }
