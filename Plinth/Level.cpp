@@ -25,7 +25,7 @@
 #include "Sky.hpp"
 #include "Walls.hpp"
 
-void level::update(milliseconds deltaTime, i32 lightLosSamples, player& player)
+void level::update(milliseconds deltaTime, i32 lightLosSamples, i32 maxLights, player& player)
 {
     constexpr static f64 EYE_HEIGHT {0.5}; // eye height above the floor under the player
     player.EyeZ = floor_z_at(player.Position) + EYE_HEIGHT;
@@ -84,7 +84,7 @@ void level::update(milliseconds deltaTime, i32 lightLosSamples, player& player)
 
     std::erase_if(_objects, [](level_object const& go) { return base_of(go).dead(); });
 
-    _lighting.update(*this, static_cast<usize>(lightLosSamples));
+    _lighting.update(*this, static_cast<usize>(lightLosSamples), static_cast<usize>(maxLights), player.Position);
 }
 
 void level::invalidate() { _lighting.invalidate(); }

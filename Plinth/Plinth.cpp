@@ -184,7 +184,7 @@ Plinth::Plinth(game& game)
     _level->motes().set(0, {});
     _level->motes().set(1, MOTES_RAIN);
     _level->sky().set(SKY_NIGHT);
-    _level->update(0ms, 0, _player);
+    _level->update(0ms, 0, 0, _player);
 
     _level->Collisions.connect([&](auto const& ev) {
         constexpr static std::array<std::string_view, 3> KINDS {"Wall", "Surface", "Object"};
@@ -298,7 +298,7 @@ void Plinth::on_update(milliseconds deltaTime)
 
     move_player(deltaTime);
     _player.update(deltaTime);
-    _level->update(deltaTime, _quality.LightLosSamples, _player);
+    _level->update(deltaTime, _quality.LightLosSamples, _quality.MaxLights, _player);
 
     if (_effect) { _effect->update(deltaTime); }
     _screenOverlay.update(deltaTime);
@@ -433,9 +433,9 @@ void Plinth::handle_action(game_action action)
 constexpr auto make_quality(quality_level level) -> quality_settings
 {
     switch (level) {
-    case quality_level::Low:    return {.Resolution = {320, 180}, .VoxelPixelBudget = 8000, .LightLosSamples = 1, .VoxelAo = false, .Dithering = false, .ContactShadows = false};
-    case quality_level::Normal: return {.Resolution = {640, 360}, .VoxelPixelBudget = 20000, .LightLosSamples = 5, .VoxelAo = true, .Dithering = true, .ContactShadows = true};
-    case quality_level::High:   return {.Resolution = {960, 540}, .VoxelPixelBudget = 40000, .LightLosSamples = 5, .VoxelAo = true, .Dithering = true, .ContactShadows = true};
+    case quality_level::Low:    return {.Resolution = {320, 180}, .VoxelPixelBudget = 8000, .LightLosSamples = 1, .MaxLights = 24, .VoxelAo = false, .Dithering = false, .ContactShadows = false};
+    case quality_level::Normal: return {.Resolution = {640, 360}, .VoxelPixelBudget = 20000, .LightLosSamples = 5, .MaxLights = 64, .VoxelAo = true, .Dithering = true, .ContactShadows = true};
+    case quality_level::High:   return {.Resolution = {960, 540}, .VoxelPixelBudget = 40000, .LightLosSamples = 5, .MaxLights = 128, .VoxelAo = true, .Dithering = true, .ContactShadows = true};
     case quality_level::Custom: break;
     }
 

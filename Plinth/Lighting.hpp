@@ -166,7 +166,8 @@ class lighting {
 public:
     lighting();
 
-    void update(level const& lvl, usize losSamples);
+    // maxLights: how many lights are listed at most; when there are more, the moving lights farthest from the viewer are left out
+    void update(level const& lvl, usize losSamples, usize maxLights, point_d viewer);
     void invalidate();
 
     // a stretch of surface whose light is looked up point by point: in one cell (floors, ceilings; the lights are tested per pixel),

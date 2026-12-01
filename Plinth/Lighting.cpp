@@ -10,6 +10,7 @@
 #include <cmath>
 #include <concepts>
 #include <numbers>
+#include <numeric>
 #include <optional>
 #include <span>
 #include <type_traits>
@@ -61,7 +62,28 @@ static void AddBeamLights(light_beam const& beam, std::vector<light_source>& lig
     }
 }
 
-void lighting::update(level const& lvl, usize losSamples)
+// keeps the `limit` lights nearest to the viewer, in their order
+static void KeepNearest(std::vector<light_source>& lights, usize limit, point_d viewer)
+{
+    if (lights.size() <= limit) { return; }
+
+    auto const distance_sq {[&](usize i) { return (lights[i].Position.xy() - viewer).length_squared(); }};
+
+    std::vector<usize> order(lights.size());
+    std::ranges::iota(order, usize {0});
+    std::ranges::nth_element(order, order.begin() + static_cast<isize>(limit), [&](usize a, usize b) {
+        return distance_sq(a) != distance_sq(b) ? distance_sq(a) < distance_sq(b) : a < b;
+    });
+    order.resize(limit);
+    std::ranges::sort(order); // the same lights give the same list, so a list that did not change is not rebuilt
+
+    std::vector<light_source> kept;
+    kept.reserve(limit);
+    for (usize i : order) { kept.push_back(lights[i]); }
+    lights = std::move(kept);
+}
+
+void lighting::update(level const& lvl, usize losSamples, usize maxLights, point_d viewer)
 {
     if (_dirty) {
         rebuild_blocking(lvl);
@@ -81,6 +103,9 @@ void lighting::update(level const& lvl, usize losSamples)
 
         if (auto const beam {world_beam(go)}; beam && beam->LightRange > 0.0 && beam->Intensity > 0.0) { AddBeamLights(*beam, movingLights); }
     }
+
+    // over the limit the static lights, which the level is made of, stay and the moving ones are cut down to what is left
+    KeepNearest(movingLights, maxLights > staticLights.size() ? maxLights - staticLights.size() : 0, viewer);
 
     bool const staticStale {_dirty || losSamples != _losSamples || staticLights != _staticLights};
     bool const movingStale {staticStale || movingLights != _movingLights}; // a static rebuild drops what the moving lights had listed

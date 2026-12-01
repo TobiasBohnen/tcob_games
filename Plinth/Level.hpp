@@ -46,7 +46,7 @@ public:
     signal<std::vector<collision_event>, level> Collisions;
     signal<std::vector<occupancy_event>, level> Occupancies;
 
-    void update(milliseconds deltaTime, i32 lightLosSamples, player& player);
+    void update(milliseconds deltaTime, i32 lightLosSamples, i32 maxLights, player& player);
 
     void invalidate();
 
