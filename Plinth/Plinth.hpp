@@ -28,6 +28,7 @@ enum class game_action : u8 {
     RotateLeft,
     RotateRight,
     Fire,
+    AltFire,
     ToggleWall,
     ToggleMap
 };

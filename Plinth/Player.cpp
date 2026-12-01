@@ -13,6 +13,7 @@
 #include "Common.hpp"
 #include "Level.hpp"
 #include "LevelObject.hpp"
+#include "Lighting.hpp"
 #include "TextureCache.hpp"
 
 void player::move(level const& lvl, f64 forwardAmount, f64 strafeAmount, f64 rotateAmount)
@@ -57,6 +58,8 @@ void player::move(level const& lvl, f64 forwardAmount, f64 strafeAmount, f64 rot
 
 void player::update(milliseconds deltaTime)
 {
+    _fireCooldown -= deltaTime;
+
     constexpr f64 bobSpeed {8.0};
 
     auto const dt {deltaTime.count() / 1000};
@@ -78,34 +81,56 @@ auto player::bob_amount() const -> f64
     return _bobAmount;
 }
 
-void player::fire(level& level) const
+void player::fire(level& level, bool alt)
 {
-    constexpr f64 BALL_SIZE {0.15};
+    if (_fireCooldown > 0s) { return; }
+    _fireCooldown = 200ms;
 
-    sprite_object const sprite {.Size      = {BALL_SIZE, BALL_SIZE},
-                                .Texture   = ballTexture,
-                                .LightMask = LIGHT_LAYER_SPELL};
+    if (!alt) {
+        constexpr f64 BALL_SIZE {0.15};
 
-    // the light sits in the middle of the ball: an offset from the projectile
-    light_source const light {.Position  = {.Z = BALL_SIZE * 0.5},
-                              .Range     = 2.5,
-                              .Color     = colors::Red,
-                              .Intensity = 1.5,
-                              .Layers    = LIGHT_LAYER_WORLD | LIGHT_LAYER_SPELL};
+        sprite_object const sprite {.Size      = {BALL_SIZE, BALL_SIZE},
+                                    .Texture   = ballTexture,
+                                    .LightMask = LIGHT_LAYER_SPELL};
 
-    f64 const forwardOffset {0.4};
-    f64 const rightOffset {0.2};
+        // the light sits in the middle of the ball: an offset from the projectile
+        light_source const light {.Position  = {.Z = BALL_SIZE * 0.5},
+                                  .Range     = 2.5,
+                                  .Color     = colors::Red,
+                                  .Intensity = 1.5,
+                                  .Layers    = LIGHT_LAYER_WORLD | LIGHT_LAYER_SPELL};
 
-    f64 const fwdX {Direction.X};
-    f64 const fwdY {Direction.Y};
-    f64 const rightX {-fwdY};
-    f64 const rightY {fwdX};
-    f64 const spawnX {Position.X + (forwardOffset * fwdX) + (rightOffset * rightX)};
-    f64 const spawnY {Position.Y + (forwardOffset * fwdY) + (rightOffset * rightY)};
+        f64 const forwardOffset {0.4};
+        f64 const rightOffset {0.2};
 
-    object_desc const desc {.Position = {.X = spawnX, .Y = spawnY, .Z = EyeZ - 0.15},
-                            .Visual   = sprite,
-                            .LifeTime = 5s};
+        f64 const fwdX {Direction.X};
+        f64 const fwdY {Direction.Y};
+        f64 const rightX {-fwdY};
+        f64 const rightY {fwdX};
+        f64 const spawnX {Position.X + (forwardOffset * fwdX) + (rightOffset * rightX)};
+        f64 const spawnY {Position.Y + (forwardOffset * fwdY) + (rightOffset * rightY)};
 
-    level.spawn_object<projectile>(desc, 0.075, Direction * 10, uid {}, light);
+        object_desc const desc {.Position = {.X = spawnX, .Y = spawnY, .Z = EyeZ - 0.15},
+                                .Visual   = sprite,
+                                .LifeTime = 5s};
+
+        level.spawn_object<projectile>(desc, 0.075, Direction * 10, uid {}, light);
+    } else {
+        constexpr f64 FORWARD_OFFSET {0.4};
+        constexpr f64 RIGHT_OFFSET {0.2};
+
+        point_d const dir {Direction};
+        point_d const right {-dir.Y, dir.X};
+        point_d const start {Position + (dir * FORWARD_OFFSET) + (right * RIGHT_OFFSET)};
+
+        level.spawn_object<beam>({.Name     = "beam",
+                                  .Position = point3_d::Lift(start, EyeZ - 0.15)},
+                                 light_beam {.Radius = 0.2, .Color = colors::Blue, .GlowRange = 0.001},
+                                 uid {},
+                                 beam_motion {.Direction  = point3_d::Lift(dir, 0.0),
+                                              .Length     = 1.5,
+                                              .Speed      = 20.0,
+                                              .ForkChance = 3.0,
+                                              .Forks      = 1});
+    }
 }

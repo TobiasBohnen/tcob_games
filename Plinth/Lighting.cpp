@@ -11,7 +11,6 @@
 #include <concepts>
 #include <numbers>
 #include <optional>
-#include <ranges>
 #include <span>
 #include <type_traits>
 #include <utility>
@@ -61,35 +60,29 @@ void lighting::update(level const& lvl, usize losSamples)
     // The cells are listed in two parts. Lights that stay where they are (torches, pickups) are rebuilt only when one of them changes,
     // a door moves or the sample count changes. Lights that move by themselves (projectiles) are listed after them and rebuilt
     // whenever one of them changed.
-    bool staticStale {_dirty || losSamples != _losSamples};
-    _dirty = false;
-
-    _incoming.clear();
-    _incomingMoving.clear();
+    std::vector<light_source> staticLights;
+    std::vector<light_source> movingLights;
     for (auto const& go : lvl.objects()) {
         auto const light {world_light(go)};
         if (!light) { continue; }
 
         bool const moving {std::visit([](auto const& o) { return std::derived_from<std::remove_cvref_t<decltype(o)>, movable>; }, go)};
-        (moving ? _incomingMoving : _incoming).push_back(*light);
+        (moving ? movingLights : staticLights).push_back(*light);
     }
 
-    // a light counts as changed when what the cell lists are made of changed: where it is, how far it reaches, how bright it is
-    auto const differs {[&](std::vector<light_source> const& now, usize first, usize count) -> bool {
-        if (now.size() != count) { return true; }
+    bool const staticStale {_dirty || losSamples != _losSamples || staticLights != _staticLights};
+    bool const movingStale {staticStale || movingLights != _movingLights}; // a static rebuild drops what the moving lights had listed
+    _dirty = false;
+    if (!movingStale) { return; }
 
-        return std::ranges::any_of(std::views::iota(usize {0}, count), [&](usize i) {
-            auto const& was {_lights[first + i]};
-            return now[i].Position != was.Position || now[i].Range != was.Range || now[i].Intensity != was.Intensity;
-        });
-    }};
+    if (staticStale) {
+        _staticLights = std::move(staticLights);
+        _losSamples   = losSamples;
+    }
+    _movingLights = std::move(movingLights);
 
-    if (differs(_incoming, 0, _staticCount)) { staticStale = true; }
-    bool movingStale {differs(_incomingMoving, _staticCount, _lights.size() - _staticCount)};
-
-    _staticCount = _incoming.size();
-    _lights      = _incoming;
-    _lights.insert(_lights.end(), _incomingMoving.begin(), _incomingMoving.end());
+    _lights = _staticLights;
+    _lights.insert(_lights.end(), _movingLights.begin(), _movingLights.end());
 
     _params.resize(_lights.size());
     for (usize i {0}; i < _lights.size(); ++i) {
@@ -97,12 +90,8 @@ void lighting::update(level const& lvl, usize losSamples)
         _params[i] = MakeLightParams(lt.Position.xy(), lt.Position.Z, lt.Range, lt.Intensity, lt.Color, lt.Layers);
     }
 
-    if (staticStale) {
-        _losSamples = losSamples;
-        rebuild_cells(lvl, false);
-        movingStale = true; // the static rebuild dropped what the moving lights had listed
-    }
-    if (movingStale) { rebuild_cells(lvl, true); }
+    if (staticStale) { rebuild_cells(lvl, false); }
+    rebuild_cells(lvl, true);
 }
 
 void lighting::rebuild_cells(level const& lvl, bool moving)
@@ -117,8 +106,8 @@ void lighting::rebuild_cells(level const& lvl, bool moving)
     // a static rebuild starts from nothing, a moving one drops what the previous frame listed after the static entries
     for (usize i {0}; i < cellCount; ++i) { _cellLights[i].resize(moving ? _staticSizes[i] : 0); }
 
-    usize const first {moving ? _staticCount : 0};
-    usize const last {moving ? _lights.size() : _staticCount};
+    usize const first {moving ? _staticLights.size() : 0};
+    usize const last {moving ? _lights.size() : _staticLights.size()};
 
     if (first < last) {
         // which parts of a cell see a light: all of it when its center does, which costs one walk. Otherwise the corners are tried,
@@ -148,12 +137,11 @@ void lighting::rebuild_cells(level const& lvl, bool moving)
             return mask != 0 ? std::optional<u16> {mask} : std::nullopt;
         }};
 
-        struct light_sweep {
-            bool Active {false};
-            i32  CxMin {0};
-            i32  CxMax {-1};
-            i32  CyMin {0};
-            i32  CyMax {-1};
+        struct light_sweep { // the cells a light reaches; by default none
+            i32 CxMin {0};
+            i32 CxMax {-1};
+            i32 CyMin {0};
+            i32 CyMax {-1};
         };
 
         std::vector<light_sweep> sweeps(last - first);
@@ -165,18 +153,17 @@ void lighting::rebuild_cells(level const& lvl, bool moving)
             f64 const sweepRadius {lt.Range + CELL_DIAGONAL_HALF};
 
             auto& sweep {sweeps[li - first]};
-            sweep.Active = true;
-            sweep.CxMin  = std::clamp(static_cast<i32>(std::floor(lightXY.X - sweepRadius)), 0, MAP_WIDTH - 1);
-            sweep.CxMax  = std::clamp(static_cast<i32>(std::floor(lightXY.X + sweepRadius)), 0, MAP_WIDTH - 1);
-            sweep.CyMin  = std::clamp(static_cast<i32>(std::floor(lightXY.Y - sweepRadius)), 0, MAP_HEIGHT - 1);
-            sweep.CyMax  = std::clamp(static_cast<i32>(std::floor(lightXY.Y + sweepRadius)), 0, MAP_HEIGHT - 1);
+            sweep.CxMin = std::clamp(static_cast<i32>(std::floor(lightXY.X - sweepRadius)), 0, MAP_WIDTH - 1);
+            sweep.CxMax = std::clamp(static_cast<i32>(std::floor(lightXY.X + sweepRadius)), 0, MAP_WIDTH - 1);
+            sweep.CyMin = std::clamp(static_cast<i32>(std::floor(lightXY.Y - sweepRadius)), 0, MAP_HEIGHT - 1);
+            sweep.CyMax = std::clamp(static_cast<i32>(std::floor(lightXY.Y + sweepRadius)), 0, MAP_HEIGHT - 1);
         }
 
         _taskManager.run_parallel([&](par_task const& ctx) {
             for (i32 cy {static_cast<i32>(ctx.Start)}; cy < static_cast<i32>(ctx.End); ++cy) {
                 for (usize li {first}; li < last; ++li) {
                     auto const& sweep {sweeps[li - first]};
-                    if (!sweep.Active || cy < sweep.CyMin || cy > sweep.CyMax) { continue; }
+                    if (cy < sweep.CyMin || cy > sweep.CyMax) { continue; }
 
                     auto const&   lt {_lights[li]};
                     point_d const lightXY {lt.Position.xy()};

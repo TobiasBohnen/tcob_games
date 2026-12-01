@@ -289,6 +289,13 @@ void Plinth::on_fixed_update(milliseconds /* deltaTime */)
 
 void Plinth::on_update(milliseconds deltaTime)
 {
+    auto const& input {locate_service<input::system>()};
+    if (input.mouse().is_button_down(input::mouse::button::Left)) {
+        handle_action(game_action::Fire);
+    } else if (input.mouse().is_button_down(input::mouse::button::Right)) {
+        handle_action(game_action::AltFire);
+    }
+
     move_player(deltaTime);
     _player.update(deltaTime);
     _level->update(deltaTime, _quality.LightLosSamples, _player);
@@ -414,7 +421,8 @@ void Plinth::action_toggle_map()
 void Plinth::handle_action(game_action action)
 {
     switch (action) {
-    case game_action::Fire:       _player.fire(*_level); break;
+    case game_action::Fire:       _player.fire(*_level, false); break;
+    case game_action::AltFire:    _player.fire(*_level, true); break;
     case game_action::ToggleWall: action_toggle_wall(); break;
     case game_action::ToggleMap:  action_toggle_map(); break;
     default:
@@ -538,28 +546,8 @@ void Plinth::on_mouse_motion(input::mouse::motion_event const& ev)
     _mouseX += ev.RelativeMotion.X;
 }
 
-void Plinth::on_mouse_button_down(input::mouse::button_event const& ev)
+void Plinth::on_mouse_button_down(input::mouse::button_event const& /* ev */)
 {
-    if (ev.Button == input::mouse::button::Left) {
-        handle_action(game_action::Fire);
-    } else {
-        constexpr f64 FORWARD_OFFSET {0.4};
-        constexpr f64 RIGHT_OFFSET {0.2};
-
-        point_d const dir {_player.Direction};
-        point_d const right {-dir.Y, dir.X};
-        point_d const start {_player.Position + (dir * FORWARD_OFFSET) + (right * RIGHT_OFFSET)};
-
-        _level->spawn_object<beam>({.Name     = "beam",
-                                    .Position = point3_d::Lift(start, _player.EyeZ - 0.15)},
-                                   light_beam {.Color = colors::Red, .GlowRange = 1.0},
-                                   uid {},
-                                   beam_motion {.Direction  = point3_d::Lift(dir, 0.0),
-                                                .Length     = 1.5,
-                                                .Speed      = 20.0,
-                                                .ForkChance = 3.0,
-                                                .Forks      = 1});
-    }
 }
 
 void Plinth::on_text_input(input::keyboard::text_input_event const& ev)
