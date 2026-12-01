@@ -40,22 +40,33 @@ lighting::lighting()
 {
 }
 
+// A beam with a LightRange lights its surroundings with points of light along its length, each standing for the part of the beam around it.
+// They are lights like any other, so their falloff is worked out per pixel. The closer they are, the more they look like one shaft of light,
+// so their spacing follows the range.
+static void AddBeamLights(light_beam const& beam, std::vector<light_source>& lights)
+{
+    constexpr static f64 SPACING_PER_RANGE {0.35};
+    constexpr static f64 MIN_SPACING {0.1};
+    constexpr static i32 MAX_SAMPLES {48};
+    constexpr static f64 MIN_PART {0.05};
+
+    point3_d const seg {beam.End - beam.Start};
+    f64 const      length {seg.length()};
+    f64 const      spacing {std::max(beam.LightRange * SPACING_PER_RANGE, MIN_SPACING)};
+    i32 const      samples {std::clamp(static_cast<i32>(std::ceil(length / spacing)), 1, MAX_SAMPLES)};
+    f64 const      part {std::max(length / samples, MIN_PART)}; // a beam that has no length yet still gives some light
+
+    for (i32 i {0}; i < samples; ++i) {
+        lights.push_back({.Position = beam.Start + (seg * ((i + 0.5) / samples)), .Range = beam.LightRange, .Color = beam.Color, .Intensity = beam.Intensity * part});
+    }
+}
+
 void lighting::update(level const& lvl, usize losSamples)
 {
-    bool glowStale {_dirty};
-    if (_dirty) { rebuild_blocking(lvl); }
-
-    // the beams of the objects, placed in the world; a change means the glow is stale
-    std::vector<light_beam> beams;
-    for (auto const& go : lvl.objects()) {
-        if (auto const beam {world_beam(go)}) { beams.push_back(*beam); }
+    if (_dirty) {
+        rebuild_blocking(lvl);
+        rebuild_glow(lvl); // the emissive floors only change with the level
     }
-    if (beams != _beams) {
-        _beams    = std::move(beams);
-        glowStale = true;
-    }
-
-    if (glowStale) { rebuild_glow(lvl); }
 
     // The cells are listed in two parts. Lights that stay where they are (torches, pickups) are rebuilt only when one of them changes,
     // a door moves or the sample count changes. Lights that move by themselves (projectiles) are listed after them and rebuilt
@@ -63,11 +74,12 @@ void lighting::update(level const& lvl, usize losSamples)
     std::vector<light_source> staticLights;
     std::vector<light_source> movingLights;
     for (auto const& go : lvl.objects()) {
-        auto const light {world_light(go)};
-        if (!light) { continue; }
+        if (auto const light {world_light(go)}) {
+            bool const moving {std::visit([](auto const& o) { return std::derived_from<std::remove_cvref_t<decltype(o)>, movable>; }, go)};
+            (moving ? movingLights : staticLights).push_back(*light);
+        }
 
-        bool const moving {std::visit([](auto const& o) { return std::derived_from<std::remove_cvref_t<decltype(o)>, movable>; }, go)};
-        (moving ? movingLights : staticLights).push_back(*light);
+        if (auto const beam {world_beam(go)}; beam && beam->LightRange > 0.0 && beam->Intensity > 0.0) { AddBeamLights(*beam, movingLights); }
     }
 
     bool const staticStale {_dirty || losSamples != _losSamples || staticLights != _staticLights};
@@ -375,8 +387,8 @@ void lighting::rebuild_blocking(level const& lvl)
     }
 }
 
-// The glow: emissive floors (every open cell whose floor has a FloorEmissive and a FloorGlowRange spreads its FloorGlowColor) and light
-// beams with a GlowRange spread their light over the open cells around them, with a smooth falloff and only where they can see them.
+// The glow: every open cell whose floor has a FloorEmissive and a FloorGlowRange spreads its FloorGlowColor over the open cells around it,
+// with a smooth falloff and only where they can see it.
 void lighting::rebuild_glow(level const& lvl)
 {
     auto const& map {lvl.map()};
@@ -417,25 +429,6 @@ void lighting::rebuild_glow(level const& lvl)
                 color_d const color {.R = floor.FloorGlowColor.R * INV_255, .G = floor.FloorGlowColor.G * INV_255, .B = floor.FloorGlowColor.B * INV_255};
                 spread(cell, color * (floor.FloorEmissive * GLOW_INTENSITY), floor.FloorGlowRange);
             }
-        }
-    }
-
-    // a beam spreads from points along its length, each standing for the part of the beam around it
-    constexpr static f64 BEAM_SAMPLE_SPACING {0.5};
-    for (auto const& beam : _beams) {
-        if (beam.GlowRange <= 0.0 || beam.Intensity <= 0.0) { continue; }
-
-        point3_d const seg {beam.End - beam.Start};
-        f64 const      length {seg.length()};
-        i32 const      samples {std::max(1, static_cast<i32>(std::ceil(length / BEAM_SAMPLE_SPACING)))};
-        f64 const      part {length / samples};
-
-        color_d const color {.R = beam.Color.R * INV_255, .G = beam.Color.G * INV_255, .B = beam.Color.B * INV_255};
-        for (i32 i {0}; i < samples; ++i) {
-            point_i const cell {WorldToCell((beam.Start + (seg * ((i + 0.5) / samples))).xy())};
-            if (!map_grid::Size.contains(cell) || _blocked[PixelIndex(MAP_WIDTH, cell.X, cell.Y)] != 0) { continue; }
-
-            spread(cell, color * (beam.Intensity * GLOW_INTENSITY * std::max(part, 0.05)), beam.GlowRange);
         }
     }
 

@@ -67,10 +67,10 @@ struct cell_light {
 struct light_beam {
     point3_d Start {};
     point3_d End {};
-    f64      Radius {0.03};   // world units, where the glow has faded out
+    f64      Radius {0.03};    // world units, where the glow has faded out
     color    Color {colors::White};
     f64      Intensity {1.0};
-    f64      GlowRange {0.0}; // cells: how far it lights its surroundings, see lighting::glow_at; 0: not at all
+    f64      LightRange {0.0}; // cells: how far its light reaches, see AddBeamLights; 0: it lights nothing around it
 
     friend auto operator==(light_beam const&, light_beam const&) -> bool = default;
 };
@@ -167,15 +167,18 @@ public:
     lighting();
 
     void update(level const& lvl, usize losSamples);
-
-    auto lights() const -> std::span<light_params const>;
-
-    auto lights_at(point_i map) const -> std::span<cell_light const>;
+    void invalidate();
 
     // a stretch of surface whose light is looked up point by point: in one cell (floors, ceilings; the lights are tested per pixel),
     // or a single point (a wall column; the lights are tested once)
     auto surface_in_cell(map const& map, light_viewer const& viewer, point_i cell, u32 lightMask) const -> lit_surface;
     auto surface_at(map const& map, light_viewer const& viewer, point_d pos, u32 lightMask) const -> lit_surface;
+
+private:
+    friend class lit_surface;
+
+    auto lights() const -> std::span<light_params const>;
+    auto lights_at(point_i map) const -> std::span<cell_light const>;
 
     // the lights of the pixels of a stretch of surface in one cell (floors, ceilings), tested per pixel
     auto span_in_cell(point_i cell, u32 lightMask) const -> light_span;
@@ -184,11 +187,9 @@ public:
     // the light that reaches a surface point of a span: every light, the viewer's own and the glow of emissive floors
     auto accumulate(light_span const& span, map const& map, light_viewer const& viewer, point_d pos, f64 z) const -> color_d;
 
-    auto glow_at(point_d pos) const -> color_d;    // the light that emissive floors and beams spread, see rebuild_glow
+    auto glow_at(point_d pos) const -> color_d;    // the light that emissive floors spread, see rebuild_glow
     auto blocks_light(point_i cell) const -> bool; // a flat lookup of what map::is_blocking_light said at the last rebuild
-    void invalidate();
 
-private:
     void rebuild_blocking(level const& lvl);
     // which cells the static lights (moving == false) or the moving lights reach; the moving ones are listed after the static ones
     void rebuild_cells(level const& lvl, bool moving);
@@ -197,12 +198,11 @@ private:
     auto reaches(light_span const& span, map const& map, point_d pos, point_d visibleFrom, cell_light const& entry) const -> bool;
 
     std::vector<u8>                      _blocked;      // per cell: whether it blocks light, as of the last rebuild
-    std::vector<color_d>                 _glow;         // per cell: the light of the emissive floors and beams around
+    std::vector<color_d>                 _glow;         // per cell: the light of the emissive floors around
     std::vector<light_source>            _lights;       // _staticLights, then _movingLights: what the cell lists and params index
     std::vector<light_source>            _staticLights; // the lights as of the last rebuild, to tell whether they changed
     std::vector<light_source>            _movingLights;
     std::vector<light_params>            _params;       // per light, same order
-    std::vector<light_beam>              _beams;        // the beams of the objects, placed in the world: when they change, the glow is stale
     std::vector<std::vector<cell_light>> _cellLights;
     std::vector<usize>                   _staticSizes;  // per cell: how many of its entries are static ones, the moving ones follow
     usize                                _losSamples {0};
