@@ -91,8 +91,7 @@ void player::fire(level& level) const
                               .Range     = 2.5,
                               .Color     = colors::Red,
                               .Intensity = 1.5,
-                              .Layers    = LIGHT_LAYER_WORLD | LIGHT_LAYER_SPELL,
-                              .Moving    = true};
+                              .Layers    = LIGHT_LAYER_WORLD | LIGHT_LAYER_SPELL};
 
     f64 const forwardOffset {0.4};
     f64 const rightOffset {0.2};

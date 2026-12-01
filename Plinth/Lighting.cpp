@@ -8,11 +8,14 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <concepts>
 #include <numbers>
 #include <optional>
 #include <ranges>
 #include <span>
+#include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "CellWalk.hpp"
@@ -64,7 +67,11 @@ void lighting::update(level const& lvl, usize losSamples)
     _incoming.clear();
     _incomingMoving.clear();
     for (auto const& go : lvl.objects()) {
-        if (auto const light {world_light(go)}) { (light->Moving ? _incomingMoving : _incoming).push_back(*light); }
+        auto const light {world_light(go)};
+        if (!light) { continue; }
+
+        bool const moving {std::visit([](auto const& o) { return std::derived_from<std::remove_cvref_t<decltype(o)>, movable>; }, go)};
+        (moving ? _incomingMoving : _incoming).push_back(*light);
     }
 
     // a light counts as changed when what the cell lists are made of changed: where it is, how far it reaches, how bright it is
@@ -230,6 +237,16 @@ static auto ViewerSide(point_d pos, point_d viewer) -> point_d
     return t < dist ? pos + (dir * t) : pos;
 }
 
+auto lighting::surface_in_cell(map const& map, light_viewer const& viewer, point_i cell, u32 lightMask) const -> lit_surface
+{
+    return {*this, map, viewer, span_in_cell(cell, lightMask)};
+}
+
+auto lighting::surface_at(map const& map, light_viewer const& viewer, point_d pos, u32 lightMask) const -> lit_surface
+{
+    return {*this, map, viewer, span_at(map, viewer, pos, lightMask)};
+}
+
 auto lighting::span_in_cell(point_i cell, u32 lightMask) const -> light_span
 {
     return {.Mask = lightMask, .InBlocker = blocks_light(cell), .Entries = lights_at(cell)};
@@ -244,21 +261,25 @@ auto lighting::span_at(map const& map, light_viewer const& viewer, point_d pos, 
     if ((lightMask & LIGHT_LAYER_WORLD) != 0) { span.Glow = glow_at(visibleFrom); }
 
     for (auto const& entry : span.Entries) {
-        auto const& lt {_params[entry.Light]};
-        if ((lt.Layers & lightMask) == 0) { continue; }
-
-        // too far in the plane: no height brings it into range
-        point_d const toLight {lt.Position - pos};
-        if (toLight.length_squared() >= lt.RangeSq) { continue; }
-
-        // a cell at a shadow edge is lit only where its part sees the light
-        if (!entry.sees(pos)) { continue; }
-
-        if (span.InBlocker && !(map.has_line_of_sight(visibleFrom, lt.Position) && map.has_line_of_sight_from_surface(pos, lt.Position))) { continue; }
-        span.Reaching.push_back(entry.Light);
+        if (reaches(span, map, pos, visibleFrom, entry)) { span.Reaching.push_back(entry.Light); }
     }
 
     return span;
+}
+
+auto lighting::reaches(light_span const& span, map const& map, point_d pos, point_d visibleFrom, cell_light const& entry) const -> bool
+{
+    auto const& lt {_params[entry.Light]};
+    if ((lt.Layers & span.Mask) == 0) { return false; }
+
+    // too far in the plane: no height brings it into range
+    if ((lt.Position - pos).length_squared() >= lt.RangeSq) { return false; }
+
+    // a cell at a shadow edge is lit only where its part sees the light
+    if (!entry.sees(pos)) { return false; }
+
+    // a surface in a blocking cell (a door, a pillar) has two sides: what lights it is what its viewer's side sees
+    return !span.InBlocker || (map.has_line_of_sight(visibleFrom, lt.Position) && map.has_line_of_sight_from_surface(pos, lt.Position));
 }
 
 auto lighting::accumulate(light_span const& span, map const& map, light_viewer const& viewer, point_d pos, f64 z) const -> color_d
@@ -304,14 +325,7 @@ auto lighting::accumulate(light_span const& span, map const& map, light_viewer c
         if ((span.Mask & LIGHT_LAYER_WORLD) != 0) { total += glow_at(visibleFrom); } // emissive floors
 
         for (auto const& entry : span.Entries) {
-            auto const& lt {_params[entry.Light]};
-            if ((lt.Layers & span.Mask) == 0) { continue; }
-
-            // a cell at a shadow edge is lit only where its part sees the light
-            if (!entry.sees(pos)) { continue; }
-
-            if (span.InBlocker && !(map.has_line_of_sight(visibleFrom, lt.Position) && map.has_line_of_sight_from_surface(pos, lt.Position))) { continue; }
-            add_light_contribution(lt, pos, z, total);
+            if (reaches(span, map, pos, visibleFrom, entry)) { add_light_contribution(_params[entry.Light], pos, z, total); }
         }
     }
 

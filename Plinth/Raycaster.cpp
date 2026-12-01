@@ -27,9 +27,8 @@
 #include "Voxel.hpp"
 #include "Walls.hpp"
 
-constexpr f64 MIN_RAY_DIST {1e-4};   // keeps row projection finite for surfaces at the player
-constexpr f64 SEEN_MIN_LIGHT {0.02}; // a surface lit dimmer than this (brightest channel) does not count as seen
-constexpr i32 LIGHT_ROW_STEP {4};    // the light along a run of pixels is worked out for every 4th one and blended in between
+constexpr f64 MIN_RAY_DIST {1e-4}; // keeps row projection finite for surfaces at the player
+constexpr i32 LIGHT_ROW_STEP {4};  // the light along a run of pixels is worked out for every 4th one and blended in between
 
 static void CopyPixel(u32* dst, usize dstIdx, u8 const* src, usize srcIdx, color_d tint) { dst[dstIdx] = ApplyTint(src[srcIdx + 0], src[srcIdx + 1], src[srcIdx + 2], tint); }
 
@@ -81,12 +80,6 @@ static auto AddPixel(u32 px, u32 add, f64 t) -> u32
 // whether a floor shows in its own glow color, whatever the light
 static auto IsSelfLit(cell_surface const& surface) -> bool { return surface.FloorSelfGlow && surface.FloorEmissive > 0.0; }
 
-// how brightly a surface is lit, 0..1: the light is tone mapped and rarely gets past 0.5, so that counts as fully lit
-static auto LightLevel(color_d light) -> f64 { return std::min(std::max({light.R, light.G, light.B}) * 2.0, 1.0); }
-
-// whether a surface lit with this tint is bright enough to be made out on screen
-static auto IsVisiblyLit(color_d tint, f64 minLight = SEEN_MIN_LIGHT) -> bool { return std::max({tint.R, tint.G, tint.B}) >= minLight; }
-
 ////////////////////////////////////////////////////////////
 
 struct raycaster::column_hit {
@@ -131,7 +124,7 @@ auto raycaster::draw(level& level, player const& player) -> std::span<u32>
                  .Player  = player,
                  .Camera  = {player, _screenSize.Width, _projPlaneDist, screenCenterY},
                  .CenterY = screenCenterY,
-                 .Viewer  = {.Position = player.Position, .Light = MakeLightParams(player.Position, player.EyeZ, player.Settings.LightRange, player.Settings.LightIntensity, color {255, 255, 255})}};
+                 .Viewer  = MakeViewer(player.Position, player.EyeZ, player.Settings.LightRange, player.Settings.LightIntensity)};
 
     _taskManager.run_parallel([&](par_task const& ctx) {
         draw_columns(frame, static_cast<i32>(ctx.Start), static_cast<i32>(ctx.End));
@@ -160,8 +153,7 @@ void raycaster::set_quality(quality_settings const& quality, f64 projPlaneDist)
 
 auto raycaster::accumulate_light(frame const& frame, point_d const& surfacePos, f64 surfaceZ, point_i cell, u32 lightMask) const -> color_d
 {
-    auto const& lighting {frame.Level.lighting()};
-    return lighting.accumulate(lighting.span_in_cell(cell, lightMask), frame.Level.map(), frame.Viewer, surfacePos, surfaceZ);
+    return frame.Level.lighting().surface_in_cell(frame.Level.map(), frame.Viewer, cell, lightMask).at(surfacePos, surfaceZ);
 }
 
 void raycaster::draw_texel(frame const& frame, lit_texel const& texel)
@@ -247,8 +239,7 @@ void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
 {
     constexpr static f64 CONTACT_SHADOW_WIDTH {0.2};
     constexpr static f64 CONTACT_SHADOW_STRENGTH {0.45};
-    constexpr static f64 CONTACT_SHADOW_LIGHT_RELIEF {0.6}; // how much of the shadow a fully lit surface loses: under a bright light the shadow is weaker
-    constexpr static f64 REFLECTION_HEIGHT {1.0};           // floor reflections fade out this far up a wall
+    constexpr static f64 REFLECTION_HEIGHT {1.0}; // floor reflections fade out this far up a wall
     constexpr static f64 MIN_RISER_HEIGHT {1e-4};
 
     // solid neighbours of a cell
@@ -304,16 +295,15 @@ void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
         i32 const     texX {WrapTexel(along, WALL_SIZE.Width)};
         point_d const litPos {col.lit_point_at(t)};
 
-        auto const& lighting {frame.Level.lighting()};
-        auto const  lights {lighting.span_at(map, frame.Viewer, litPos, LIGHT_LAYERS_ALL)};
-        auto const  height_at {[&](i32 y) { return player.EyeZ - (((static_cast<f64>(y) - col.CenterY) / _projPlaneDist) * t); }};
+        auto const lit {frame.Level.lighting().surface_at(map, frame.Viewer, litPos, LIGHT_LAYERS_ALL)};
+        auto const height_at {[&](i32 y) { return player.EyeZ - (((static_cast<f64>(y) - col.CenterY) / _projPlaneDist) * t); }};
 
         light_ramp ramp {from, to - 1, LIGHT_ROW_STEP};
         for (i32 y {from}; y < to; ++y) {
             f64 const z {height_at(y)};
             i32 const texY {(WALL_SIZE.Height - 1) - (static_cast<i32>(std::floor(z * WALL_SIZE.Height)) & (WALL_SIZE.Height - 1))};
 
-            draw_texel(frame, {.Column = col.X, .Row = y, .Texture = tex, .Offset = TexelOffset(texX, texY, WALL_SIZE.Width), .WorldPos = litPos, .Light = ramp.at(y, [&](i32 row) { return lighting.accumulate(lights, map, frame.Viewer, litPos, height_at(row)); })});
+            draw_texel(frame, {.Column = col.X, .Row = y, .Texture = tex, .Offset = TexelOffset(texX, texY, WALL_SIZE.Width), .WorldPos = litPos, .Light = ramp.at(y, [&](i32 row) { return lit.at(litPos, height_at(row)); })});
             _objectDepthBuffer[pixel_index(y)] = t;
         }
 
@@ -386,11 +376,10 @@ void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
         u8 const* tex {_cache.texture(texId, 0)};
         if (tex == nullptr) { return; }
 
-        auto const& lighting {frame.Level.lighting()};
-        auto const  lights {lighting.span_in_cell(cell, LIGHT_LAYERS_ALL)};
-        auto const  light_at_row {[&](i32 y) {
+        auto const lit {frame.Level.lighting().surface_in_cell(map, frame.Viewer, cell, LIGHT_LAYERS_ALL)};
+        auto const light_at_row {[&](i32 y) {
             auto const pos {col.point_at(solve_t(y))};
-            return lighting.accumulate(lights, map, frame.Viewer, pos, HeightAt(slope, cell, pos));
+            return lit.at(pos, HeightAt(slope, cell, pos));
         }};
 
         // a floor can glow by itself, in the color it spreads around
@@ -437,7 +426,7 @@ void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
 
                 if (dist < CONTACT_SHADOW_WIDTH) {
                     f64 const c {1.0 - (dist / CONTACT_SHADOW_WIDTH)};
-                    pixel = BlendPixel(pixel, 0xFF000000u, CONTACT_SHADOW_STRENGTH * (1.0 - (CONTACT_SHADOW_LIGHT_RELIEF * LightLevel(light))) * c * c);
+                    pixel = BlendPixel(pixel, 0xFF000000u, OcclusionShade(CONTACT_SHADOW_STRENGTH * c * c, light));
                 }
             }
 
@@ -521,9 +510,8 @@ void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
 
 void raycaster::draw_wall_column(frame const& frame, column_hit const& col)
 {
-    constexpr static f64 CORNER_WIDTH {0.25};       // world units from an inside corner
+    constexpr static f64 CORNER_WIDTH {0.25}; // world units from an inside corner
     constexpr static f64 CORNER_STRENGTH {0.6};
-    constexpr static f64 CORNER_LIGHT_RELIEF {0.6}; // how much of the corner shade a fully lit wall loses
 
     auto const& hit {col.Hit};
     auto const* tex {_cache.texture(hit.Texture, 0)};
@@ -544,9 +532,8 @@ void raycaster::draw_wall_column(frame const& frame, column_hit const& col)
 
     auto const surfacePos {col.lit_point_at(hit.Distance)};
 
-    auto const& lighting {frame.Level.lighting()};
-    auto const  lights {lighting.span_at(map, frame.Viewer, surfacePos, LIGHT_LAYERS_ALL)};
-    auto const  height_at {[&](i32 y) { return std::max(col.WallBase, std::min(col.WallBase + ((wallBottomRow - y) / rowsPerUnit), col.WallTop)); }};
+    auto const lit {frame.Level.lighting().surface_at(map, frame.Viewer, surfacePos, LIGHT_LAYERS_ALL)};
+    auto const height_at {[&](i32 y) { return std::max(col.WallBase, std::min(col.WallBase + ((wallBottomRow - y) / rowsPerUnit), col.WallTop)); }};
 
     // darken near inside corners of normal walls: where the neighbouring cell along the wall is solid
     f64 cornerShade {1.0};
@@ -574,8 +561,8 @@ void raycaster::draw_wall_column(frame const& frame, column_hit const& col)
         i32 const texY {((static_cast<i32>(std::floor(texPos)) % WALL_SIZE.Height) + WALL_SIZE.Height) % WALL_SIZE.Height};
         texPos += texStep;
 
-        auto const light {ramp.at(y, [&](i32 row) { return lighting.accumulate(lights, map, frame.Viewer, surfacePos, height_at(row)); })};
-        f64 const  shade {1.0 - ((1.0 - cornerShade) * (1.0 - (CORNER_LIGHT_RELIEF * LightLevel(light))))}; // the brighter the light, the weaker the corner shade
+        auto const light {ramp.at(y, [&](i32 row) { return lit.at(surfacePos, height_at(row)); })};
+        f64 const  shade {1.0 - OcclusionShade(1.0 - cornerShade, light)};
 
         draw_texel(frame, {.Column = col.X, .Row = y, .Texture = tex, .Offset = TexelOffset(texX, texY, WALL_SIZE.Width), .WorldPos = surfacePos, .Light = light, .Shade = shade});
         _objectDepthBuffer[PixelIndex(_screenSize.Width, col.X, y)] = hit.Distance;
