@@ -33,7 +33,7 @@ static auto BlocksLight(T const& c) -> bool
 // so a thin pillar does not shade the whole cell behind it.
 static auto SegmentHitsRect(rect_d const& r, point_d a, point_d b) -> bool
 {
-    point_d const d {b.X - a.X, b.Y - a.Y};
+    point_d const d {b - a};
     f64           tMin {0.0};
     f64           tMax {1.0};
 
@@ -60,26 +60,24 @@ static auto SegmentHitsEllipse(rect_d const& r, point_d a, point_d b) -> bool
     // in the space where the ellipse is the unit circle
     point_d const ua {(a.X - center.X) / ra, (a.Y - center.Y) / rb};
     point_d const ub {(b.X - center.X) / ra, (b.Y - center.Y) / rb};
-    point_d const d {ub.X - ua.X, ub.Y - ua.Y};
-    f64 const     dd {(d.X * d.X) + (d.Y * d.Y)};
+    point_d const d {ub - ua};
+    f64 const     dd {d.length_squared()};
 
-    f64 const     t {dd < EPSILON * EPSILON ? 0.0 : std::clamp(-((ua.X * d.X) + (ua.Y * d.Y)) / dd, 0.0, 1.0)};
+    f64 const     t {dd < EPSILON * EPSILON ? 0.0 : std::clamp(-ua.dot(d) / dd, 0.0, 1.0)};
     point_d const nearest {ua.X + (t * d.X), ua.Y + (t * d.Y)};
-    return (nearest.X * nearest.X) + (nearest.Y * nearest.Y) <= 1.0;
+    return nearest.length_squared() <= 1.0;
 }
 
 static auto SegmentHitsSegment(point_d a, point_d b, point_d p, point_d q) -> bool
 {
-    auto const cross {[](point_d u, point_d v) { return (u.X * v.Y) - (u.Y * v.X); }};
-
-    point_d const r {b.X - a.X, b.Y - a.Y};
-    point_d const s {q.X - p.X, q.Y - p.Y};
-    point_d const ap {p.X - a.X, p.Y - a.Y};
-    f64 const     denom {cross(r, s)};
+    point_d const r {b - a};
+    point_d const s {q - p};
+    point_d const ap {p - a};
+    f64 const     denom {r.cross(s)};
     if (std::abs(denom) < EPSILON) { return false; }
 
-    f64 const t {cross(ap, s) / denom};
-    f64 const u {cross(ap, r) / denom};
+    f64 const t {ap.cross(s) / denom};
+    f64 const u {ap.cross(r) / denom};
     return t >= 0.0 && t <= 1.0 && u >= 0.0 && u <= 1.0;
 }
 

@@ -189,7 +189,7 @@ public:
 private:
     void rebuild_blocking(level const& lvl);
     // which cells the static lights (moving == false) or the moving lights reach; the moving ones are listed after the static ones
-    void rebuild_cells(level const& lvl, usize losSamples, bool moving);
+    void rebuild_cells(level const& lvl, bool moving);
     void rebuild_glow(level const& lvl);
     // whether a light listed for a cell reaches the surface point `pos`; `visibleFrom` is where a surface in a blocking cell is seen from
     auto reaches(light_span const& span, map const& map, point_d pos, point_d visibleFrom, cell_light const& entry) const -> bool;

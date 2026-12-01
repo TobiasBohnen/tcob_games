@@ -99,13 +99,13 @@ void lighting::update(level const& lvl, usize losSamples)
 
     if (staticStale) {
         _losSamples = losSamples;
-        rebuild_cells(lvl, losSamples, false);
+        rebuild_cells(lvl, false);
         movingStale = true; // the static rebuild dropped what the moving lights had listed
     }
-    if (movingStale) { rebuild_cells(lvl, losSamples, true); }
+    if (movingStale) { rebuild_cells(lvl, true); }
 }
 
-void lighting::rebuild_cells(level const& lvl, usize losSamples, bool moving)
+void lighting::rebuild_cells(level const& lvl, bool moving)
 {
     constexpr static f64 CELL_DIAGONAL_HALF {std::numbers::sqrt2 / 2}; // max distance from a cell's center to its farthest corner
     constexpr static f64 MIN_CELL_LIGHT {1.0 / 512.0};                 // a light weaker than this, at the nearest point of a cell, is not worth listing for it
@@ -132,7 +132,7 @@ void lighting::rebuild_cells(level const& lvl, usize losSamples, bool moving)
                 {cell.X + 0.1, cell.Y + 0.9},
             }};
 
-            auto const used {std::span {samples}.first(losSamples)};
+            auto const used {std::span {samples}.first(_losSamples)};
             auto const sees {[&](point_d const& from) { return lvl.map().has_line_of_sight(from, lightPos); }};
 
             if (used.empty()) { return std::nullopt; }
@@ -294,10 +294,8 @@ auto lighting::accumulate(light_span const& span, map const& map, light_viewer c
 
     // adds what a light gives a surface to `total`
     static auto add_light_contribution {[](light_params const& light, point_d const& surPos, f64 surZ, color_d& total) {
-        f64 const dx {light.Position.X - surPos.X};
-        f64 const dy {light.Position.Y - surPos.Y};
         f64 const dz {light.Z - surZ};
-        f64 const distSq {(dx * dx) + (dy * dy) + (dz * dz)};
+        f64 const distSq {(light.Position - surPos).length_squared() + (dz * dz)};
         if (distSq >= light.RangeSq) { return; }
 
         f64 const strength {compute_falloff(distSq, light.InvRangeSq)};
