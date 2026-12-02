@@ -10,7 +10,6 @@
 #include <cmath>
 #include <concepts>
 #include <numbers>
-#include <numeric>
 #include <optional>
 #include <span>
 #include <type_traits>
@@ -67,15 +66,16 @@ static void KeepNearest(std::vector<light_source>& lights, usize limit, point_d 
 {
     if (lights.size() <= limit) { return; }
 
-    auto const distance_sq {[&](usize i) { return (lights[i].Position.xy() - viewer).length_squared(); }};
+    // (distance, index): the index breaks ties, so the same lights give the same list
+    std::vector<std::pair<f64, usize>> nearest;
+    nearest.reserve(lights.size());
+    for (usize i {0}; i < lights.size(); ++i) { nearest.emplace_back((lights[i].Position.xy() - viewer).length_squared(), i); }
+    std::ranges::nth_element(nearest, nearest.begin() + static_cast<isize>(limit));
 
-    std::vector<usize> order(lights.size());
-    std::ranges::iota(order, usize {0});
-    std::ranges::nth_element(order, order.begin() + static_cast<isize>(limit), [&](usize a, usize b) {
-        return distance_sq(a) != distance_sq(b) ? distance_sq(a) < distance_sq(b) : a < b;
-    });
-    order.resize(limit);
-    std::ranges::sort(order); // the same lights give the same list, so a list that did not change is not rebuilt
+    std::vector<usize> order;
+    order.reserve(limit);
+    for (usize i {0}; i < limit; ++i) { order.push_back(nearest[i].second); }
+    std::ranges::sort(order); // in their order, so a list that did not change is not rebuilt
 
     std::vector<light_source> kept;
     kept.reserve(limit);
