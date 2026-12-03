@@ -132,7 +132,7 @@ auto sky::pixel(shade_view const& view, i32 skyY, point_d const& rayDir) const -
         if (body.Lit) {
             // phase: surface normal against the direction of the sun
             f64 const nDotL {((sunDot - (d * placed.SunDot)) / placed.SinR) - (placed.SunDot * nz)};
-            surface *= std::lerp(body.Ambient, 1.0, std::clamp(nDotL, 0.0, 1.0));
+            surface *= helper::lerp(body.Ambient, 1.0, std::clamp(nDotL, 0.0, 1.0));
             color = surface.lerp(color, fr.Day);
         } else {
             color = surface;
