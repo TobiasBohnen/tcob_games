@@ -56,7 +56,7 @@ static auto DitherTint(color_d tint, isize x, isize y) -> color_d
 
     f64 const  invBands {1.0 / DITHERING_LIGHT_BANDS};
     f64 const  threshold {BAYER_4X4[static_cast<usize>(((y & 3) << 2) | (x & 3))]};
-    auto const quantize {[&](f64 t) { return std::floor((t * DITHERING_LIGHT_BANDS) + threshold) * invBands; }};
+    auto const quantize {[&](f64 t) { return static_cast<f64>(static_cast<i32>((t * DITHERING_LIGHT_BANDS) + threshold)) * invBands; }}; // a tint is never negative, so truncating is flooring
     return color_d {.R = quantize(tint.R), .G = quantize(tint.G), .B = quantize(tint.B)};
 }
 
@@ -558,7 +558,7 @@ void raycaster::draw_wall_column(frame const& frame, column_hit const& col)
 
     light_ramp ramp {col.Top, col.Bottom - 1, LIGHT_ROW_STEP};
     for (i32 y {col.Top}; y < col.Bottom; y++) {
-        i32 const texY {((static_cast<i32>(std::floor(texPos)) % WALL_SIZE.Height) + WALL_SIZE.Height) % WALL_SIZE.Height};
+        i32 const texY {static_cast<i32>(std::floor(texPos)) & (WALL_SIZE.Height - 1)};
         texPos += texStep;
 
         auto const light {ramp.at(y, [&](i32 row) { return lit.at(surfacePos, height_at(row)); })};
