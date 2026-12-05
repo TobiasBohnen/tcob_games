@@ -4,6 +4,19 @@
 // https://opensource.org/licenses/MIT
 
 #include "Database.hpp"
+#include "Sources.hpp"
+#include "games/GameInfo.hpp"
+
+#include "tcob/data/SqliteColumn.hpp"
+#include "tcob/data/SqliteDatabase.hpp"
+#include "tcob/data/SqliteTable.hpp"
+
+#include <algorithm>
+#include <cassert>
+#include <iterator>
+#include <string>
+#include <tuple>
+#include <vector>
 
 namespace solitaire {
 

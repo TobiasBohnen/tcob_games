@@ -9,6 +9,9 @@
 #include "Sources.hpp"
 #include "games/GameInfo.hpp"
 
+#include <optional>
+#include <string>
+
 namespace solitaire {
 
 ////////////////////////////////////////////////////////////
