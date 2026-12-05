@@ -114,7 +114,13 @@ void player::fire(level& level, bool alt)
                                 .Visual   = sprite,
                                 .LifeTime = 5s};
 
-        level.spawn_object<projectile>(desc, 0.075, Direction * 10, uid {}, light);
+        // the light of the ball flickers and shifts between blue and cyan
+        light_effect const effect {.Colors      = {colors::Blue, colors::Cyan},
+                                   .ColorRate   = 3.0,
+                                   .Flicker     = 0.4,
+                                   .FlickerRate = 10.0};
+
+        level.spawn_object<projectile>(desc, 0.075, Direction * 10, uid {}, light, effect);
     } else {
         constexpr f64 FORWARD_OFFSET {0.4};
         constexpr f64 RIGHT_OFFSET {0.2};
@@ -122,6 +128,12 @@ void player::fire(level& level, bool alt)
         point_d const dir {Direction};
         point_d const right {-dir.Y, dir.X};
         point_d const start {Position + (dir * FORWARD_OFFSET) + (right * RIGHT_OFFSET)};
+
+        // a crackling beam that runs through blue, white and violet
+        light_effect const effect {.Colors      = {colors::Blue, colors::White, colors::Violet},
+                                   .ColorRate   = 8.0,
+                                   .Flicker     = 0.6,
+                                   .FlickerRate = 18.0};
 
         level.spawn_object<beam>({.Name     = "beam",
                                   .Position = point3_d::Lift(start, EyeZ - 0.15)},
@@ -131,6 +143,7 @@ void player::fire(level& level, bool alt)
                                               .Length     = 10.5,
                                               .Speed      = 20.0,
                                               .ForkChance = 3.0,
-                                              .Forks      = 1});
+                                              .Forks      = 1},
+                                 effect);
     }
 }

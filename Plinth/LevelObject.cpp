@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <optional>
 #include <type_traits>
+#include <utility>
 #include <variant>
 
 #include "Common.hpp"
@@ -28,6 +29,31 @@ auto sprite_object::facing_index(point_d objPos, point_d cameraPos) const -> i32
 }
 
 auto sprite_object::screen_size(f64 scale) const -> size_i { return static_cast<size_i>(Size * std::abs(scale)); }
+
+////////////////////////////////////////////////////////////
+
+auto light_effect::color_of(color own) const -> color
+{
+    if (Colors.empty()) { return own; }
+
+    f64 const   pos {std::fmod(Time * ColorRate, static_cast<f64>(Colors.size()))};
+    usize const from {std::min(static_cast<usize>(pos), Colors.size() - 1)};
+    usize const to {(from + 1) % Colors.size()};
+    auto const  mixed {ToColorD(Colors[from]).lerp(ToColorD(Colors[to]), pos - static_cast<f64>(from))};
+
+    auto const toByte {[](f64 v) { return static_cast<u8>(std::clamp(std::round(v * 255.0), 0.0, 255.0)); }};
+    return color {toByte(mixed.R), toByte(mixed.G), toByte(mixed.B)};
+}
+
+auto light_effect::intensity_of(f64 own) const -> f64
+{
+    if (Flicker <= 0.0) { return own; }
+
+    // two waves that do not line up, so the flickering does not look regular
+    f64 const phase {Time * FlickerRate * TAU};
+    f64 const wave {(0.6 * std::sin(phase)) + (0.4 * std::sin((phase * 1.73) + 1.7))}; // -1..1
+    return own * (1.0 - (Flicker * (0.5 + (0.5 * wave))));
+}
 
 ////////////////////////////////////////////////////////////
 
@@ -187,11 +213,12 @@ enemy::enemy(uid id, object_desc const& desc, f64 radius, bool flying, i32 healt
 {
 }
 
-projectile::projectile(uid id, object_desc const& desc, f64 radius, point_d direction, uid owner, std::optional<light_source> light)
+projectile::projectile(uid id, object_desc const& desc, f64 radius, point_d direction, uid owner, std::optional<light_source> light, std::optional<light_effect> effect)
     : object_base {id, desc}
     , solid {.Radius = radius}
     , movable {.Direction = direction}
     , Owner {owner}
+    , Effect {std::move(effect)}
 {
     Light = light;
 }
@@ -204,11 +231,12 @@ pickup::pickup(uid id, object_desc const& desc, f64 radius, i32 item, std::optio
     Light = light;
 }
 
-beam::beam(uid id, object_desc const& desc, light_beam const& look, uid owner, std::optional<beam_motion> motion)
+beam::beam(uid id, object_desc const& desc, light_beam const& look, uid owner, std::optional<beam_motion> motion, std::optional<light_effect> effect)
     : object_base {id, desc}
     , Owner {owner}
     , Look {look}
     , Motion {motion}
+    , Effect {std::move(effect)}
 {
 }
 
@@ -244,6 +272,12 @@ auto world_light(level_object const& o) -> std::optional<light_source>
 
             auto light {*x.Light};
             light.Position = x.world_position() + light.Position;
+            if constexpr (std::same_as<std::remove_cvref_t<decltype(x)>, projectile>) {
+                if (x.Effect) {
+                    light.Color     = x.Effect->color_of(light.Color);
+                    light.Intensity = x.Effect->intensity_of(light.Intensity);
+                }
+            }
             return light;
         } else {
             return std::nullopt;
@@ -262,6 +296,10 @@ auto world_beam(level_object const& o) -> std::optional<light_beam>
     light_beam world {b->Look};
     world.Start = origin + b->Look.Start;
     world.End   = origin + b->Look.End;
+    if (b->Effect) {
+        world.Color     = b->Effect->color_of(world.Color);
+        world.Intensity = b->Effect->intensity_of(world.Intensity);
+    }
     return world;
 }
 

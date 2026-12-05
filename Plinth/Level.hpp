@@ -81,6 +81,8 @@ private:
         light_beam  Look;
         uid         Owner {};
         beam_motion Motion;
+
+        std::optional<light_effect> Effect;
     };
 
     auto floor_z_at(point_d pos) const -> f64; // absolute height of the floor under a position

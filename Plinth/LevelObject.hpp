@@ -129,6 +129,20 @@ private:
 };
 
 ////////////////////////////////////////////////////////////
+
+// flickering and color changes of a light or beam over its life, applied by world_light and world_beam
+struct light_effect {
+    std::vector<color> Colors;             // cycled through, blending from one to the next; empty: the own color stays
+    f64                ColorRate {2.0};    // colors per second
+    f64                Flicker {0.0};      // 0..1: how much of the intensity the flickering takes away at most
+    f64                FlickerRate {12.0}; // flickers per second
+    f64                Time {0.0};         // seconds the effect has run
+
+    auto color_of(color own) const -> color;
+    auto intensity_of(f64 own) const -> f64;
+};
+
+////////////////////////////////////////////////////////////
 // collides with walls and other objects
 class solid {
 public:
@@ -165,9 +179,10 @@ private:
 
 class projectile final : public object_base, public solid, public movable, public emitter {
 public:
-    projectile(uid id, object_desc const& desc, f64 radius, point_d direction, uid owner, std::optional<light_source> light = std::nullopt);
+    projectile(uid id, object_desc const& desc, f64 radius, point_d direction, uid owner, std::optional<light_source> light = std::nullopt, std::optional<light_effect> effect = std::nullopt);
 
-    uid Owner {};
+    uid                         Owner {};
+    std::optional<light_effect> Effect; // changes the light
 
     static constexpr auto flying() -> bool { return true; }
 };
@@ -202,11 +217,12 @@ struct beam_motion {
 // a light shaft: static, or a segment that flies (see beam_motion)
 class beam final : public object_base {
 public:
-    beam(uid id, object_desc const& desc, light_beam const& look, uid owner, std::optional<beam_motion> motion = std::nullopt);
+    beam(uid id, object_desc const& desc, light_beam const& look, uid owner, std::optional<beam_motion> motion = std::nullopt, std::optional<light_effect> effect = std::nullopt);
 
-    uid                        Owner {};
-    light_beam                 Look;   // Start and End: offsets from the object's world position
-    std::optional<beam_motion> Motion; // empty: a static beam
+    uid                         Owner {};
+    light_beam                  Look;   // Start and End: offsets from the object's world position
+    std::optional<beam_motion>  Motion; // empty: a static beam
+    std::optional<light_effect> Effect; // changes the color and intensity of the beam and its light
 
     f64  Head {0.0};                   // how far the head has flown
     f64  Tail {0.0};                   // how far the tail has flown

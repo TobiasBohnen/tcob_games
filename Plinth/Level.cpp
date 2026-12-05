@@ -67,6 +67,10 @@ void level::update(milliseconds deltaTime, i32 lightLosSamples, i32 maxLights, p
             x.age(deltaTime);
             if (x.dead()) { return; }
 
+            if constexpr (std::same_as<kind, beam> || std::same_as<kind, projectile>) {
+                if (x.Effect) { x.Effect->Time += dt; }
+            }
+
             if constexpr (std::same_as<kind, beam>) {
                 update_beam(x, forks, collisions, dt);
                 return;
@@ -77,7 +81,7 @@ void level::update(milliseconds deltaTime, i32 lightLosSamples, i32 maxLights, p
         },
                    obj);
     }
-    for (auto const& fork : forks) { spawn_object<beam>(fork.Desc, fork.Look, fork.Owner, fork.Motion); }
+    for (auto const& fork : forks) { spawn_object<beam>(fork.Desc, fork.Look, fork.Owner, fork.Motion, fork.Effect); }
 
     // after the loop, so a handler can spawn or kill objects; whatever it kills is removed right below
     if (!collisions.empty()) { Collisions(collisions); }
@@ -243,7 +247,7 @@ void level::update_beam(beam& beam, std::vector<beam_fork>& forks, std::vector<c
 
     f64 const angle {gen(-motion.ForkSpread, motion.ForkSpread)};
 
-    beam_fork fork {.Desc = {}, .Look = beam.Look, .Owner = beam.Owner, .Motion = motion};
+    beam_fork fork {.Desc = {}, .Look = beam.Look, .Owner = beam.Owner, .Motion = motion, .Effect = beam.Effect};
     fork.Desc.Name     = "beam fork";
     fork.Desc.Position = origin + beam.Look.End;
     fork.Look.Start    = {};
