@@ -808,10 +808,20 @@ void raycaster::draw_voxel_objects(frame const& frame)
 
                         if (partDepth <= 0.0 || partDepth >= _wallDepthBuffer[x] || partDepth >= depth) { continue; }
 
-                        auto const worldHitXY {worldHit.xy()};
-                        f64 const  aoFactor {_quality.VoxelAo ? v.Part->Grid->face_ao(hit, localHitPos) : 1.0};
+                        f64 const aoFactor {_quality.VoxelAo ? v.Part->Grid->face_ao(hit, localHitPos) : 1.0};
 
-                        auto const tint {accumulate_light(frame, worldHitXY, worldHit.Z, WorldToCell(worldHitXY), vo->LightMask) * aoFactor};
+                        // nudged back toward the viewer so that lighting it never looks inside a wall
+                        auto const litPos {worldHit - (rayDir3D * SURFACE_LIGHT_BIAS)};
+                        auto const litPosXY {litPos.xy()};
+
+                        // the direction the hit face points, in the world
+                        point3_d const localNormal {.X = hit.FaceAxis == 0 ? static_cast<f64>(hit.FaceSign) : 0.0,
+                                                    .Y = hit.FaceAxis == 1 ? static_cast<f64>(hit.FaceSign) : 0.0,
+                                                    .Z = hit.FaceAxis == 2 ? static_cast<f64>(hit.FaceSign) : 0.0};
+                        point3_d const normal {Mat3Rotate(v.Xf.Rotation, localNormal)};
+
+                        auto const surface {level.lighting().surface_in_cell(level.map(), frame.Viewer, WorldToCell(litPosXY), vo->LightMask)};
+                        auto const tint {surface.at(litPosXY, litPos.Z, normal) * aoFactor};
 
                         depth      = partDepth;
                         pixelColor = ApplyTint(hit.Color.R, hit.Color.G, hit.Color.B, tint);

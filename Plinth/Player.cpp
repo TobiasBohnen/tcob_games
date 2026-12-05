@@ -96,7 +96,7 @@ void player::fire(level& level, bool alt)
         // the light sits in the middle of the ball: an offset from the projectile
         light_source const light {.Position  = {.Z = BALL_SIZE * 0.5},
                                   .Range     = 2.5,
-                                  .Color     = colors::Red,
+                                  .Color     = colors::Blue,
                                   .Intensity = 1.5,
                                   .Layers    = LIGHT_LAYER_WORLD | LIGHT_LAYER_SPELL};
 

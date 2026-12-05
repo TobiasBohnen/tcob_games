@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <concepts>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -186,7 +187,8 @@ private:
     // the lights of a single point (a wall column), tested once
     auto span_at(map const& map, light_viewer const& viewer, point_d pos, u32 lightMask) const -> light_span;
     // the light that reaches a surface point of a span: every light, the viewer's own and the glow of emissive floors
-    auto accumulate(light_span const& span, map const& map, light_viewer const& viewer, point_d pos, f64 z) const -> color_d;
+    // with a normal, the lights of the level only reach a surface that is turned toward them
+    auto accumulate(light_span const& span, map const& map, light_viewer const& viewer, point_d pos, f64 z, std::optional<point3_d> const& normal) const -> color_d;
 
     auto glow_at(point_d pos) const -> color_d;    // the light that emissive floors spread, see rebuild_glow
     auto blocks_light(point_i cell) const -> bool; // a flat lookup of what map::is_blocking_light said at the last rebuild
@@ -224,8 +226,8 @@ public:
     {
     }
 
-    // the light that reaches a point of the surface, at height z
-    auto at(point_d pos, f64 z) const -> color_d { return _lighting.accumulate(_span, _map, _viewer, pos, z); }
+    // the light that reaches a point of the surface, at height z; normal: the world direction the surface faces (unit length), if it matters
+    auto at(point_d pos, f64 z, std::optional<point3_d> const& normal = std::nullopt) const -> color_d { return _lighting.accumulate(_span, _map, _viewer, pos, z, normal); }
 
 private:
     lighting const&     _lighting;

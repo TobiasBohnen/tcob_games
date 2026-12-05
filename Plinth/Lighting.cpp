@@ -304,7 +304,7 @@ auto lighting::reaches(light_span const& span, map const& map, point_d pos, poin
     return !span.InBlocker || (map.has_line_of_sight(visibleFrom, lt.Position) && map.has_line_of_sight_from_surface(pos, lt.Position));
 }
 
-auto lighting::accumulate(light_span const& span, map const& map, light_viewer const& viewer, point_d pos, f64 z) const -> color_d
+auto lighting::accumulate(light_span const& span, map const& map, light_viewer const& viewer, point_d pos, f64 z, std::optional<point3_d> const& normal) const -> color_d
 {
     // Calculates light attenuation using inverse-square distance law combined with
     // a smooth quartic falloff envelope: (1 - (dist^4 / range^4))^2 / dist^2. Only for distSq < rangeSq, so the envelope stays in 0..1.
@@ -315,12 +315,20 @@ auto lighting::accumulate(light_span const& span, map const& map, light_viewer c
     }};
 
     // adds what a light gives a surface to `total`
-    static auto add_light_contribution {[](light_params const& light, point_d const& surPos, f64 surZ, color_d& total) {
+    static auto add_light_contribution {[](light_params const& light, point_d const& surPos, f64 surZ, std::optional<point3_d> const& surNormal, color_d& total) {
         f64 const dz {light.Z - surZ};
         f64 const distSq {(light.Position - surPos).length_squared() + (dz * dz)};
         if (distSq >= light.RangeSq) { return; }
 
-        f64 const strength {compute_falloff(distSq, light.InvRangeSq)};
+        // how directly the surface faces the light: nothing reaches it from behind
+        f64 facing {1.0};
+        if (surNormal) {
+            f64 const toward {surNormal->dot(point3_d::Lift(light.Position, light.Z) - point3_d::Lift(surPos, surZ))};
+            if (toward <= 0.0) { return; }
+            facing = toward / std::sqrt(distSq);
+        }
+
+        f64 const strength {compute_falloff(distSq, light.InvRangeSq) * facing};
         total.R += light.R * strength;
         total.G += light.G * strength;
         total.B += light.B * strength;
@@ -333,11 +341,11 @@ auto lighting::accumulate(light_span const& span, map const& map, light_viewer c
     color_d total {};
     color_d viewerLight {};
 
-    if ((span.Mask & LIGHT_LAYER_WORLD) != 0) { add_light_contribution(viewer.Light, pos, z, viewerLight); }
+    if ((span.Mask & LIGHT_LAYER_WORLD) != 0) { add_light_contribution(viewer.Light, pos, z, std::nullopt, viewerLight); }
 
     if (span.Resolved) {
         total += span.Glow;
-        for (u32 index : span.Reaching) { add_light_contribution(_params[index], pos, z, total); }
+        for (u32 index : span.Reaching) { add_light_contribution(_params[index], pos, z, normal, total); }
     } else {
         // a surface inside a blocking cell (a door) has two sides: what lights it is what the viewer's side sees
         point_d const visibleFrom {span.InBlocker ? ViewerSide(pos, viewer.Position) : pos};
@@ -345,7 +353,7 @@ auto lighting::accumulate(light_span const& span, map const& map, light_viewer c
         if ((span.Mask & LIGHT_LAYER_WORLD) != 0) { total += glow_at(visibleFrom); } // emissive floors
 
         for (auto const& entry : span.Entries) {
-            if (reaches(span, map, pos, visibleFrom, entry)) { add_light_contribution(_params[entry.Light], pos, z, total); }
+            if (reaches(span, map, pos, visibleFrom, entry)) { add_light_contribution(_params[entry.Light], pos, z, normal, total); }
         }
     }
 
