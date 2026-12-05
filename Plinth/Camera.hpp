@@ -28,6 +28,9 @@ public:
 
     auto screen_y(f64 worldZ, projected const& p) const -> f64;
 
+    auto row_at(f64 worldZ, f64 depth) const -> f64; // the screen row, not rounded, where a point at this height shows at this depth
+    auto slope_at(f64 row) const -> f64;             // height per unit of depth of the view ray through a screen row, positive upward
+
     auto max_shift_per_unit() const -> f64; // upper bound for how far a world-space offset of length 1 can move a point in camera space
 
 private:

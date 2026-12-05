@@ -169,6 +169,8 @@ auto map::get_cell(point_i pos) const -> cell const&
     return _cells[pos];
 }
 
+auto map::is_normal_wall(point_i pos) const -> bool { return map_grid::Size.contains(pos) && std::holds_alternative<normal_wall>(get_cell(pos)); }
+
 void map::set_cell(point_i pos, cell const& c)
 {
     _cells[pos]  = c;
@@ -207,7 +209,7 @@ void map::prepare_slopes()
         for (i32 cy : {vy - 1, vy}) {
             for (i32 cx : {vx - 1, vx}) {
                 point_i const c {cx, cy};
-                if (!map_grid::Size.contains(c) || std::holds_alternative<normal_wall>(get_cell(c))) { continue; }
+                if (is_normal_wall(c)) { continue; }
 
                 auto const surface {surface_at(c)};
                 if (surface.Level != cellLevel) { continue; }
@@ -225,7 +227,7 @@ void map::prepare_slopes()
     for (i32 y {0}; y < MAP_HEIGHT; ++y) {
         for (i32 x {0}; x < MAP_WIDTH; ++x) {
             point_i const c {x, y};
-            if (std::holds_alternative<normal_wall>(get_cell(c))) { continue; } // no floor, no ceiling
+            if (is_normal_wall(c)) { continue; } // no floor, no ceiling
 
             u8 const lvl {surface_at(c).Level};
             _cellSlopes[PixelIndex(MAP_WIDTH, x, y)] = {.Ceiling = {.TL = vertex_height(x, y, false, lvl), .TR = vertex_height(x + 1, y, false, lvl), .BL = vertex_height(x, y + 1, false, lvl), .BR = vertex_height(x + 1, y + 1, false, lvl)},

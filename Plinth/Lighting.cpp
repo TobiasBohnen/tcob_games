@@ -24,8 +24,6 @@
 #include "Map.hpp"
 #include "Walls.hpp"
 
-static constexpr f64 INV_255 {1.0 / 255.0};
-
 auto cell_light::sees(point_d pos) const -> bool
 {
     if (Seen == 0xFFFF) { return true; }
@@ -451,8 +449,7 @@ void lighting::rebuild_glow(level const& lvl)
 
             auto const floor {map.surface_at(cell)};
             if (floor.FloorEmissive > 0.0 && floor.FloorGlowRange > 0.0) {
-                color_d const color {.R = floor.FloorGlowColor.R * INV_255, .G = floor.FloorGlowColor.G * INV_255, .B = floor.FloorGlowColor.B * INV_255};
-                spread(cell, color * (floor.FloorEmissive * GLOW_INTENSITY), floor.FloorGlowRange);
+                spread(cell, ToColorD(floor.FloorGlowColor) * (floor.FloorEmissive * GLOW_INTENSITY), floor.FloorGlowRange);
             }
         }
     }

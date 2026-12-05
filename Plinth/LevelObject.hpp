@@ -27,8 +27,6 @@ public:
 
     auto facing_index(point_d objPos, point_d cameraPos) const -> i32;
     auto screen_size(f64 scale) const -> size_i;
-    // eyeHeight is the height of the eye above the bottom of the sprite
-    auto screen_bottom(f64 scale, i32 screenCenterY, f64 eyeHeight) const -> i32;
 };
 
 ////////////////////////////////////////////////////////////

@@ -15,6 +15,7 @@
 #include <variant>
 #include <vector>
 
+#include "Camera.hpp"
 #include "CellWalk.hpp"
 #include "Common.hpp"
 #include "Level.hpp"
@@ -27,8 +28,21 @@
 #include "Voxel.hpp"
 #include "Walls.hpp"
 
-constexpr f64 MIN_RAY_DIST {1e-4}; // keeps row projection finite for surfaces at the player
-constexpr i32 LIGHT_ROW_STEP {4};  // the light along a run of pixels is worked out for every 4th one and blended in between
+constexpr f64 MIN_RAY_DIST {1e-4};     // keeps row projection finite for surfaces at the player
+constexpr i32 LIGHT_ROW_STEP {4};      // the light along a run of pixels is worked out for every 4th one and blended in between
+constexpr f64 CONTACT_SHADOW_WIDTH {0.2};
+constexpr f64 CONTACT_SHADOW_STRENGTH {0.45};
+constexpr f64 REFLECTION_HEIGHT {1.0}; // floor reflections fade out this far up a wall
+constexpr f64 MIN_RISER_HEIGHT {1e-4};
+
+constexpr u32 WALL_N {1u << 0};
+constexpr u32 WALL_S {1u << 1};
+constexpr u32 WALL_W {1u << 2};
+constexpr u32 WALL_E {1u << 3};
+constexpr u32 WALL_NW {1u << 4};
+constexpr u32 WALL_NE {1u << 5};
+constexpr u32 WALL_SW {1u << 6};
+constexpr u32 WALL_SE {1u << 7};
 
 static void CopyPixel(u32* dst, usize dstIdx, u8 const* src, usize srcIdx, color_d tint) { dst[dstIdx] = ApplyTint(src[srcIdx + 0], src[srcIdx + 1], src[srcIdx + 2], tint); }
 
@@ -40,6 +54,12 @@ static auto WrapTexel(f64 coord, i32 size) -> i32 { return static_cast<i32>(coor
 
 // column of the wall texture that a wall hit lands on
 static auto WallTexelX(wall_hit const& hit) -> i32 { return std::clamp(static_cast<i32>((1.0 - hit.SegmentT) * static_cast<f64>(WALL_SIZE.Width)), 0, WALL_SIZE.Width - 1); }
+
+// row of the wall texture at a height: the texture repeats once per world unit and runs up from its bottom
+static auto WallTexelY(f64 height) -> i32 { return (WALL_SIZE.Height - 1) - (static_cast<i32>(std::floor(height * WALL_SIZE.Height)) & (WALL_SIZE.Height - 1)); }
+
+// screen row of a world height seen at a depth, rounded and kept to just outside the screen
+static auto ClampedRow(camera const& camera, f64 worldZ, f64 depth, i32 screenHeight) -> i32 { return static_cast<i32>(std::clamp(std::round(camera.row_at(worldZ, std::max(depth, MIN_RAY_DIST))), -1.0, static_cast<f64>(screenHeight) + 1.0)); }
 
 // Computes ray direction vector using the camera plane for screen column x:
 // Dir = player.Direction + player.Plane * ((2 * x / width) - 1)
@@ -94,7 +114,6 @@ struct raycaster::column_hit {
     wall_hit Hit;
     point_i  Cell;                  // cell that was hit
     point_i  ToOpen;                // offset from Cell to the open cell the ray came from; zero when the hit is in the player's own cell
-    i32      CenterY {};
     f64      WallBase {};           // world z of the bottom of the wall
     f64      WallTop {};            // world z of the top of the wall
     i32      Top {};                // rows [Top, Bottom) are still undrawn; the spans shrink this window, the wall fills what is left
@@ -120,11 +139,10 @@ auto raycaster::draw(level& level, player const& player) -> std::span<u32>
 
     i32 const screenCenterY {(_screenSize.Height / 2) + static_cast<i32>(player.bob_amount())};
 
-    frame frame {.Level   = level,
-                 .Player  = player,
-                 .Camera  = {player, _screenSize.Width, _projPlaneDist, screenCenterY},
-                 .CenterY = screenCenterY,
-                 .Viewer  = MakeViewer(player.Position, player.EyeZ, player.Settings.LightRange, player.Settings.LightIntensity)};
+    frame frame {.Level  = level,
+                 .Player = player,
+                 .Camera = {player, _screenSize.Width, _projPlaneDist, screenCenterY},
+                 .Viewer = MakeViewer(player.Position, player.EyeZ, player.Settings.LightRange, player.Settings.LightIntensity)};
 
     _taskManager.run_parallel([&](par_task const& ctx) {
         draw_columns(frame, static_cast<i32>(ctx.Start), static_cast<i32>(ctx.End));
@@ -154,6 +172,11 @@ void raycaster::set_quality(quality_settings const& quality, f64 projPlaneDist)
 auto raycaster::accumulate_light(frame const& frame, point_d const& surfacePos, f64 surfaceZ, point_i cell, u32 lightMask) const -> color_d
 {
     return frame.Level.lighting().surface_in_cell(frame.Level.map(), frame.Viewer, cell, lightMask).at(surfacePos, surfaceZ);
+}
+
+auto raycaster::is_hidden(isize column, usize pixel, f64 depth) const -> bool
+{
+    return depth >= _wallDepthBuffer[column] || depth >= _objectDepthBuffer[pixel];
 }
 
 void raycaster::draw_texel(frame const& frame, lit_texel const& texel)
@@ -223,7 +246,6 @@ void raycaster::draw_columns(frame const& frame, i32 columnStart, i32 columnEnd)
                         .Hit      = *hitResult,
                         .Cell     = walk.cell(),
                         .ToOpen   = walk.dir_to_previous(),
-                        .CenterY  = frame.CenterY,
                         .WallBase = HeightAt(baseSlope.Floor, baseCell, hitPoint),
                         .WallTop  = HeightAt(baseSlope.Ceiling, baseCell, hitPoint),
                         .Top      = 0,
@@ -235,229 +257,209 @@ void raycaster::draw_columns(frame const& frame, i32 columnStart, i32 columnEnd)
     }
 }
 
-void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
+void raycaster::draw_surface_riser(frame const& frame, column_hit& col, bool isFloor, point_i prevCell, point_i cell, f64 t)
 {
-    constexpr static f64 CONTACT_SHADOW_WIDTH {0.2};
-    constexpr static f64 CONTACT_SHADOW_STRENGTH {0.45};
-    constexpr static f64 REFLECTION_HEIGHT {1.0}; // floor reflections fade out this far up a wall
-    constexpr static f64 MIN_RISER_HEIGHT {1e-4};
+    auto const& map {frame.Level.map()};
+    auto const& player {frame.Player};
+    auto const& camera {frame.Camera};
+    auto const  surface {map.surface_at(cell)};
+    auto const  prevSlopes {map.slopes_at(prevCell)};
+    auto const  slopes {map.slopes_at(cell)};
 
-    // solid neighbours of a cell
-    constexpr static u32 WALL_N {1u << 0}, WALL_S {1u << 1}, WALL_W {1u << 2}, WALL_E {1u << 3};
-    constexpr static u32 WALL_NW {1u << 4}, WALL_NE {1u << 5}, WALL_SW {1u << 6}, WALL_SE {1u << 7};
+    i32 const texId {isFloor ? surface.FloorTexture : surface.CeilingTexture};
+    if (texId == SKY_TEXTURE) { return; }
 
+    u8 const* tex {_cache.texture(texId, 0)};
+    if (tex == nullptr) { return; }
+
+    auto const edge {col.point_at(t)};
+    f64 const  prevZ {HeightAt(isFloor ? prevSlopes.Floor : prevSlopes.Ceiling, prevCell, edge)};
+    f64 const  hereZ {HeightAt(isFloor ? slopes.Floor : slopes.Ceiling, cell, edge)};
+
+    // Only draw faces turned toward the player: floor stepping up or ceiling stepping down.
+    if ((isFloor ? hereZ - prevZ : prevZ - hereZ) <= MIN_RISER_HEIGHT) { return; }
+
+    i32 const from {std::max(ClampedRow(camera, std::max(hereZ, prevZ), t, _screenSize.Height), col.Top)};
+    i32 const to {std::min(ClampedRow(camera, std::min(hereZ, prevZ), t, _screenSize.Height), col.Bottom)};
+    if (from >= to) { return; }
+
+    f64 const     along {cell.X != prevCell.X ? edge.Y : edge.X};
+    i32 const     texX {WrapTexel(along, WALL_SIZE.Width)};
+    point_d const litPos {col.lit_point_at(t)};
+
+    auto const lit {frame.Level.lighting().surface_at(map, frame.Viewer, litPos, LIGHT_LAYERS_ALL)};
+    auto const height_at {[&](i32 y) { return player.EyeZ + (camera.slope_at(y) * t); }};
+
+    light_ramp ramp {from, to - 1, LIGHT_ROW_STEP};
+    for (i32 y {from}; y < to; ++y) {
+        i32 const  texY {WallTexelY(height_at(y))};
+        auto const light {ramp.at(y, [&](i32 row) { return lit.at(litPos, height_at(row)); })};
+
+        draw_texel(frame, {.Column = col.X, .Row = y, .Texture = tex, .Offset = TexelOffset(texX, texY, WALL_SIZE.Width), .WorldPos = litPos, .Light = light});
+        _objectDepthBuffer[PixelIndex(_screenSize.Width, col.X, y)] = t;
+    }
+
+    if (isFloor) {
+        col.Bottom = std::min(col.Bottom, from);
+    } else {
+        col.Top = std::max(col.Top, to);
+    }
+}
+
+void raycaster::draw_flat_surface(frame const& frame, column_hit& col, bool isFloor, point_i cell, cell_surface const& surface, f64 tIn, f64 tOut, u32 walls)
+{
     auto&       map {frame.Level.map()};
     auto const& player {frame.Player};
+    auto const& camera {frame.Camera};
+    auto const  slopes {map.slopes_at(cell)};
+    auto const& slope {isFloor ? slopes.Floor : slopes.Ceiling};
+
+    i32 const rowFar {ClampedRow(camera, HeightAt(slope, cell, col.point_at(tOut)), tOut, _screenSize.Height)};
+
+    i32 const from {isFloor ? std::max(rowFar, col.Top) : col.Top};
+    i32 const to {isFloor ? col.Bottom : std::min(rowFar, col.Bottom)};
+    if (from >= to) { return; }
 
     u32* screenBuf {_screen.data()};
 
-    // index of this column's pixel in row y, in the screen and the object depth buffer
-    auto const pixel_index {[&](i32 y) { return PixelIndex(_screenSize.Width, col.X, y); }};
-
-    // the light a surface at this point receives, from every light
-    auto const light_at {[&](point_d const& pos, f64 z) { return accumulate_light(frame, pos, z, WorldToCell(pos), LIGHT_LAYERS_ALL); }};
-
-    // screen row of world height z, seen at ray distance t
-    auto const row_at {[&](f64 z, f64 t) {
-        f64 const rowsPerUnit {_projPlaneDist / std::max(t, MIN_RAY_DIST)};
-        return static_cast<i32>(std::clamp(std::round(col.CenterY + ((player.EyeZ - z) * rowsPerUnit)), -1.0, static_cast<f64>(_screenSize.Height) + 1.0));
-    }};
-
-    // rows [from, to) are drawn: floors take them off the bottom of the undrawn window, ceilings off the top
-    auto const claim {[&](bool isFloor, i32 from, i32 to) {
-        if (isFloor) {
-            col.Bottom = std::min(col.Bottom, from);
-        } else {
-            col.Top = std::max(col.Top, to);
-        }
-    }};
-
-    // vertical face where a surface does not meet the one of the cell before it
-    auto const draw_riser {[&](bool isFloor, point_i prevCell, point_i cell, auto const& prevSlopes, auto const& slopes, cell_surface const& surface, f64 t) {
-        i32 const texId {isFloor ? surface.FloorTexture : surface.CeilingTexture};
-        if (texId == SKY_TEXTURE) { return; }
-        u8 const* tex {_cache.texture(texId, 0)};
-        if (tex == nullptr) { return; }
-
-        auto const edge {col.point_at(t)};
-        f64 const  prevZ {HeightAt(isFloor ? prevSlopes.Floor : prevSlopes.Ceiling, prevCell, edge)};
-        f64 const  hereZ {HeightAt(isFloor ? slopes.Floor : slopes.Ceiling, cell, edge)};
-
-        // only faces turned toward the player: a floor that steps up, a ceiling that steps down
-        if ((isFloor ? hereZ - prevZ : prevZ - hereZ) <= MIN_RISER_HEIGHT) { return; }
-
-        i32 const from {std::max(row_at(std::max(hereZ, prevZ), t), col.Top)};
-        i32 const to {std::min(row_at(std::min(hereZ, prevZ), t), col.Bottom)};
-        if (from >= to) { return; }
-
-        // u runs along the edge: if the cells differ in x, the edge runs along y
-        f64 const     along {cell.X != prevCell.X ? edge.Y : edge.X};
-        i32 const     texX {WrapTexel(along, WALL_SIZE.Width)};
-        point_d const litPos {col.lit_point_at(t)};
-
-        auto const lit {frame.Level.lighting().surface_at(map, frame.Viewer, litPos, LIGHT_LAYERS_ALL)};
-        auto const height_at {[&](i32 y) { return player.EyeZ - (((static_cast<f64>(y) - col.CenterY) / _projPlaneDist) * t); }};
-
-        light_ramp ramp {from, to - 1, LIGHT_ROW_STEP};
+    if (!isFloor && surface.CeilingTexture == SKY_TEXTURE) {
+        shade_view const view {.Noise         = &_noise,
+                               .ProjPlaneDist = _projPlaneDist,
+                               .ScreenHeight  = _screenSize.Height,
+                               .Position      = player.Position,
+                               .EyeZ          = player.EyeZ,
+                               .Time          = frame.Level.time().count() / 1000.0};
         for (i32 y {from}; y < to; ++y) {
-            f64 const z {height_at(y)};
-            i32 const texY {(WALL_SIZE.Height - 1) - (static_cast<i32>(std::floor(z * WALL_SIZE.Height)) & (WALL_SIZE.Height - 1))};
+            screenBuf[PixelIndex(_screenSize.Width, col.X, y)] = frame.Level.sky().pixel(view, y, col.RayDir);
+        }
+        col.Top = std::max(col.Top, to);
+        return;
+    }
 
-            draw_texel(frame, {.Column = col.X, .Row = y, .Texture = tex, .Offset = TexelOffset(texX, texY, WALL_SIZE.Width), .WorldPos = litPos, .Light = ramp.at(y, [&](i32 row) { return lit.at(litPos, height_at(row)); })});
-            _objectDepthBuffer[pixel_index(y)] = t;
+    i32 const texId {isFloor ? surface.FloorTexture : surface.CeilingTexture};
+    u8 const* tex {_cache.texture(texId, 0)};
+    if (tex == nullptr) { return; }
+
+    auto const lit {frame.Level.lighting().surface_in_cell(map, frame.Viewer, cell, LIGHT_LAYERS_ALL)};
+
+    auto const dp {player.Position - cell};
+    auto const [vx, vy] {col.RayDir};
+
+    // Substituting P = origin + t * rayDir into the bilinear cell height yields
+    // A*t^2 + (s + B)*t + (C - eyeZ) = 0.
+    f64 const  d {slope.BR - slope.BL - slope.TR + slope.TL};
+    f64 const  a {d * vx * vy};
+    f64 const  b {((slope.TR - slope.TL) * vx) + ((slope.BL - slope.TL) * vy) + (d * ((dp.X * vy) + (dp.Y * vx)))};
+    f64 const  c {slope.TL + ((slope.TR - slope.TL) * dp.X) + ((slope.BL - slope.TL) * dp.Y) + (d * dp.X * dp.Y)};
+    bool const linear {std::abs(a) < 1e-12};
+
+    // Ray distance t within [tIn, tOut] where the ray for screen row y meets the slope.
+    auto const solve_at_row {[&](i32 y) -> f64 {
+        f64 const s {-camera.slope_at(y)}; // downward, the way the surface drops
+        f64 const term {s + b};
+
+        if (linear) {
+            if (std::abs(term) <= 1e-9) { return tOut; }
+            return std::clamp((player.EyeZ - c) / term, tIn, tOut);
         }
 
-        claim(isFloor, from, to);
+        f64 const discriminant {(term * term) - (4.0 * a * (c - player.EyeZ))};
+        if (discriminant < 0.0) { return tOut; }
+
+        f64 const sqrtDisc {std::sqrt(discriminant)};
+        f64 const t1 {(-term - sqrtDisc) / (2.0 * a)};
+        f64 const t2 {(-term + sqrtDisc) / (2.0 * a)};
+
+        auto const gap {[&](f64 r) { return std::max({tIn - r, r - tOut, 0.0}); }};
+        return std::clamp(gap(t1) <= gap(t2) ? t1 : t2, tIn, tOut);
     }};
 
-    shade_view const view {.Noise         = &_noise,
-                           .ProjPlaneDist = _projPlaneDist,
-                           .ScreenHeight  = _screenSize.Height,
-                           .CenterY       = static_cast<f64>(col.CenterY),
-                           .Position      = player.Position,
-                           .EyeZ          = player.EyeZ,
-                           .Time          = frame.Level.time().count() / 1000.0};
-
-    auto const draw_flat {[&](bool isFloor, cell_surface const& surface, point_i cell, auto const& slopes, f64 tIn, f64 tOut, u32 walls) {
-        auto const& slope {isFloor ? slopes.Floor : slopes.Ceiling};
-
-        i32 const rowFar {row_at(HeightAt(slope, cell, col.point_at(tOut)), tOut)};
-        i32 const from {isFloor ? std::max(rowFar, col.Top) : col.Top};
-        i32 const to {isFloor ? col.Bottom : std::min(rowFar, col.Bottom)};
-        if (from >= to) { return; }
-
-        if (!isFloor && surface.CeilingTexture == SKY_TEXTURE) {
-            for (i32 y {from}; y < to; ++y) { screenBuf[pixel_index(y)] = frame.Level.sky().pixel(view, y, col.RayDir); }
-            claim(false, from, to);
-            return;
-        }
-
-        auto const dp {player.Position - cell};
-        auto const [vx, vy] {col.RayDir};
-
-        // Plane equation coefficients (A, B, C) for non-flat slopes.
-        // Substituting ray equation P = pos + t * rayDir into the bilinear slope equation
-        // yields a quadratic equation in t: A*t^2 + term*t + (C - eyeZ) = 0.
-        f64 const D {slope.BR - slope.BL - slope.TR + slope.TL};
-        f64 const A {D * vx * vy};
-        f64 const B {((slope.TR - slope.TL) * vx) + ((slope.BL - slope.TL) * vy) + (D * ((dp.X * vy) + (dp.Y * vx)))};
-        f64 const C {slope.TL + ((slope.TR - slope.TL) * dp.X) + ((slope.BL - slope.TL) * dp.Y) + (D * dp.X * dp.Y)};
-
-        bool const linear {std::abs(A) < 1e-12};
-
-        // ray distance at which screen row y meets the surface, within this cell's span
-        auto const solve_t {[&](i32 y) -> f64 {
-            f64 const s {(static_cast<f64>(y) - col.CenterY) / _projPlaneDist};
-            f64 const term {s + B};
-            f64       t {tOut};
-
-            if (linear) {
-                // Linear case when cross-term coefficient A is near zero: t = (eyeZ - C) / term
-                if (std::abs(term) > 1e-9) {
-                    t = std::clamp((player.EyeZ - C) / term, tIn, tOut);
-                }
-            } else {
-                // Quadratic formula root finding: (-term ± sqrt(discriminant)) / (2 * A)
-                f64 const discriminant {(term * term) - (4.0 * A * (C - player.EyeZ))};
-                if (discriminant >= 0.0) {
-                    f64 const sqrtDisc {std::sqrt(discriminant)};
-                    f64 const t1 {(-term - sqrtDisc) / (2.0 * A)};
-                    f64 const t2 {(-term + sqrtDisc) / (2.0 * A)};
-
-                    // take the root closest to this cell's span, a row on the far edge can land just outside it
-                    auto const gap {[&](f64 r) { return std::max({tIn - r, r - tOut, 0.0}); }};
-                    t = std::clamp(gap(t1) <= gap(t2) ? t1 : t2, tIn, tOut);
-                }
-            }
-            return t;
-        }};
-
-        i32 const texId {isFloor ? surface.FloorTexture : surface.CeilingTexture};
-        u8 const* tex {_cache.texture(texId, 0)};
-        if (tex == nullptr) { return; }
-
-        auto const lit {frame.Level.lighting().surface_in_cell(map, frame.Viewer, cell, LIGHT_LAYERS_ALL)};
-        auto const light_at_row {[&](i32 y) {
-            auto const pos {col.point_at(solve_t(y))};
-            return lit.at(pos, HeightAt(slope, cell, pos));
-        }};
-
-        // a floor can glow by itself, in the color it spreads around
-        bool const    selfLit {isFloor && IsSelfLit(surface)};
-        color_d const glowColor {.R = surface.FloorGlowColor.R / 255.0, .G = surface.FloorGlowColor.G / 255.0, .B = surface.FloorGlowColor.B / 255.0};
-
-        light_ramp ramp {from, to - 1, LIGHT_ROW_STEP};
-        for (i32 y {from}; y < to; ++y) {
-            f64 const t {solve_t(y)};
-
-            auto const pos {col.point_at(t)};
-            f64 const  z {HeightAt(slope, cell, pos)};
-
-            i32 const texX {WrapTexel(pos.X, WALL_SIZE.Width)};
-            i32 const texY {WrapTexel(pos.Y, WALL_SIZE.Height)};
-
-            auto const light {ramp.at(y, light_at_row)};
-            draw_texel(frame, {.Column = col.X, .Row = y, .Texture = tex, .Offset = TexelOffset(texX, texY, WALL_SIZE.Width), .WorldPos = pos, .Light = light, .Glow = selfLit ? surface.FloorEmissive : 0.0, .GlowColor = glowColor});
-            _objectDepthBuffer[pixel_index(y)] = t;
-
-            u32& pixel {screenBuf[pixel_index(y)]};
-
-            // (a floor that glows by itself casts no shadow on itself)
-            // distance to the nearest wall: along the ray for the wall that was hit (doors, diagonals), and to the solid
-            // neighbour cells, so the shadow keeps its width at an angle and follows corners
-            if (_quality.ContactShadows && !selfLit && (walls != 0 || col.Hit.Distance - t < CONTACT_SHADOW_WIDTH)) {
-                f64 const fx {pos.X - cell.X};
-                f64 const fy {pos.Y - cell.Y};
-
-                f64 dist {std::max(col.Hit.Distance - t, 0.0)};
-                if ((walls & WALL_W) != 0) { dist = std::min(dist, fx); }
-                if ((walls & WALL_E) != 0) { dist = std::min(dist, 1.0 - fx); }
-                if ((walls & WALL_N) != 0) { dist = std::min(dist, fy); }
-                if ((walls & WALL_S) != 0) { dist = std::min(dist, 1.0 - fy); }
-
-                // a wall that only touches the cell at a corner
-                auto const corner {[&](u32 bit, u32 sideA, u32 sideB, f64 cx, f64 cy) {
-                    if ((walls & bit) != 0 && (walls & (sideA | sideB)) == 0) { dist = std::min(dist, std::hypot(fx - cx, fy - cy)); }
-                }};
-                corner(WALL_NW, WALL_N, WALL_W, 0.0, 0.0);
-                corner(WALL_NE, WALL_N, WALL_E, 1.0, 0.0);
-                corner(WALL_SW, WALL_S, WALL_W, 0.0, 1.0);
-                corner(WALL_SE, WALL_S, WALL_E, 1.0, 1.0);
-
-                if (dist < CONTACT_SHADOW_WIDTH) {
-                    f64 const c {1.0 - (dist / CONTACT_SHADOW_WIDTH)};
-                    pixel = BlendPixel(pixel, 0xFF000000u, OcclusionShade(CONTACT_SHADOW_STRENGTH * c * c, light));
-                }
-            }
-
-            if (isFloor && surface.FloorReflectivity > 0.0) {
-                f64 const mirrored {z - col.WallBase + ((player.EyeZ - z) * ((col.Hit.Distance / std::max(t, MIN_RAY_DIST)) - 1.0))};
-                f64 const height {std::max(mirrored, 0.0)}; // height above the wall base that the bounced ray reaches
-                u8 const* wallTexPtr {_cache.texture(col.Hit.Texture, 0)};
-                if (height < std::min(REFLECTION_HEIGHT, col.WallTop - col.WallBase) && wallTexPtr != nullptr) {
-                    i32 const wallTexX {WallTexelX(col.Hit)};
-                    i32 const wallTexY {std::clamp(static_cast<i32>((1.0 - (height - std::floor(height))) * static_cast<f64>(WALL_SIZE.Height)), 0, WALL_SIZE.Height - 1)};
-                    i32 const wallSrc {TexelOffset(wallTexX, wallTexY, WALL_SIZE.Width)};
-
-                    auto const wallTint {light_at(col.point_at(col.Hit.Distance), col.WallBase + height)};
-                    auto const ditheredTint {_quality.Dithering ? DitherTint(wallTint, col.X, y) : wallTint};
-                    u32 const  reflected {ApplyTint(wallTexPtr[wallSrc + 0], wallTexPtr[wallSrc + 1], wallTexPtr[wallSrc + 2], ditheredTint)};
-
-                    pixel = BlendPixel(pixel, reflected, surface.FloorReflectivity * (1.0 - (height / REFLECTION_HEIGHT)));
-                }
-            }
-        }
-
-        claim(isFloor, from, to);
+    auto const light_at_row {[&](i32 y) {
+        auto const pos {col.point_at(solve_at_row(y))};
+        return lit.at(pos, HeightAt(slope, cell, pos));
     }};
 
+    bool const    selfLit {isFloor && IsSelfLit(surface)};
+    color_d const glowColor {ToColorD(surface.FloorGlowColor)};
+    u8 const*     wallTexPtr {isFloor && surface.FloorReflectivity > 0.0 ? _cache.texture(col.Hit.Texture, 0) : nullptr};
+
+    light_ramp ramp {from, to - 1, LIGHT_ROW_STEP};
+    for (i32 y {from}; y < to; ++y) {
+        f64 const  t {solve_at_row(y)};
+        auto const pos {col.point_at(t)};
+        f64 const  z {HeightAt(slope, cell, pos)};
+
+        i32 const texX {WrapTexel(pos.X, WALL_SIZE.Width)};
+        i32 const texY {WrapTexel(pos.Y, WALL_SIZE.Height)};
+
+        auto const  light {ramp.at(y, light_at_row)};
+        usize const pxIdx {PixelIndex(_screenSize.Width, col.X, y)};
+
+        draw_texel(frame, {.Column = col.X, .Row = y, .Texture = tex, .Offset = TexelOffset(texX, texY, WALL_SIZE.Width), .WorldPos = pos, .Light = light, .Glow = selfLit ? surface.FloorEmissive : 0.0, .GlowColor = glowColor});
+        _objectDepthBuffer[pxIdx] = t;
+
+        u32& pixel {screenBuf[pxIdx]};
+
+        if (_quality.ContactShadows && !selfLit && (walls != 0 || (col.Hit.Distance - t) < CONTACT_SHADOW_WIDTH)) {
+            f64 const fx {pos.X - cell.X};
+            f64 const fy {pos.Y - cell.Y};
+
+            f64 dist {std::max(col.Hit.Distance - t, 0.0)};
+            if ((walls & WALL_W) != 0) { dist = std::min(dist, fx); }
+            if ((walls & WALL_E) != 0) { dist = std::min(dist, 1.0 - fx); }
+            if ((walls & WALL_N) != 0) { dist = std::min(dist, fy); }
+            if ((walls & WALL_S) != 0) { dist = std::min(dist, 1.0 - fy); }
+
+            auto const corner {[&](u32 bit, u32 sideA, u32 sideB, f64 cx, f64 cy) {
+                if ((walls & bit) != 0 && (walls & (sideA | sideB)) == 0) {
+                    dist = std::min(dist, std::hypot(fx - cx, fy - cy));
+                }
+            }};
+            corner(WALL_NW, WALL_N, WALL_W, 0.0, 0.0);
+            corner(WALL_NE, WALL_N, WALL_E, 1.0, 0.0);
+            corner(WALL_SW, WALL_S, WALL_W, 0.0, 1.0);
+            corner(WALL_SE, WALL_S, WALL_E, 1.0, 1.0);
+
+            if (dist < CONTACT_SHADOW_WIDTH) {
+                f64 const shd {1.0 - (dist / CONTACT_SHADOW_WIDTH)};
+                pixel = BlendPixel(pixel, 0xFF000000u, OcclusionShade(CONTACT_SHADOW_STRENGTH * shd * shd, light));
+            }
+        }
+
+        if (isFloor && surface.FloorReflectivity > 0.0 && wallTexPtr != nullptr) {
+            f64 const mirrored {z - col.WallBase + ((player.EyeZ - z) * ((col.Hit.Distance / std::max(t, MIN_RAY_DIST)) - 1.0))};
+            f64 const height {std::max(mirrored, 0.0)};
+            if (height < std::min(REFLECTION_HEIGHT, col.WallTop - col.WallBase)) {
+                i32 const wallTexX {WallTexelX(col.Hit)};
+                i32 const wallTexY {WallTexelY(height)};
+                i32 const wallSrc {TexelOffset(wallTexX, wallTexY, WALL_SIZE.Width)};
+
+                auto const wallTint {accumulate_light(frame, col.point_at(col.Hit.Distance), col.WallBase + height, WorldToCell(col.point_at(col.Hit.Distance)), LIGHT_LAYERS_ALL)};
+                auto const ditheredTint {_quality.Dithering ? DitherTint(wallTint, col.X, y) : wallTint};
+                u32 const  reflected {ApplyTint(wallTexPtr[wallSrc + 0], wallTexPtr[wallSrc + 1], wallTexPtr[wallSrc + 2], ditheredTint)};
+
+                pixel = BlendPixel(pixel, reflected, surface.FloorReflectivity * (1.0 - (height / REFLECTION_HEIGHT)));
+            }
+        }
+    }
+
+    if (isFloor) {
+        col.Bottom = std::min(col.Bottom, from);
+    } else {
+        col.Top = std::max(col.Top, to);
+    }
+}
+
+void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
+{
+    auto&       map {frame.Level.map()};
     usize const count {col.Crossed.size()};
 
     for (usize i {0}; i < count; ++i) {
         f64 const  t0 {col.Crossed[i].Dist};
         bool const isLast {i + 1 == count};
 
-        if (isLast && col.Hit.Distance - t0 <= EPSILON) { break; } // wall on the cell face: it covers the rest of the column
+        if (isLast && (col.Hit.Distance - t0) <= EPSILON) { break; }
 
         f64 const t1 {isLast ? col.Hit.Distance : col.Crossed[i + 1].Dist};
         if (t1 <= t0) { continue; }
@@ -471,18 +473,13 @@ void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
 
         if (i > 0) {
             auto const prevCell {col.Crossed[i - 1].Cell};
-            auto const prevSlopes {map.slopes_at(prevCell)};
-            draw_riser(true, prevCell, cell, prevSlopes, slopes, surface, t0);
-            draw_riser(false, prevCell, cell, prevSlopes, slopes, surface, t0);
+            draw_surface_riser(frame, col, true, prevCell, cell, t0);
+            draw_surface_riser(frame, col, false, prevCell, cell, t0);
         }
 
-        // which of the eight neighbours are solid walls: what can shadow this cell
         u32 walls {0};
         if (_quality.ContactShadows) {
-            auto const is_wall {[&](i32 ox, i32 oy) {
-                point_i const near {cell.X + ox, cell.Y + oy};
-                return map_grid::Size.contains(near) && std::holds_alternative<normal_wall>(map.get_cell(near));
-            }};
+            auto const is_wall {[&](i32 ox, i32 oy) { return map.is_normal_wall({cell.X + ox, cell.Y + oy}); }};
             if (is_wall(0, -1)) { walls |= WALL_N; }
             if (is_wall(0, 1)) { walls |= WALL_S; }
             if (is_wall(-1, 0)) { walls |= WALL_W; }
@@ -493,17 +490,20 @@ void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
             if (is_wall(1, 1)) { walls |= WALL_SE; }
         }
 
-        draw_flat(true, surface, cell, slopes, t0, t1, walls);
-        draw_flat(false, surface, cell, slopes, t0, t1, walls);
+        draw_flat_surface(frame, col, true, cell, surface, t0, t1, walls);
+        draw_flat_surface(frame, col, false, cell, surface, t0, t1, walls);
 
         if (col.Bottom < bottomBefore || col.Top > topBefore) {
             point_d const center {cell.X + 0.5, cell.Y + 0.5};
             f64 const     midZ {(HeightAt(slopes.Floor, cell, center) + HeightAt(slopes.Ceiling, cell, center)) * 0.5};
-            if (IsSelfLit(surface) || IsVisiblyLit(light_at(center, midZ))) { map.mark_visible(cell); }
+            if (IsSelfLit(surface) || IsVisiblyLit(accumulate_light(frame, center, midZ, cell, LIGHT_LAYERS_ALL))) {
+                map.mark_visible(cell);
+            }
         }
     }
 
-    if (col.Top < col.Bottom && IsVisiblyLit(light_at(col.lit_point_at(col.Hit.Distance), (col.WallBase + col.WallTop) * 0.5))) {
+    point_d const litPos {col.lit_point_at(col.Hit.Distance)};
+    if (col.Top < col.Bottom && IsVisiblyLit(accumulate_light(frame, litPos, (col.WallBase + col.WallTop) * 0.5, WorldToCell(litPos), LIGHT_LAYERS_ALL))) {
         map.mark_visible(col.Cell);
     }
 }
@@ -518,13 +518,13 @@ void raycaster::draw_wall_column(frame const& frame, column_hit const& col)
     if (tex == nullptr) { return; }
 
     auto&       map {frame.Level.map()};
-    auto const& player {frame.Player};
+    auto const& camera {frame.Camera};
 
     if (col.Top >= col.Bottom) { return; }
 
     f64 const dist {std::max(hit.Distance, MIN_RAY_DIST)};
     f64 const rowsPerUnit {_projPlaneDist / dist};
-    f64 const wallBottomRow {std::round(col.CenterY + ((player.EyeZ - col.WallBase) * rowsPerUnit))};
+    f64 const wallBottomRow {std::round(camera.row_at(col.WallBase, dist))};
 
     i32 const texX {WallTexelX(hit)};
     f64 const texStep {static_cast<f64>(WALL_SIZE.Height) / rowsPerUnit};
@@ -537,7 +537,7 @@ void raycaster::draw_wall_column(frame const& frame, column_hit const& col)
 
     // darken near inside corners of normal walls: where the neighbouring cell along the wall is solid
     f64 cornerShade {1.0};
-    if (_quality.ContactShadows && col.ToOpen != point_i::Zero && std::holds_alternative<normal_wall>(map.get_cell(col.Cell))) {
+    if (_quality.ContactShadows && col.ToOpen != point_i::Zero && map.is_normal_wall(col.Cell)) {
         bool const xFace {col.ToOpen.X != 0};
         auto const hitPoint {col.point_at(hit.Distance)};
         f64 const  frac {std::clamp((xFace ? hitPoint.Y - col.Cell.Y : hitPoint.X - col.Cell.X), 0.0, 1.0)};
@@ -549,7 +549,7 @@ void raycaster::draw_wall_column(frame const& frame, column_hit const& col)
             if (edgeDist >= CORNER_WIDTH) { continue; }
 
             auto const neighbor {open + (lowStep * sign)};
-            if (!map_grid::Size.contains(neighbor) || !std::holds_alternative<normal_wall>(map.get_cell(neighbor))) { continue; }
+            if (!map.is_normal_wall(neighbor)) { continue; }
 
             f64 const t {1.0 - (edgeDist / CORNER_WIDTH)};
             cornerShade *= 1.0 - (CORNER_STRENGTH * t * t);
@@ -592,7 +592,7 @@ void raycaster::draw_sprites(frame const& frame)
         i32 const    spriteScreenX {static_cast<i32>(p.ScreenX)};
         auto const   spriteSize {spr->screen_size(p.Scale)};
         rect_i const spriteRect {point_i {spriteScreenX - (spriteSize.Width / 2),
-                                          spr->screen_bottom(p.Scale, frame.CenterY, player.EyeZ - go.world_z()) - spriteSize.Height},
+                                          static_cast<i32>(frame.Camera.screen_y(go.world_z(), p)) - spriteSize.Height},
                                  spriteSize};
         if (!screenRect.intersects(spriteRect, true)) { continue; }
 
@@ -745,7 +745,7 @@ void raycaster::draw_voxel_objects(frame const& frame)
 
         auto const edge_len_sq {[&](i32 col) { return ComputeCameraRayDir(col, _screenSize.Width, player).length_squared(); }};
         f64 const  maxLenSq {std::max(edge_len_sq(bounds->Left), edge_len_sq(right - 1))};
-        f64 const  maxSlope {std::max(std::abs(frame.CenterY - top), std::abs(bottom - frame.CenterY)) / _projPlaneDist};
+        f64 const  maxSlope {std::max(std::abs(camera.slope_at(top)), std::abs(camera.slope_at(bottom)))};
         f64 const  maxReach {maxWallDist * std::sqrt(maxLenSq + (maxSlope * maxSlope))};
 
         // every part is traced in its own space
@@ -788,7 +788,7 @@ void raycaster::draw_voxel_objects(frame const& frame)
                     // already covered by something nearer than the whole object
                     if (stride == 1 && nearest >= _objectDepthBuffer[PixelIndex(_screenSize.Width, x, y)]) { continue; }
 
-                    f64 const  rayDirZ {(frame.CenterY - (y + (0.5 * stride))) / _projPlaneDist};
+                    f64 const  rayDirZ {camera.slope_at(y + (0.5 * stride))};
                     auto const rayDir3D {point3_d::Lift(rayDir2D, rayDirZ).normalized()};
 
                     // the nearest hit of any part
@@ -822,10 +822,8 @@ void raycaster::draw_voxel_objects(frame const& frame)
                     i32 const yBlockEnd {std::min(y + stride, bottom)};
                     for (i32 by {y}; by < yBlockEnd; ++by) {
                         for (i32 bx {x}; bx < xBlockEnd; ++bx) {
-                            if (depth >= _wallDepthBuffer[bx]) { continue; }
-
                             usize const depthIndex {PixelIndex(_screenSize.Width, bx, by)};
-                            if (depth >= _objectDepthBuffer[depthIndex]) { continue; }
+                            if (is_hidden(bx, depthIndex, depth)) { continue; }
 
                             _objectDepthBuffer[depthIndex] = depth;
                             screenBuf[depthIndex]          = pixelColor;
@@ -864,7 +862,7 @@ void raycaster::draw_motes(frame const& frame)
     for (i32 cy {center.Y - reach}; cy <= center.Y + reach; ++cy) {
         for (i32 cx {center.X - reach}; cx <= center.X + reach; ++cx) {
             point_i const cell {cx, cy};
-            if (!map_grid::Size.contains(cell) || std::holds_alternative<normal_wall>(map.get_cell(cell)) || !IsWithinPlayerLight(player, cell)) { continue; }
+            if (!map_grid::Size.contains(cell) || map.is_normal_wall(cell) || !IsWithinPlayerLight(player, cell)) { continue; }
 
             auto const& motes {level.motes_at(cell)};
             if (motes.Count == 0) { continue; }
@@ -901,7 +899,7 @@ void raycaster::draw_motes(frame const& frame)
                 if (left >= _screenSize.Width || left + widthPx <= 0 || sy - lengthPx >= _screenSize.Height || sy < 0) { continue; }
 
                 auto tint {accumulate_light(frame, pos, z, cell, LIGHT_LAYERS_ALL)};
-                tint = tint.lerp(color_d {.R = 1.0, .G = 1.0, .B = 1.0}, motes.Emissive);
+                tint = tint.lerp(COLOR_WHITE, motes.Emissive);
                 if (!IsVisiblyLit(tint, MIN_LIGHT)) { continue; }
 
                 f64 twinkle {1.0};
@@ -910,7 +908,7 @@ void raycaster::draw_motes(frame const& frame)
                     twinkle = 1.0 - (motes.Twinkle * pulse);
                 }
 
-                color_d base {.R = 1.0, .G = 1.0, .B = 1.0};
+                color_d base {COLOR_WHITE};
                 if (!motes.Colors.empty()) {
                     f64 const   pick {HashUnit(cx, cy, i, 11) * static_cast<f64>(motes.Colors.size() - 1)};
                     usize const lo {static_cast<usize>(pick)};
@@ -929,10 +927,8 @@ void raycaster::draw_motes(frame const& frame)
                     f64 const alpha {motes.Alpha * fade * twinkle * trail};
 
                     for (i32 px {std::max(left, 0)}; px < std::min(left + widthPx, _screenSize.Width); ++px) {
-                        if (depth >= _wallDepthBuffer[px]) { continue; }
-
                         usize const idx {PixelIndex(_screenSize.Width, px, py)};
-                        if (depth >= _objectDepthBuffer[idx]) { continue; }
+                        if (is_hidden(px, idx, depth)) { continue; }
 
                         screenBuf[idx] = motes.Additive ? AddPixel(screenBuf[idx], moteColor, alpha) : BlendPixel(screenBuf[idx], moteColor, alpha);
                     }
@@ -995,7 +991,7 @@ void raycaster::draw_beams(frame const& frame)
                         .Start        = a,
                         .Segment      = seg,
                         .SegmentLenSq = segLenSq,
-                        .Base         = {.R = beam.Color.R / 255.0, .G = beam.Color.G / 255.0, .B = beam.Color.B / 255.0},
+                        .Base         = ToColorD(beam.Color),
                         .NearestDepth = std::min(pa.Depth, pb.Depth),
                         .Pad          = (beam.Radius * std::max(pa.Scale, pb.Scale)) + (2.0 * MIN_PIXEL_RADIUS),
                         .Ax           = pa.ScreenX,
@@ -1038,7 +1034,7 @@ void raycaster::draw_beams(frame const& frame)
 
                 for (i32 y {top}; y < bottom; ++y) {
                     // the view ray of this pixel: its parameter is the depth, as in the depth buffers
-                    point3_d const dir {.X = rayDir2D.X, .Y = rayDir2D.Y, .Z = (frame.CenterY - (y + 0.5)) / _projPlaneDist};
+                    point3_d const dir {.X = rayDir2D.X, .Y = rayDir2D.Y, .Z = camera.slope_at(y + 0.5)};
 
                     // the point of the beam nearest to the ray, then the point of the ray nearest to that
                     point3_d const toEye {eye - v.Start};
@@ -1067,7 +1063,7 @@ void raycaster::draw_beams(frame const& frame)
                     f64 const glow {fade * fade};
                     f64 const core {glow * glow};
 
-                    screenBuf[idx] = AddPixel(screenBuf[idx], ApplyTint(255, 255, 255, v.Base.lerp(color_d {.R = 1.0, .G = 1.0, .B = 1.0}, core)), glow * v.Beam.Intensity);
+                    screenBuf[idx] = AddPixel(screenBuf[idx], ApplyTint(255, 255, 255, v.Base.lerp(COLOR_WHITE, core)), glow * v.Beam.Intensity);
                 }
             }
         }

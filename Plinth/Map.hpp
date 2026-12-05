@@ -47,6 +47,7 @@ public:
     auto light_changed() -> bool;
 
     auto get_cell(point_i pos) const -> cell const&;
+    auto is_normal_wall(point_i pos) const -> bool; // false outside the map
     void set_cell(point_i pos, cell const& c);
     auto toggle_wall(point_i pos) -> bool;
 

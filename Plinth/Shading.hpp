@@ -17,7 +17,6 @@ struct shade_view {
 
     f64     ProjPlaneDist {1.0};
     i32     ScreenHeight {0};
-    f64     CenterY {0.0}; // the row of the horizon, with the view bob
     point_d Position {};
     f64     EyeZ {0.0};
     f64     Time {0.0};    // seconds

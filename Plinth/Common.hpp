@@ -164,6 +164,11 @@ struct color_d {
     friend auto constexpr operator+(color_d left, color_d const& right) -> color_d { return left += right; }
 };
 
+inline constexpr color_d COLOR_WHITE {.R = 1.0, .G = 1.0, .B = 1.0};
+
+// a byte color as channels in 0..1
+constexpr auto ToColorD(color const& c) -> color_d { return {.R = c.R / 255.0, .G = c.G / 255.0, .B = c.B / 255.0}; }
+
 constexpr auto PackABGR(u8 r, u8 g, u8 b) -> u32 { return 0xFF000000u | (static_cast<u32>(b) << 16) | (static_cast<u32>(g) << 8) | static_cast<u32>(r); }
 constexpr auto IsMagenta(u8 const* tex, i32 offset) -> bool { return tex[offset + 0] == 0x98 && tex[offset + 1] == 0x00 && tex[offset + 2] == 0x88; }
 constexpr auto PixelIndex(isize width, isize x, isize y) -> usize { return static_cast<usize>(x + (y * width)); }

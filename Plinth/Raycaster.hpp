@@ -15,6 +15,7 @@
 #include "Level.hpp"
 #include "LevelObject.hpp"
 #include "Lighting.hpp"
+#include "Walls.hpp"
 
 class raycaster {
 public:
@@ -54,12 +55,17 @@ private:
 
     void draw_columns(frame const& frame, i32 columnStart, i32 columnEnd);
     void draw_floor_ceiling_column(frame const& frame, column_hit& col);
+    void draw_surface_riser(frame const& frame, column_hit& col, bool isFloor, point_i prevCell, point_i cell, f64 t);
+    void draw_flat_surface(frame const& frame, column_hit& col, bool isFloor, point_i cell, cell_surface const& surface, f64 tIn, f64 tOut, u32 walls);
+
     void draw_wall_column(frame const& frame, column_hit const& col);
 
     void draw_sprites(frame const& frame);
     void draw_voxel_objects(frame const& frame);
     void draw_motes(frame const& frame);
     void draw_beams(frame const& frame);
+
+    auto is_hidden(isize column, usize pixel, f64 depth) const -> bool;
 
     std::vector<u32> _screen;
 

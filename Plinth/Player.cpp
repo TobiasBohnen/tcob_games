@@ -125,7 +125,7 @@ void player::fire(level& level, bool alt)
 
         level.spawn_object<beam>({.Name     = "beam",
                                   .Position = point3_d::Lift(start, EyeZ - 0.15)},
-                                 light_beam {.Radius = 0.2, .Color = colors::Blue, .LightRange = 0.5},
+                                 light_beam {.Radius = 0.02, .Color = colors::Blue, .LightRange = 0.5},
                                  uid {},
                                  beam_motion {.Direction  = point3_d::Lift(dir, 0.0),
                                               .Length     = 10.5,

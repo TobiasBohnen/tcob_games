@@ -29,8 +29,6 @@ auto sprite_object::facing_index(point_d objPos, point_d cameraPos) const -> i32
 
 auto sprite_object::screen_size(f64 scale) const -> size_i { return static_cast<size_i>(Size * std::abs(scale)); }
 
-auto sprite_object::screen_bottom(f64 scale, i32 screenCenterY, f64 eyeHeight) const -> i32 { return screenCenterY + static_cast<i32>(eyeHeight * scale); }
-
 ////////////////////////////////////////////////////////////
 
 // A part turns around its own pivot (voxel_transform turns around Pivot), then the whole object turns around the
