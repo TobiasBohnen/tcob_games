@@ -12,8 +12,6 @@
 #include <span>
 
 #include "Common.hpp"
-#include "Level.hpp"
-#include "LevelObject.hpp"
 #include "Player.hpp"
 #include "TextureCache.hpp"
 
@@ -106,12 +104,12 @@ void screen_overlay::update(milliseconds deltaTime)
     }
 }
 
-auto screen_overlay::draw(level const& lvl, player const& player, std::span<u32> screen, size_i screenSize) -> std::span<u32>
+auto screen_overlay::draw(player const& player, std::span<screen_target const> targets, std::span<u32> screen, size_i screenSize) -> std::span<u32>
 {
     _screen     = screen;
     _screenSize = screenSize;
 
-    draw_target(lvl);
+    draw_target(targets);
     draw_weapon(player);
 
     draw_screen_effect();
@@ -135,7 +133,7 @@ void screen_overlay::draw_screen_effect() const
     }
 }
 
-void screen_overlay::draw_target(level const& lvl) const
+void screen_overlay::draw_target(std::span<screen_target const> targets) const
 {
     constexpr u32 TARGET_COLOR {0xFF878F99u};
     constexpr u32 TAG_BACK_COLOR {0xFF101010u};
@@ -144,13 +142,8 @@ void screen_overlay::draw_target(level const& lvl) const
 
     i32 const maxScale {UIScale(_screenSize)};
 
-    for (auto const& o : lvl.objects()) {
-        auto const& obj {base_of(o)};
-        if (!obj.is_seen()) { continue; }
-        auto const* vo {obj.voxel()};
-        if (!vo || !vo->ScreenBounds) { continue; }
-
-        auto const bounds {*vo->ScreenBounds};
+    for (auto const& target : targets) {
+        auto const& bounds {target.Bounds};
 
         i32 const left {bounds.Left};
         i32 const top {bounds.Top};
@@ -206,7 +199,7 @@ void screen_overlay::draw_target(level const& lvl) const
         constexpr i32 TAG_PADDING {4};    // accent bar + gaps, in texels
         constexpr i32 ELLIPSIS_WIDTH {5}; // 3 dots with 1 texel gaps
 
-        string_view const label {obj.name()};
+        string_view const label {target.Name};
         i32 const         labelLen {static_cast<i32>(label.size())};
         i32 const         fullTexels {(labelLen * CHAR_ADVANCE) - 1 + TAG_PADDING};
 

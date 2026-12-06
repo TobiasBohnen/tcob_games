@@ -12,15 +12,11 @@
 #include <numbers>
 #include <optional>
 #include <span>
-#include <type_traits>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include "CellWalk.hpp"
 #include "Common.hpp"
-#include "Level.hpp"
-#include "LevelObject.hpp"
 #include "Map.hpp"
 #include "Walls.hpp"
 
@@ -36,27 +32,6 @@ auto cell_light::sees(point_d pos) const -> bool
 lighting::lighting()
     : _taskManager {locate_service<task_manager>()}
 {
-}
-
-// A beam with a LightRange lights its surroundings with points of light along its length, each standing for the part of the beam around it.
-// They are lights like any other, so their falloff is worked out per pixel. The closer they are, the more they look like one shaft of light,
-// so their spacing follows the range.
-static void AddBeamLights(light_beam const& beam, std::vector<light_source>& lights)
-{
-    constexpr static f64 SPACING_PER_RANGE {0.35};
-    constexpr static f64 MIN_SPACING {0.1};
-    constexpr static i32 MAX_SAMPLES {48};
-    constexpr static f64 MIN_PART {0.05};
-
-    point3_d const seg {beam.End - beam.Start};
-    f64 const      length {seg.length()};
-    f64 const      spacing {std::max(beam.LightRange * SPACING_PER_RANGE, MIN_SPACING)};
-    i32 const      samples {std::clamp(static_cast<i32>(std::ceil(length / spacing)), 1, MAX_SAMPLES)};
-    f64 const      part {std::max(length / samples, MIN_PART)}; // a beam that has no length yet still gives some light
-
-    for (i32 i {0}; i < samples; ++i) {
-        lights.push_back({.Position = beam.Start + (seg * ((i + 0.5) / samples)), .Range = beam.LightRange, .Color = beam.Color, .Intensity = beam.Intensity * part});
-    }
 }
 
 // keeps the `limit` lights nearest to the viewer, in their order
@@ -81,30 +56,19 @@ static void KeepNearest(std::vector<light_source>& lights, usize limit, point_d 
     lights = std::move(kept);
 }
 
-void lighting::update(level const& lvl, usize losSamples, usize maxLights, point_d viewer)
+void lighting::update(map const& map, std::vector<light_source> staticLights, std::vector<light_source> movingLights, usize losSamples, usize maxLights, point_d viewer)
 {
     if (_dirty) {
-        rebuild_blocking(lvl);
-        rebuild_glow(lvl); // the emissive floors only change with the level
-    }
-
-    // The cells are listed in two parts. Lights that stay where they are (torches, pickups) are rebuilt only when one of them changes,
-    // a door moves or the sample count changes. Lights that move by themselves (projectiles) are listed after them and rebuilt
-    // whenever one of them changed.
-    std::vector<light_source> staticLights;
-    std::vector<light_source> movingLights;
-    for (auto const& go : lvl.objects()) {
-        if (auto const light {world_light(go)}) {
-            bool const moving {std::visit([](auto const& o) { return std::derived_from<std::remove_cvref_t<decltype(o)>, movable>; }, go)};
-            (moving ? movingLights : staticLights).push_back(*light);
-        }
-
-        if (auto const beam {world_beam(go)}; beam && beam->LightRange > 0.0 && beam->Intensity > 0.0) { AddBeamLights(*beam, movingLights); }
+        rebuild_blocking(map);
+        rebuild_glow(map); // the emissive floors only change with the level
     }
 
     // over the limit the static lights, which the level is made of, stay and the moving ones are cut down to what is left
     KeepNearest(movingLights, maxLights > staticLights.size() ? maxLights - staticLights.size() : 0, viewer);
 
+    // The cells are listed in two parts. Lights that stay where they are (torches, pickups) are rebuilt only when one of them changes,
+    // a door moves or the sample count changes. Lights that move by themselves (projectiles) are listed after them and rebuilt
+    // whenever one of them changed.
     bool const staticStale {_dirty || losSamples != _losSamples || staticLights != _staticLights};
     bool const movingStale {staticStale || movingLights != _movingLights}; // a static rebuild drops what the moving lights had listed
     _dirty = false;
@@ -125,11 +89,11 @@ void lighting::update(level const& lvl, usize losSamples, usize maxLights, point
         _params[i] = MakeLightParams(lt.Position.xy(), lt.Position.Z, lt.Range, lt.Intensity, lt.Color, lt.Layers);
     }
 
-    if (staticStale) { rebuild_cells(lvl, false); }
-    rebuild_cells(lvl, true);
+    if (staticStale) { rebuild_cells(map, false); }
+    rebuild_cells(map, true);
 }
 
-void lighting::rebuild_cells(level const& lvl, bool moving)
+void lighting::rebuild_cells(map const& map, bool moving)
 {
     constexpr static f64 CELL_DIAGONAL_HALF {std::numbers::sqrt2 / 2}; // max distance from a cell's center to its farthest corner
     constexpr static f64 MIN_CELL_LIGHT {1.0 / 512.0};                 // a light weaker than this, at the nearest point of a cell, is not worth listing for it
@@ -157,7 +121,7 @@ void lighting::rebuild_cells(level const& lvl, bool moving)
             }};
 
             auto const used {std::span {samples}.first(_losSamples)};
-            auto const sees {[&](point_d const& from) { return lvl.map().has_line_of_sight(from, lightPos); }};
+            auto const sees {[&](point_d const& from) { return map.has_line_of_sight(from, lightPos); }};
 
             if (used.empty()) { return std::nullopt; }
             if (sees(used.front())) { return u16 {0xFFFF}; }
@@ -208,7 +172,7 @@ void lighting::rebuild_cells(level const& lvl, bool moving)
                         point_d const toLightXY {lightXY - cellCenter};
                         auto const&   params {_params[li]};
 
-                        auto const slp {lvl.map().slopes_at(point_i {cx, cy})};
+                        auto const slp {map.slopes_at(point_i {cx, cy})};
                         f64 const  lowZ {std::min({slp.Floor.TL, slp.Floor.TR, slp.Floor.BL, slp.Floor.BR})};
                         f64 const  highZ {std::max({slp.Ceiling.TL, slp.Ceiling.TR, slp.Ceiling.BL, slp.Ceiling.BR})};
                         f64 const  dz {std::max({lowZ - lt.Position.Z, lt.Position.Z - highZ, 0.0})};
@@ -408,10 +372,8 @@ auto lighting::blocks_light(point_i cell) const -> bool
 
 void lighting::invalidate() { _dirty = true; }
 
-void lighting::rebuild_blocking(level const& lvl)
+void lighting::rebuild_blocking(map const& map)
 {
-    auto const& map {lvl.map()};
-
     _blocked.assign(static_cast<usize>(MAP_WIDTH) * MAP_HEIGHT, 0);
     for (i32 cy {0}; cy < MAP_HEIGHT; ++cy) {
         for (i32 cx {0}; cx < MAP_WIDTH; ++cx) { _blocked[PixelIndex(MAP_WIDTH, cx, cy)] = map.is_blocking_light(point_i {cx, cy}) ? 1 : 0; }
@@ -420,10 +382,8 @@ void lighting::rebuild_blocking(level const& lvl)
 
 // The glow: every open cell whose floor has a FloorEmissive and a FloorGlowRange spreads its FloorGlowColor over the open cells around it,
 // with a smooth falloff and only where they can see it.
-void lighting::rebuild_glow(level const& lvl)
+void lighting::rebuild_glow(map const& map)
 {
-    auto const& map {lvl.map()};
-
     _glow.assign(static_cast<usize>(MAP_WIDTH) * MAP_HEIGHT, color_d {});
     bool any {false};
 

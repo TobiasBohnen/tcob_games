@@ -12,6 +12,7 @@
 #include <type_traits>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "Common.hpp"
 #include "Level.hpp"
@@ -370,7 +371,6 @@ void beam::update(level& lvl, milliseconds delta)
     lvl.defer([desc = std::move(childDesc), look = childLook, path = childMotion, owner = Owner, effect = Effect](level& l) { l.spawn_object<beam>(desc, look, owner, path, effect); });
 }
 
-
 ////////////////////////////////////////////////////////////
 
 auto base_of(level_object& o) -> object_base&
@@ -425,6 +425,37 @@ auto world_beam(level_object const& o) -> std::optional<light_beam>
         world.Intensity = b->Effect->intensity_of(world.Intensity);
     }
     return world;
+}
+
+// A beam with a LightRange lights its surroundings with points of light along its length, each standing for the part of the beam around it.
+// They are lights like any other, so their falloff is worked out per pixel. The closer they are, the more they look like one shaft of light,
+// so their spacing follows the range.
+static void AddBeamLights(light_beam const& beam, std::vector<light_source>& lights)
+{
+    constexpr static f64 SPACING_PER_RANGE {0.35};
+    constexpr static f64 MIN_SPACING {0.1};
+    constexpr static i32 MAX_SAMPLES {48};
+    constexpr static f64 MIN_PART {0.05};
+
+    point3_d const seg {beam.End - beam.Start};
+    f64 const      length {seg.length()};
+    f64 const      spacing {std::max(beam.LightRange * SPACING_PER_RANGE, MIN_SPACING)};
+    i32 const      samples {std::clamp(static_cast<i32>(std::ceil(length / spacing)), 1, MAX_SAMPLES)};
+    f64 const      part {std::max(length / samples, MIN_PART)}; // a beam that has no length yet still gives some light
+
+    for (i32 i {0}; i < samples; ++i) {
+        lights.push_back({.Position = beam.Start + (seg * ((i + 0.5) / samples)), .Range = beam.LightRange, .Color = beam.Color, .Intensity = beam.Intensity * part});
+    }
+}
+
+void collect_lights(level_object const& o, std::vector<light_source>& fixed, std::vector<light_source>& moving)
+{
+    if (auto const light {world_light(o)}) {
+        bool const moves {std::visit([](auto const& x) { return std::derived_from<std::remove_cvref_t<decltype(x)>, movable>; }, o)};
+        (moves ? moving : fixed).push_back(*light);
+    }
+
+    if (auto const beam {world_beam(o)}; beam && beam->LightRange > 0.0 && beam->Intensity > 0.0) { AddBeamLights(*beam, moving); }
 }
 
 static auto OverlapsSolid(object_base const& self, solid const& body, point_d from, point_d to, f64 radius, std::optional<f64> z) -> bool

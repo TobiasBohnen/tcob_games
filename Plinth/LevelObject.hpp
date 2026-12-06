@@ -54,8 +54,6 @@ public:
 
     u32 LightMask {LIGHT_LAYERS_ALL};
 
-    std::optional<screen_bounds> ScreenBounds {};
-
     std::vector<voxel_part> Parts;
 
     // worldPos: x/y of the object and the absolute height of its bottom
@@ -130,6 +128,19 @@ private:
 };
 
 ////////////////////////////////////////////////////////////
+
+// a visible shaft of light between two points, like a laser. As the visual of an object, Start and End are offsets from the object's
+// world position (see world_beam), in the lighting they are placed in the world.
+struct light_beam {
+    point3_d Start {};
+    point3_d End {};
+    f64      Radius {0.03};    // world units, where the glow has faded out
+    color    Color {colors::White};
+    f64      Intensity {1.0};
+    f64      LightRange {0.0}; // cells: how far its light reaches, see AddBeamLights; 0: it lights nothing around it
+
+    friend auto operator==(light_beam const&, light_beam const&) -> bool = default;
+};
 
 // flickering and color changes of a light or beam over its life, applied by world_light and world_beam
 struct light_effect {
@@ -256,6 +267,9 @@ auto world_light(level_object const& o) -> std::optional<light_source>;
 
 // the object's beam placed in the world: Start and End are offsets from the owner's world position; empty for objects without a beam
 auto world_beam(level_object const& o) -> std::optional<light_beam>;
+
+// adds the lights of an object, beams included, to those that stay where they are or to those that move by themselves
+void collect_lights(level_object const& o, std::vector<light_source>& fixed, std::vector<light_source>& moving);
 
 // whether the move from -> to of a circle with `radius` runs into the object; voxel objects are tested against their voxels at height z
 auto overlaps(level_object const& o, point_d from, point_d to, f64 radius, std::optional<f64> z) -> bool;

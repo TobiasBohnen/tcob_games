@@ -56,8 +56,11 @@ void player::move(level const& lvl, f64 forwardAmount, f64 strafeAmount, f64 rot
     }
 }
 
-void player::update(milliseconds deltaTime)
+void player::update(milliseconds deltaTime, level const& lvl)
 {
+    constexpr static f64 EYE_HEIGHT {0.5}; // eye height above the floor under the player
+    EyeZ = lvl.floor_z_at(Position) + EYE_HEIGHT;
+
     _fireCooldown -= deltaTime;
 
     constexpr f64 bobSpeed {8.0};

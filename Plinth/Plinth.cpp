@@ -184,6 +184,7 @@ Plinth::Plinth(game& game)
     _level->motes().set(0, {});
     _level->motes().set(1, MOTES_RAIN);
     _level->sky().set(SKY_NIGHT);
+    _player.update(0ms, *_level);
     _level->update(0ms, 0, 0, _player);
 
     _level->Collisions.connect([&](auto const& ev) {
@@ -243,7 +244,7 @@ void Plinth::on_start()
 void Plinth::on_draw_to(gfx::render_target& target, transform const& /* xform */)
 {
     auto screen {_raycaster.draw(*_level, _player)};
-    _screenOverlay.draw(*_level, _player, screen, _quality.Resolution);
+    _screenOverlay.draw(_player, _raycaster.targets(), screen, _quality.Resolution);
 
     if (_drawMap) {
         _mapRenderer.draw(*_level, _player, screen, _quality.Resolution);
@@ -297,7 +298,7 @@ void Plinth::on_update(milliseconds deltaTime)
     }
 
     move_player(deltaTime);
-    _player.update(deltaTime);
+    _player.update(deltaTime, *_level);
     _level->update(deltaTime, _quality.LightLosSamples, _quality.MaxLights, _player);
 
     if (_effect) { _effect->update(deltaTime); }

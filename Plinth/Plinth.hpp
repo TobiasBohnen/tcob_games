@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "Common.hpp"
+#include "Quality.hpp"
 #include "Engine.hpp"
 #include "MapRenderer.hpp"
 #include "Player.hpp"

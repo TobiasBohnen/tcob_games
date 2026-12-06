@@ -15,6 +15,7 @@
 #include "Level.hpp"
 #include "LevelObject.hpp"
 #include "Lighting.hpp"
+#include "Quality.hpp"
 #include "Walls.hpp"
 
 class raycaster {
@@ -24,6 +25,9 @@ public:
     auto draw(level& level, player const& player) -> std::span<u32>;
 
     void set_quality(quality_settings const& quality, f64 projPlaneDist);
+
+    // the voxel objects that were drawn by the last draw
+    auto targets() const -> std::span<screen_target const> { return _targets; }
 
 private:
     struct frame {
@@ -72,6 +76,7 @@ private:
     std::vector<f64>                          _wallDepthBuffer;
     std::vector<f64>                          _objectDepthBuffer;
     std::vector<std::pair<f64, object_base*>> _voxelOrder;
+    std::vector<screen_target>                _targets;
 
     texture_cache&   _cache;
     quality_settings _quality;

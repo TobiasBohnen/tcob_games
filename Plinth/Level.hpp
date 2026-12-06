@@ -19,12 +19,6 @@
 #include "Motes.hpp"
 #include "Sky.hpp"
 
-enum class block_kind : u8 {
-    Wall,    // wall, door, obstacle or the edge of the map
-    Surface, // floor, ceiling or riser in the way
-    Object   // another solid object
-};
-
 struct blocker {
     block_kind         Kind {block_kind::Wall};
     std::optional<uid> Object {}; // the object in the way, for block_kind::Object
@@ -47,7 +41,7 @@ public:
     signal<std::vector<collision_event> const, level> Collisions;
     signal<std::vector<occupancy_event> const, level> Occupancies;
 
-    void update(milliseconds deltaTime, i32 lightLosSamples, i32 maxLights, player& player);
+    void update(milliseconds deltaTime, i32 lightLosSamples, i32 maxLights, player const& player);
 
     void invalidate();
 

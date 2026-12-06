@@ -32,6 +32,10 @@ constexpr f64 MIN_RAY_DIST {1e-4};     // keeps row projection finite for surfac
 constexpr i32 LIGHT_ROW_STEP {4};      // the light along a run of pixels is worked out for every 4th one and blended in between
 constexpr f64 CONTACT_SHADOW_WIDTH {0.2};
 constexpr f64 CONTACT_SHADOW_STRENGTH {0.45};
+constexpr f64 BLOB_SHADOW_STRENGTH {0.55};
+constexpr f64 BLOB_SHADOW_SPREAD {1.2};     // radius of the shadow relative to the object's footprint
+constexpr f64 BLOB_SHADOW_MAX_HEIGHT {1.0}; // an object this far above the floor casts no shadow
+constexpr usize MAX_BLOBS_PER_CELL {8};
 constexpr f64 REFLECTION_HEIGHT {1.0}; // floor reflections fade out this far up a wall
 constexpr f64 MIN_RISER_HEIGHT {1e-4};
 
@@ -102,6 +106,13 @@ static auto IsSelfLit(cell_surface const& surface) -> bool { return surface.Floo
 
 ////////////////////////////////////////////////////////////
 
+// the soft shadow under a voxel object
+struct blob_shadow {
+    point_d Center;
+    f64     Radius {};
+    f64     BaseZ {}; // world z of the bottom of the object
+};
+
 struct raycaster::column_hit {
     struct entry {
         point_i Cell;
@@ -120,6 +131,8 @@ struct raycaster::column_hit {
     i32      Bottom {};
 
     std::span<entry const> Crossed; // every cell the ray passed through, in order; the last one is the hit cell
+
+    std::span<blob_shadow const> Blobs;
 
     auto point_at(f64 t) const -> point_d { return Origin + (RayDir * t); }
 
@@ -205,6 +218,33 @@ void raycaster::draw_columns(frame const& frame, i32 columnStart, i32 columnEnd)
     std::vector<column_hit::entry> crossed;
     crossed.reserve(static_cast<usize>(MAP_WIDTH) + MAP_HEIGHT + 2); // a ray cannot cross more cells than this
 
+    std::vector<blob_shadow> blobs;
+    if (_quality.ContactShadows) {
+        for (auto& o : frame.Level.objects()) {
+            auto& go {base_of(o)};
+            auto const* vo {go.voxel()};
+            if (!vo) { continue; }
+
+            point3_d low {.X = INFINITE_DIST, .Y = INFINITE_DIST, .Z = INFINITE_DIST};
+            point3_d high {.X = -INFINITE_DIST, .Y = -INFINITE_DIST, .Z = -INFINITE_DIST};
+            for (auto const& part : vo->Parts) {
+                if (!part.Grid) { continue; }
+
+                auto const xf {vo->make_transform(go.world_position(), part)};
+                for (auto const& corner : part.Grid->corners()) {
+                    auto const w {xf.to_world(corner)};
+                    low  = {.X = std::min(low.X, w.X), .Y = std::min(low.Y, w.Y), .Z = std::min(low.Z, w.Z)};
+                    high = {.X = std::max(high.X, w.X), .Y = std::max(high.Y, w.Y), .Z = std::max(high.Z, w.Z)};
+                }
+            }
+            if (low.X > high.X) { continue; } // no parts
+
+            blobs.push_back({.Center = {(low.X + high.X) * 0.5, (low.Y + high.Y) * 0.5},
+                             .Radius = std::max(high.X - low.X, high.Y - low.Y) * 0.5 * BLOB_SHADOW_SPREAD,
+                             .BaseZ  = low.Z});
+        }
+    }
+
     for (isize x {columnStart}; x < columnEnd; x++) {
         auto const rayDir {ComputeCameraRayDir(x, _screenSize.Width, player)};
 
@@ -250,7 +290,8 @@ void raycaster::draw_columns(frame const& frame, i32 columnStart, i32 columnEnd)
                         .WallTop  = HeightAt(baseSlope.Ceiling, baseCell, hitPoint),
                         .Top      = 0,
                         .Bottom   = _screenSize.Height,
-                        .Crossed  = crossed};
+                        .Crossed  = crossed,
+                        .Blobs    = blobs};
 
         draw_floor_ceiling_column(frame, col);
         draw_wall_column(frame, col);
@@ -383,6 +424,18 @@ void raycaster::draw_flat_surface(frame const& frame, column_hit& col, bool isFl
     color_d const glowColor {ToColorD(surface.FloorGlowColor)};
     u8 const*     wallTexPtr {isFloor && surface.FloorReflectivity > 0.0 ? _cache.texture(col.Hit.Texture, 0) : nullptr};
 
+    // the blob shadows that reach into this cell
+    std::array<blob_shadow const*, MAX_BLOBS_PER_CELL> nearby {};
+    usize                                              nearbyCount {0};
+    if (isFloor && !selfLit) {
+        for (auto const& blob : col.Blobs) {
+            if (nearbyCount == nearby.size()) { break; }
+
+            point_d const closest {std::clamp(blob.Center.X, static_cast<f64>(cell.X), cell.X + 1.0), std::clamp(blob.Center.Y, static_cast<f64>(cell.Y), cell.Y + 1.0)};
+            if ((closest - blob.Center).length_squared() < blob.Radius * blob.Radius) { nearby[nearbyCount++] = &blob; }
+        }
+    }
+
     light_ramp ramp {from, to - 1, LIGHT_ROW_STEP};
     for (i32 y {from}; y < to; ++y) {
         f64 const  t {solve_at_row(y)};
@@ -425,6 +478,19 @@ void raycaster::draw_flat_surface(frame const& frame, column_hit& col, bool isFl
                 pixel = BlendPixel(pixel, 0xFF000000u, OcclusionShade(CONTACT_SHADOW_STRENGTH * shd * shd, light));
             }
         }
+
+        // where shadows overlap, the darkest one counts
+        f64 blobShade {0.0};
+        for (usize i {0}; i < nearbyCount; ++i) {
+            auto const& blob {*nearby[i]};
+            f64 const   distSq {(pos - blob.Center).length_squared()};
+            if (distSq >= blob.Radius * blob.Radius) { continue; }
+
+            f64 const falloff {1.0 - (distSq / (blob.Radius * blob.Radius))};
+            f64 const height {std::clamp((blob.BaseZ - z) / BLOB_SHADOW_MAX_HEIGHT, 0.0, 1.0)};
+            blobShade = std::max(blobShade, falloff * (1.0 - height));
+        }
+        if (blobShade > 0.0) { pixel = BlendPixel(pixel, 0xFF000000u, OcclusionShade(BLOB_SHADOW_STRENGTH * blobShade, light)); }
 
         if (isFloor && surface.FloorReflectivity > 0.0 && wallTexPtr != nullptr) {
             f64 const mirrored {z - col.WallBase + ((player.EyeZ - z) * ((col.Hit.Distance / std::max(t, MIN_RAY_DIST)) - 1.0))};
@@ -698,6 +764,7 @@ void raycaster::draw_voxel_objects(frame const& frame)
 
     // nearest first, so pixels that are already covered reject the objects behind them
     _voxelOrder.clear();
+    _targets.clear();
     for (auto& o : level.objects()) {
         auto&       go {base_of(o)};
         auto* const vo {go.voxel()};
@@ -711,16 +778,16 @@ void raycaster::draw_voxel_objects(frame const& frame)
     }
     std::ranges::sort(_voxelOrder, [](auto const& a, auto const& b) { return a.first < b.first; });
 
-    std::vector<usize> measured;
+    std::vector<std::optional<screen_bounds>> screenBounds(_voxelOrder.size());
+    std::vector<usize>                        measured;
     for (usize oi {0}; oi < _voxelOrder.size(); ++oi) {
-        auto* const vo {_voxelOrder[oi].second->voxel()};
-        vo->ScreenBounds = measure(*_voxelOrder[oi].second);
-        if (vo->ScreenBounds) { measured.push_back(oi); }
+        screenBounds[oi] = measure(*_voxelOrder[oi].second);
+        if (screenBounds[oi]) { measured.push_back(oi); }
     }
 
     // The pixel budget is shared out fairly: an object that fits within an equal share keeps full
     // resolution and hands what it does not use to the rest, so only the big, close objects get coarser.
-    auto const area_of {[&](usize oi) { return static_cast<f64>(_voxelOrder[oi].second->voxel()->ScreenBounds->area()); }};
+    auto const area_of {[&](usize oi) { return static_cast<f64>(screenBounds[oi]->area()); }};
     std::ranges::sort(measured, [&](usize a, usize b) { return area_of(a) < area_of(b); }); // smallest first
 
     std::vector<i32> strides(_voxelOrder.size(), 1);
@@ -738,7 +805,7 @@ void raycaster::draw_voxel_objects(frame const& frame)
         auto&       go {*_voxelOrder[oi].second};
         auto const* vo {go.voxel()};
 
-        auto const& bounds {vo->ScreenBounds};
+        auto const& bounds {screenBounds[oi]};
         if (!bounds) { continue; }
 
         auto const [left, right, top, bottom, nearest, maxWallDist] {*bounds};
@@ -808,7 +875,7 @@ void raycaster::draw_voxel_objects(frame const& frame)
 
                         if (partDepth <= 0.0 || partDepth >= _wallDepthBuffer[x] || partDepth >= depth) { continue; }
 
-                        f64 const aoFactor {_quality.VoxelAo ? v.Part->Grid->face_ao(hit, localHitPos) : 1.0};
+                        f64 const  aoFactor {_quality.VoxelAo ? v.Part->Grid->face_ao(hit, localHitPos) : 1.0};
 
                         // nudged back toward the viewer so that lighting it never looks inside a wall
                         auto const litPos {worldHit - (rayDir3D * SURFACE_LIGHT_BIAS)};
@@ -847,7 +914,9 @@ void raycaster::draw_voxel_objects(frame const& frame)
         },
                                   strideCols);
 
-        go.set_seen(drawn.load(std::memory_order_relaxed));
+        bool const seen {drawn.load(std::memory_order_relaxed)};
+        go.set_seen(seen);
+        if (seen) { _targets.push_back({.Name = go.name(), .Bounds = *bounds}); }
     }
 }
 

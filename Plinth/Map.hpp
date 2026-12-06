@@ -37,6 +37,12 @@ enum class tile_visibility : u8 {
     Explored // Seen before, but currently out of view (memory)
 };
 
+enum class block_kind : u8 {
+    Wall,    // wall, door, obstacle or the edge of the map
+    Surface, // floor, ceiling or riser in the way
+    Object   // another solid object
+};
+
 class map {
 public:
     map();
@@ -59,6 +65,9 @@ public:
     auto has_line_of_sight_from_surface(point_d surface, point_d light) const -> bool;
 
     auto closest_point_on_wall(point_i cellPos, point_d pos) const -> std::optional<point_d>;
+
+    // what a circle moving from -> to runs into: walls first, then floors and ceilings. Flyers are stopped by risers, slopes and ceilings at height z
+    auto terrain_blocker(point_d from, point_d to, f64 radius, f64 z, bool flying) const -> std::optional<block_kind>;
 
     auto get_visibility(point_i pos) const -> tile_visibility;
     void mark_visible(point_i pos);

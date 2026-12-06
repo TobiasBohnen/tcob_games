@@ -23,10 +23,6 @@ inline constexpr isize  MAX_TRANSPARENT_WALLS {8};
 inline constexpr f64    FOV {90};
 inline constexpr f64    EPSILON {1e-6};
 
-inline constexpr u32 LIGHT_LAYER_WORLD {1u << 0};
-inline constexpr u32 LIGHT_LAYER_SPELL {1u << 1};
-inline constexpr u32 LIGHT_LAYERS_ALL {~0u};
-
 inline constexpr i32 NUM_FACINGS {16};
 
 inline constexpr i32 SKY_TEXTURE {-2};
@@ -37,25 +33,6 @@ class player;
 struct light_source;
 class voxel_object;
 class sprite_object;
-
-////////////////////////////////////////////////////////////
-
-enum class quality_level : u8 {
-    Low,
-    Normal,
-    High,
-    Custom
-};
-
-struct quality_settings {
-    size_i Resolution;
-    i32    VoxelPixelBudget {};
-    i32    LightLosSamples {};
-    i32    MaxLights {};
-    bool   VoxelAo {};
-    bool   Dithering {};
-    bool   ContactShadows {};
-};
 
 ////////////////////////////////////////////////////////////
 
@@ -104,6 +81,12 @@ struct screen_bounds {
     f64 MaxWallDist {}; // farthest wall behind its columns
 
     auto area() const -> i32 { return (Right - Left) * (Bottom - Top); }
+};
+
+// where a voxel object landed on screen, for the overlay
+struct screen_target {
+    string_view   Name;
+    screen_bounds Bounds;
 };
 
 using mat3_d = std::array<f64, 3 * 3>; // row-major

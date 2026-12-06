@@ -28,7 +28,7 @@ public:
     bool Cheater {false};
 
     void move(level const& lvl, f64 forwardAmount, f64 strafeAmount, f64 rotateAmount);
-    void update(milliseconds deltaTime);
+    void update(milliseconds deltaTime, level const& lvl);
 
     auto bob_amount() const -> f64;
 

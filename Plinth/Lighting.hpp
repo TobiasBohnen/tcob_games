@@ -16,6 +16,10 @@
 
 class map;
 
+inline constexpr u32 LIGHT_LAYER_WORLD {1u << 0};
+inline constexpr u32 LIGHT_LAYER_SPELL {1u << 1};
+inline constexpr u32 LIGHT_LAYERS_ALL {~0u};
+
 inline constexpr f64 SURFACE_LIGHT_BIAS {0.001}; // lights a surface from the open side so the cell lookup never lands inside the wall
 
 ////////////////////////////////////////////////////////////
@@ -59,21 +63,6 @@ struct cell_light {
     u16 Seen {0xFFFF};                    // the 4x4 parts of the cell, row by row, that see the light: all, unless something is in the way of some of them
 
     auto sees(point_d pos) const -> bool; // whether the part of the cell that `pos` is in sees the light
-};
-
-////////////////////////////////////////////////////////////
-
-// a visible shaft of light between two points, like a laser. As the visual of an object, Start and End are offsets from the object's
-// world position (see world_beam), in the lighting they are placed in the world.
-struct light_beam {
-    point3_d Start {};
-    point3_d End {};
-    f64      Radius {0.03};    // world units, where the glow has faded out
-    color    Color {colors::White};
-    f64      Intensity {1.0};
-    f64      LightRange {0.0}; // cells: how far its light reaches, see AddBeamLights; 0: it lights nothing around it
-
-    friend auto operator==(light_beam const&, light_beam const&) -> bool = default;
 };
 
 ////////////////////////////////////////////////////////////
@@ -167,12 +156,9 @@ class lighting {
 public:
     lighting();
 
-    // maxLights: how many lights are listed at most; when there are more, the moving lights farthest from the viewer are left out
-    void update(level const& lvl, usize losSamples, usize maxLights, point_d viewer);
+    void update(map const& map, std::vector<light_source> staticLights, std::vector<light_source> movingLights, usize losSamples, usize maxLights, point_d viewer);
     void invalidate();
 
-    // a stretch of surface whose light is looked up point by point: in one cell (floors, ceilings; the lights are tested per pixel),
-    // or a single point (a wall column; the lights are tested once)
     auto surface_in_cell(map const& map, light_viewer const& viewer, point_i cell, u32 lightMask) const -> lit_surface;
     auto surface_at(map const& map, light_viewer const& viewer, point_d pos, u32 lightMask) const -> lit_surface;
 
@@ -182,32 +168,26 @@ private:
     auto lights() const -> std::span<light_params const>;
     auto lights_at(point_i map) const -> std::span<cell_light const>;
 
-    // the lights of the pixels of a stretch of surface in one cell (floors, ceilings), tested per pixel
     auto span_in_cell(point_i cell, u32 lightMask) const -> light_span;
-    // the lights of a single point (a wall column), tested once
     auto span_at(map const& map, light_viewer const& viewer, point_d pos, u32 lightMask) const -> light_span;
-    // the light that reaches a surface point of a span: every light, the viewer's own and the glow of emissive floors
-    // with a normal, the lights of the level only reach a surface that is turned toward them
     auto accumulate(light_span const& span, map const& map, light_viewer const& viewer, point_d pos, f64 z, std::optional<point3_d> const& normal) const -> color_d;
 
-    auto glow_at(point_d pos) const -> color_d;    // the light that emissive floors spread, see rebuild_glow
-    auto blocks_light(point_i cell) const -> bool; // a flat lookup of what map::is_blocking_light said at the last rebuild
+    auto glow_at(point_d pos) const -> color_d;
+    auto blocks_light(point_i cell) const -> bool;
 
-    void rebuild_blocking(level const& lvl);
-    // which cells the static lights (moving == false) or the moving lights reach; the moving ones are listed after the static ones
-    void rebuild_cells(level const& lvl, bool moving);
-    void rebuild_glow(level const& lvl);
-    // whether a light listed for a cell reaches the surface point `pos`; `visibleFrom` is where a surface in a blocking cell is seen from
+    void rebuild_blocking(map const& map);
+    void rebuild_cells(map const& map, bool moving);
+    void rebuild_glow(map const& map);
     auto reaches(light_span const& span, map const& map, point_d pos, point_d visibleFrom, cell_light const& entry) const -> bool;
 
-    std::vector<u8>                      _blocked;      // per cell: whether it blocks light, as of the last rebuild
-    std::vector<color_d>                 _glow;         // per cell: the light of the emissive floors around
-    std::vector<light_source>            _lights;       // _staticLights, then _movingLights: what the cell lists and params index
-    std::vector<light_source>            _staticLights; // the lights as of the last rebuild, to tell whether they changed
+    std::vector<u8>                      _blocked;
+    std::vector<color_d>                 _glow;
+    std::vector<light_source>            _lights;
+    std::vector<light_source>            _staticLights;
     std::vector<light_source>            _movingLights;
-    std::vector<light_params>            _params;       // per light, same order
+    std::vector<light_params>            _params;
     std::vector<std::vector<cell_light>> _cellLights;
-    std::vector<usize>                   _staticSizes;  // per cell: how many of its entries are static ones, the moving ones follow
+    std::vector<usize>                   _staticSizes;
     usize                                _losSamples {0};
     bool                                 _dirty {true};
 
