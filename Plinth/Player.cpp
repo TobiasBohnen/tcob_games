@@ -92,16 +92,15 @@ void player::fire(level& level, bool alt)
     if (!alt) {
         constexpr f64 BALL_SIZE {0.15};
 
-        sprite_object const sprite {.Size      = {BALL_SIZE, BALL_SIZE},
-                                    .Texture   = ballTexture,
-                                    .LightMask = LIGHT_LAYER_SPELL};
+        sprite_object const sprite {.Size    = {BALL_SIZE, BALL_SIZE},
+                                    .Texture = ballTexture,
+                                    .Glow    = 1.0};
 
         // the light sits in the middle of the ball: an offset from the projectile
         light_source const light {.Position  = {.Z = BALL_SIZE * 0.5},
                                   .Range     = 2.5,
                                   .Color     = colors::Blue,
-                                  .Intensity = 1.5,
-                                  .Layers    = LIGHT_LAYER_WORLD | LIGHT_LAYER_SPELL};
+                                  .Intensity = 1.5};
 
         f64 const forwardOffset {0.4};
         f64 const rightOffset {0.2};
@@ -118,7 +117,7 @@ void player::fire(level& level, bool alt)
                                 .LifeTime = 5s};
 
         // the light of the ball flickers and shifts between blue and cyan
-        light_effect const effect {.Colors      = {colors::Blue, colors::Cyan},
+        light_effect const effect {.Colors      = {{10, 10, 255}, {10, 255, 255}},
                                    .ColorRate   = 3.0,
                                    .Flicker     = 0.4,
                                    .FlickerRate = 10.0};

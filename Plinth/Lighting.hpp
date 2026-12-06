@@ -16,10 +16,6 @@
 
 class map;
 
-inline constexpr u32 LIGHT_LAYER_WORLD {1u << 0};
-inline constexpr u32 LIGHT_LAYER_SPELL {1u << 1};
-inline constexpr u32 LIGHT_LAYERS_ALL {~0u};
-
 inline constexpr f64 SURFACE_LIGHT_BIAS {0.001}; // lights a surface from the open side so the cell lookup never lands inside the wall
 
 ////////////////////////////////////////////////////////////
@@ -29,7 +25,6 @@ struct light_source {
     f64      Range {8.0};
     color    Color {colors::White};
     f64      Intensity {1.0};
-    u32      Layers {LIGHT_LAYER_WORLD};
 
     friend auto operator==(light_source const&, light_source const&) -> bool = default;
 };
@@ -45,14 +40,13 @@ struct light_params {
     f64     R {0.0}; // color * intensity, in 0..1
     f64     G {0.0};
     f64     B {0.0};
-    u32     Layers {LIGHT_LAYER_WORLD};
 };
 
-inline auto MakeLightParams(point_d pos, f64 z, f64 range, f64 intensity, color c, u32 layers = LIGHT_LAYER_WORLD) -> light_params
+inline auto MakeLightParams(point_d pos, f64 z, f64 range, f64 intensity, color c) -> light_params
 {
     f64 const scale {intensity / 255.0};
     f64 const rangeSq {range * range};
-    return {.Position = pos, .Z = z, .RangeSq = rangeSq, .InvRangeSq = 1.0 / rangeSq, .R = c.R * scale, .G = c.G * scale, .B = c.B * scale, .Layers = layers};
+    return {.Position = pos, .Z = z, .RangeSq = rangeSq, .InvRangeSq = 1.0 / rangeSq, .R = c.R * scale, .G = c.G * scale, .B = c.B * scale};
 }
 
 ////////////////////////////////////////////////////////////
@@ -95,7 +89,6 @@ inline auto OcclusionShade(f64 shade, color_d light) -> f64
 
 // the lights of a stretch of surface, looked up once for all its pixels
 struct light_span {
-    u32  Mask {LIGHT_LAYERS_ALL};
     bool InBlocker {false};              // the cell blocks light: a surface in it has two sides, and what lights it is what the viewer's side sees
 
     std::span<cell_light const> Entries; // the lights listed for the cell, tested for every pixel
@@ -159,8 +152,8 @@ public:
     void update(map const& map, std::vector<light_source> staticLights, std::vector<light_source> movingLights, usize losSamples, usize maxLights, point_d viewer);
     void invalidate();
 
-    auto surface_in_cell(map const& map, light_viewer const& viewer, point_i cell, u32 lightMask) const -> lit_surface;
-    auto surface_at(map const& map, light_viewer const& viewer, point_d pos, u32 lightMask) const -> lit_surface;
+    auto surface_in_cell(map const& map, light_viewer const& viewer, point_i cell) const -> lit_surface;
+    auto surface_at(map const& map, light_viewer const& viewer, point_d pos) const -> lit_surface;
 
 private:
     friend class lit_surface;
@@ -168,8 +161,8 @@ private:
     auto lights() const -> std::span<light_params const>;
     auto lights_at(point_i map) const -> std::span<cell_light const>;
 
-    auto span_in_cell(point_i cell, u32 lightMask) const -> light_span;
-    auto span_at(map const& map, light_viewer const& viewer, point_d pos, u32 lightMask) const -> light_span;
+    auto span_in_cell(point_i cell) const -> light_span;
+    auto span_at(map const& map, light_viewer const& viewer, point_d pos) const -> light_span;
     auto accumulate(light_span const& span, map const& map, light_viewer const& viewer, point_d pos, f64 z, std::optional<point3_d> const& normal) const -> color_d;
 
     auto glow_at(point_d pos) const -> color_d;

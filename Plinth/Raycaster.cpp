@@ -182,9 +182,9 @@ void raycaster::set_quality(quality_settings const& quality, f64 projPlaneDist)
     _objectDepthBuffer.assign(static_cast<usize>(_screenSize.area()), 0.0);
 }
 
-auto raycaster::accumulate_light(frame const& frame, point_d const& surfacePos, f64 surfaceZ, point_i cell, u32 lightMask, std::optional<point3_d> const& normal) const -> color_d
+auto raycaster::accumulate_light(frame const& frame, point_d const& surfacePos, f64 surfaceZ, point_i cell, std::optional<point3_d> const& normal) const -> color_d
 {
-    return frame.Level.lighting().surface_in_cell(frame.Level.map(), frame.Viewer, cell, lightMask).at(surfacePos, surfaceZ, normal);
+    return frame.Level.lighting().surface_in_cell(frame.Level.map(), frame.Viewer, cell).at(surfacePos, surfaceZ, normal);
 }
 
 auto raycaster::is_hidden(isize column, usize pixel, f64 depth) const -> bool
@@ -328,7 +328,7 @@ void raycaster::draw_surface_riser(frame const& frame, column_hit& col, bool isF
     i32 const     texX {WrapTexel(along, WALL_SIZE.Width)};
     point_d const litPos {col.lit_point_at(t)};
 
-    auto const lit {frame.Level.lighting().surface_at(map, frame.Viewer, litPos, LIGHT_LAYERS_ALL)};
+    auto const lit {frame.Level.lighting().surface_at(map, frame.Viewer, litPos)};
     auto const height_at {[&](i32 y) { return player.EyeZ + (camera.slope_at(y) * t); }};
 
     light_ramp ramp {from, to - 1, LIGHT_ROW_STEP};
@@ -381,7 +381,7 @@ void raycaster::draw_flat_surface(frame const& frame, column_hit& col, bool isFl
     u8 const* tex {_cache.texture(texId, 0)};
     if (tex == nullptr) { return; }
 
-    auto const lit {frame.Level.lighting().surface_in_cell(map, frame.Viewer, cell, LIGHT_LAYERS_ALL)};
+    auto const lit {frame.Level.lighting().surface_in_cell(map, frame.Viewer, cell)};
 
     auto const dp {player.Position - cell};
     auto const [vx, vy] {col.RayDir};
@@ -500,7 +500,7 @@ void raycaster::draw_flat_surface(frame const& frame, column_hit& col, bool isFl
                 i32 const wallTexY {WallTexelY(height)};
                 i32 const wallSrc {TexelOffset(wallTexX, wallTexY, WALL_SIZE.Width)};
 
-                auto const wallTint {accumulate_light(frame, col.point_at(col.Hit.Distance), col.WallBase + height, WorldToCell(col.point_at(col.Hit.Distance)), LIGHT_LAYERS_ALL)};
+                auto const wallTint {accumulate_light(frame, col.point_at(col.Hit.Distance), col.WallBase + height, WorldToCell(col.point_at(col.Hit.Distance)))};
                 auto const ditheredTint {_quality.Dithering ? DitherTint(wallTint, col.X, y) : wallTint};
                 u32 const  reflected {ApplyTint(wallTexPtr[wallSrc + 0], wallTexPtr[wallSrc + 1], wallTexPtr[wallSrc + 2], ditheredTint)};
 
@@ -562,14 +562,14 @@ void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
         if (col.Bottom < bottomBefore || col.Top > topBefore) {
             point_d const center {cell.X + 0.5, cell.Y + 0.5};
             f64 const     midZ {(HeightAt(slopes.Floor, cell, center) + HeightAt(slopes.Ceiling, cell, center)) * 0.5};
-            if (IsSelfLit(surface) || IsVisiblyLit(accumulate_light(frame, center, midZ, cell, LIGHT_LAYERS_ALL))) {
+            if (IsSelfLit(surface) || IsVisiblyLit(accumulate_light(frame, center, midZ, cell))) {
                 map.mark_visible(cell);
             }
         }
     }
 
     point_d const litPos {col.lit_point_at(col.Hit.Distance)};
-    if (col.Top < col.Bottom && IsVisiblyLit(accumulate_light(frame, litPos, (col.WallBase + col.WallTop) * 0.5, WorldToCell(litPos), LIGHT_LAYERS_ALL))) {
+    if (col.Top < col.Bottom && IsVisiblyLit(accumulate_light(frame, litPos, (col.WallBase + col.WallTop) * 0.5, WorldToCell(litPos)))) {
         map.mark_visible(col.Cell);
     }
 }
@@ -598,7 +598,7 @@ void raycaster::draw_wall_column(frame const& frame, column_hit const& col)
 
     auto const surfacePos {col.lit_point_at(hit.Distance)};
 
-    auto const lit {frame.Level.lighting().surface_at(map, frame.Viewer, surfacePos, LIGHT_LAYERS_ALL)};
+    auto const lit {frame.Level.lighting().surface_at(map, frame.Viewer, surfacePos)};
     auto const height_at {[&](i32 y) { return std::max(col.WallBase, std::min(col.WallBase + ((wallBottomRow - y) / rowsPerUnit), col.WallTop)); }};
 
     // darken near inside corners of normal walls: where the neighbouring cell along the wall is solid
@@ -673,7 +673,10 @@ void raycaster::draw_sprites(frame const& frame)
         f64 const texPosYStart {(drawStart.Y - spriteRect.top()) * texStepY};
 
         auto const spriteCell {WorldToCell(goXY)};
-        auto const spriteTint {accumulate_light(frame, goXY, go.world_z(), spriteCell, spr->LightMask)};
+        auto spriteTint {accumulate_light(frame, goXY, go.world_z(), spriteCell)};
+        if (spr->Glow > 0.0) {
+            if (auto const light {world_light(o)}) { spriteTint = spriteTint.lerp(ToColorD(light->Color), spr->Glow); }
+        }
         bool const inLight {IsVisiblyLit(spriteTint)};
 
         for (i32 x {drawStart.X}; x < drawEnd.X; ++x) {
@@ -887,7 +890,7 @@ void raycaster::draw_voxel_objects(frame const& frame)
                                                     .Z = hit.FaceAxis == 2 ? static_cast<f64>(hit.FaceSign) : 0.0};
                         point3_d const normal {Mat3Rotate(v.Xf.Rotation, localNormal)};
 
-                        auto const tint {accumulate_light(frame, litPosXY, litPos.Z, WorldToCell(litPosXY), vo->LightMask, normal) * aoFactor};
+                        auto const tint {accumulate_light(frame, litPosXY, litPos.Z, WorldToCell(litPosXY), normal) * aoFactor};
 
                         depth      = partDepth;
                         pixelColor = ApplyTint(hit.Color.R, hit.Color.G, hit.Color.B, tint);
@@ -976,7 +979,7 @@ void raycaster::draw_motes(frame const& frame)
                 i32 const left {sx - (widthPx / 2)};
                 if (left >= _screenSize.Width || left + widthPx <= 0 || sy - lengthPx >= _screenSize.Height || sy < 0) { continue; }
 
-                auto tint {accumulate_light(frame, pos, z, cell, LIGHT_LAYERS_ALL)};
+                auto tint {accumulate_light(frame, pos, z, cell)};
                 tint = tint.lerp(COLOR_WHITE, motes.Emissive);
                 if (!IsVisiblyLit(tint, MIN_LIGHT)) { continue; }
 

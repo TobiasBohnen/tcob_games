@@ -86,7 +86,7 @@ void lighting::update(map const& map, std::vector<light_source> staticLights, st
     _params.resize(_lights.size());
     for (usize i {0}; i < _lights.size(); ++i) {
         auto const& lt {_lights[i]};
-        _params[i] = MakeLightParams(lt.Position.xy(), lt.Position.Z, lt.Range, lt.Intensity, lt.Color, lt.Layers);
+        _params[i] = MakeLightParams(lt.Position.xy(), lt.Position.Z, lt.Range, lt.Intensity, lt.Color);
     }
 
     if (staticStale) { rebuild_cells(map, false); }
@@ -223,28 +223,28 @@ static auto ViewerSide(point_d pos, point_d viewer) -> point_d
     return t < dist ? pos + (dir * t) : pos;
 }
 
-auto lighting::surface_in_cell(map const& map, light_viewer const& viewer, point_i cell, u32 lightMask) const -> lit_surface
+auto lighting::surface_in_cell(map const& map, light_viewer const& viewer, point_i cell) const -> lit_surface
 {
-    return {*this, map, viewer, span_in_cell(cell, lightMask)};
+    return {*this, map, viewer, span_in_cell(cell)};
 }
 
-auto lighting::surface_at(map const& map, light_viewer const& viewer, point_d pos, u32 lightMask) const -> lit_surface
+auto lighting::surface_at(map const& map, light_viewer const& viewer, point_d pos) const -> lit_surface
 {
-    return {*this, map, viewer, span_at(map, viewer, pos, lightMask)};
+    return {*this, map, viewer, span_at(map, viewer, pos)};
 }
 
-auto lighting::span_in_cell(point_i cell, u32 lightMask) const -> light_span
+auto lighting::span_in_cell(point_i cell) const -> light_span
 {
-    return {.Mask = lightMask, .InBlocker = blocks_light(cell), .Entries = lights_at(cell)};
+    return {.InBlocker = blocks_light(cell), .Entries = lights_at(cell)};
 }
 
-auto lighting::span_at(map const& map, light_viewer const& viewer, point_d pos, u32 lightMask) const -> light_span
+auto lighting::span_at(map const& map, light_viewer const& viewer, point_d pos) const -> light_span
 {
-    auto span {span_in_cell(WorldToCell(pos), lightMask)};
+    auto span {span_in_cell(WorldToCell(pos))};
     span.Resolved = true;
 
     point_d const visibleFrom {span.InBlocker ? ViewerSide(pos, viewer.Position) : pos};
-    if ((lightMask & LIGHT_LAYER_WORLD) != 0) { span.Glow = glow_at(visibleFrom); }
+    span.Glow = glow_at(visibleFrom);
 
     for (auto const& entry : span.Entries) {
         if (reaches(span, map, pos, visibleFrom, entry)) { span.Reaching.push_back(entry.Light); }
@@ -256,8 +256,6 @@ auto lighting::span_at(map const& map, light_viewer const& viewer, point_d pos, 
 auto lighting::reaches(light_span const& span, map const& map, point_d pos, point_d visibleFrom, cell_light const& entry) const -> bool
 {
     auto const& lt {_params[entry.Light]};
-    if ((lt.Layers & span.Mask) == 0) { return false; }
-
     // too far in the plane: no height brings it into range
     if ((lt.Position - pos).length_squared() >= lt.RangeSq) { return false; }
 
@@ -305,7 +303,7 @@ auto lighting::accumulate(light_span const& span, map const& map, light_viewer c
     color_d total {};
     color_d viewerLight {};
 
-    if ((span.Mask & LIGHT_LAYER_WORLD) != 0) { add_light_contribution(viewer.Light, pos, z, std::nullopt, viewerLight); }
+    add_light_contribution(viewer.Light, pos, z, std::nullopt, viewerLight);
 
     if (span.Resolved) {
         total += span.Glow;
@@ -314,7 +312,7 @@ auto lighting::accumulate(light_span const& span, map const& map, light_viewer c
         // a surface inside a blocking cell (a door) has two sides: what lights it is what the viewer's side sees
         point_d const visibleFrom {span.InBlocker ? ViewerSide(pos, viewer.Position) : pos};
 
-        if ((span.Mask & LIGHT_LAYER_WORLD) != 0) { total += glow_at(visibleFrom); } // emissive floors
+        total += glow_at(visibleFrom); // emissive floors
 
         for (auto const& entry : span.Entries) {
             if (reaches(span, map, pos, visibleFrom, entry)) { add_light_contribution(_params[entry.Light], pos, z, normal, total); }
@@ -322,7 +320,7 @@ auto lighting::accumulate(light_span const& span, map const& map, light_viewer c
     }
 
     // the viewer's light is white and would wash out the colors of the other lights: it gives way where they are strong
-    f64 const others {std::min(std::max({total.R, total.G, total.B}), 1.0)};
+    f64 const others {std::min((0.2126 * total.R) + (0.7152 * total.G) + (0.0722 * total.B), 1.0)};
     total += viewerLight * (1.0 - (VIEWER_LIGHT_YIELD * others));
 
     return {.R = tone_map(total.R), .G = tone_map(total.G), .B = tone_map(total.B)};

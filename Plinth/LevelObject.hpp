@@ -23,7 +23,7 @@ public:
     i32      Texture {-1};
     degree_d Facing {0};
 
-    u32 LightMask {LIGHT_LAYERS_ALL};
+    f64 Glow {0.0}; // 0..1: how much the sprite shows the color of its own object's light, whatever else lights it
 
     auto facing_index(point_d objPos, point_d cameraPos) const -> i32;
     auto screen_size(f64 scale) const -> size_i;
@@ -51,8 +51,6 @@ public:
     radian_d Yaw {0.0};
     radian_d Pitch {0.0};
     radian_d Roll {0.0};
-
-    u32 LightMask {LIGHT_LAYERS_ALL};
 
     std::vector<voxel_part> Parts;
 
