@@ -19,7 +19,7 @@ struct shade_view {
     i32     ScreenHeight {0};
     point_d Position {};
     f64     EyeZ {0.0};
-    f64     Time {0.0};    // seconds
+    f64     Time {0.0}; // seconds
 };
 
 ////////////////////////////////////////////////////////////

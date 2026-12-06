@@ -12,10 +12,10 @@
 #include <vector>
 
 #include "Common.hpp"
-#include "Quality.hpp"
 #include "Engine.hpp"
 #include "MapRenderer.hpp"
 #include "Player.hpp"
+#include "Quality.hpp"
 #include "Raycaster.hpp"
 #include "ScreenEffect.hpp"
 #include "ScreenOverlay.hpp"

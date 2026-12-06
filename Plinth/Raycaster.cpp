@@ -23,21 +23,22 @@
 #include "Lighting.hpp"
 #include "Map.hpp"
 #include "Player.hpp"
+#include "Quality.hpp"
 #include "Shading.hpp"
 #include "TextureCache.hpp"
 #include "Voxel.hpp"
 #include "Walls.hpp"
 
-constexpr f64 MIN_RAY_DIST {1e-4};     // keeps row projection finite for surfaces at the player
-constexpr i32 LIGHT_ROW_STEP {4};      // the light along a run of pixels is worked out for every 4th one and blended in between
-constexpr f64 CONTACT_SHADOW_WIDTH {0.2};
-constexpr f64 CONTACT_SHADOW_STRENGTH {0.45};
-constexpr f64 BLOB_SHADOW_STRENGTH {0.55};
-constexpr f64 BLOB_SHADOW_SPREAD {1.2};     // radius of the shadow relative to the object's footprint
-constexpr f64 BLOB_SHADOW_MAX_HEIGHT {1.0}; // an object this far above the floor casts no shadow
+constexpr f64   MIN_RAY_DIST {1e-4}; // keeps row projection finite for surfaces at the player
+constexpr i32   LIGHT_ROW_STEP {4};  // the light along a run of pixels is worked out for every 4th one and blended in between
+constexpr f64   CONTACT_SHADOW_WIDTH {0.2};
+constexpr f64   CONTACT_SHADOW_STRENGTH {0.45};
+constexpr f64   BLOB_SHADOW_STRENGTH {0.55};
+constexpr f64   BLOB_SHADOW_SPREAD {1.2};     // radius of the shadow relative to the object's footprint
+constexpr f64   BLOB_SHADOW_MAX_HEIGHT {1.0}; // an object this far above the floor casts no shadow
 constexpr usize MAX_BLOBS_PER_CELL {8};
-constexpr f64 REFLECTION_HEIGHT {1.0}; // floor reflections fade out this far up a wall
-constexpr f64 MIN_RISER_HEIGHT {1e-4};
+constexpr f64   REFLECTION_HEIGHT {1.0};      // floor reflections fade out this far up a wall
+constexpr f64   MIN_RISER_HEIGHT {1e-4};
 
 constexpr u32 WALL_N {1u << 0};
 constexpr u32 WALL_S {1u << 1};
@@ -221,7 +222,7 @@ void raycaster::draw_columns(frame const& frame, i32 columnStart, i32 columnEnd)
     std::vector<blob_shadow> blobs;
     if (_quality.ContactShadows) {
         for (auto& o : frame.Level.objects()) {
-            auto& go {base_of(o)};
+            auto&       go {base_of(o)};
             auto const* vo {go.voxel()};
             if (!vo) { continue; }
 
@@ -324,8 +325,11 @@ void raycaster::draw_surface_riser(frame const& frame, column_hit& col, bool isF
     i32 const to {std::min(ClampedRow(camera, std::min(hereZ, prevZ), t, _screenSize.Height), col.Bottom)};
     if (from >= to) { return; }
 
-    f64 const     along {cell.X != prevCell.X ? edge.Y : edge.X};
-    i32 const     texX {WrapTexel(along, WALL_SIZE.Width)};
+    // like a wall, the texture runs left to right as seen from the open side
+    bool const    alongY {cell.X != prevCell.X};
+    bool const    mirror {alongY ? cell.X < prevCell.X : cell.Y > prevCell.Y};
+    i32 const     texel {WrapTexel(alongY ? edge.Y : edge.X, WALL_SIZE.Width)};
+    i32 const     texX {mirror ? (WALL_SIZE.Width - 1) - texel : texel};
     point_d const litPos {col.lit_point_at(t)};
 
     auto const lit {frame.Level.lighting().surface_at(map, frame.Viewer, litPos)};
@@ -673,7 +677,7 @@ void raycaster::draw_sprites(frame const& frame)
         f64 const texPosYStart {(drawStart.Y - spriteRect.top()) * texStepY};
 
         auto const spriteCell {WorldToCell(goXY)};
-        auto spriteTint {accumulate_light(frame, goXY, go.world_z(), spriteCell)};
+        auto       spriteTint {accumulate_light(frame, goXY, go.world_z(), spriteCell)};
         if (spr->Glow > 0.0) {
             if (auto const light {world_light(o)}) { spriteTint = spriteTint.lerp(ToColorD(light->Color), spr->Glow); }
         }
@@ -878,7 +882,7 @@ void raycaster::draw_voxel_objects(frame const& frame)
 
                         if (partDepth <= 0.0 || partDepth >= _wallDepthBuffer[x] || partDepth >= depth) { continue; }
 
-                        f64 const  aoFactor {_quality.VoxelAo ? v.Part->Grid->face_ao(hit, localHitPos) : 1.0};
+                        f64 const aoFactor {_quality.VoxelAo ? v.Part->Grid->face_ao(hit, localHitPos) : 1.0};
 
                         // nudged back toward the viewer so that lighting it never looks inside a wall
                         auto const litPos {worldHit - (rayDir3D * SURFACE_LIGHT_BIAS)};

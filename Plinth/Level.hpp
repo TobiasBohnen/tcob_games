@@ -83,9 +83,9 @@ private:
     ::sky      _sky;
     ::lighting _lighting;
 
-    std::vector<level_object> _objects;
-    uid                       _nextId {0};
-    std::vector<collision_event> _collisions;
+    std::vector<level_object>                _objects;
+    uid                                      _nextId {0};
+    std::vector<collision_event>             _collisions;
     std::vector<std::function<void(level&)>> _deferred;
 
     milliseconds _time {};

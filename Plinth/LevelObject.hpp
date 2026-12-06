@@ -242,9 +242,9 @@ public:
     std::optional<beam_motion>  Motion; // empty: a static beam
     std::optional<light_effect> Effect; // changes the color and intensity of the beam and its light
 
-    f64  Head {0.0};                   // how far the head has flown
-    f64  Tail {0.0};                   // how far the tail has flown
-    bool Blocked {false};              // the head ran into something, the tail catches up
+    f64  Head {0.0};                    // how far the head has flown
+    f64  Tail {0.0};                    // how far the tail has flown
+    bool Blocked {false};               // the head ran into something, the tail catches up
 
     static constexpr auto flying() -> bool { return true; }
 
