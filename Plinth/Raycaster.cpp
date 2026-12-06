@@ -182,9 +182,9 @@ void raycaster::set_quality(quality_settings const& quality, f64 projPlaneDist)
     _objectDepthBuffer.assign(static_cast<usize>(_screenSize.area()), 0.0);
 }
 
-auto raycaster::accumulate_light(frame const& frame, point_d const& surfacePos, f64 surfaceZ, point_i cell, u32 lightMask) const -> color_d
+auto raycaster::accumulate_light(frame const& frame, point_d const& surfacePos, f64 surfaceZ, point_i cell, u32 lightMask, std::optional<point3_d> const& normal) const -> color_d
 {
-    return frame.Level.lighting().surface_in_cell(frame.Level.map(), frame.Viewer, cell, lightMask).at(surfacePos, surfaceZ);
+    return frame.Level.lighting().surface_in_cell(frame.Level.map(), frame.Viewer, cell, lightMask).at(surfacePos, surfaceZ, normal);
 }
 
 auto raycaster::is_hidden(isize column, usize pixel, f64 depth) const -> bool
@@ -887,8 +887,7 @@ void raycaster::draw_voxel_objects(frame const& frame)
                                                     .Z = hit.FaceAxis == 2 ? static_cast<f64>(hit.FaceSign) : 0.0};
                         point3_d const normal {Mat3Rotate(v.Xf.Rotation, localNormal)};
 
-                        auto const surface {level.lighting().surface_in_cell(level.map(), frame.Viewer, WorldToCell(litPosXY), vo->LightMask)};
-                        auto const tint {surface.at(litPosXY, litPos.Z, normal) * aoFactor};
+                        auto const tint {accumulate_light(frame, litPosXY, litPos.Z, WorldToCell(litPosXY), vo->LightMask, normal) * aoFactor};
 
                         depth      = partDepth;
                         pixelColor = ApplyTint(hit.Color.R, hit.Color.G, hit.Color.B, tint);

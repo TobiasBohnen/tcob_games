@@ -30,6 +30,7 @@
 #include "Lighting.hpp"
 #include "MapRenderer.hpp"
 #include "Motes.hpp"
+#include "Quality.hpp"
 #include "Raycaster.hpp"
 #include "ScreenEffect.hpp"
 #include "ScreenOverlay.hpp"
@@ -434,9 +435,9 @@ void Plinth::handle_action(game_action action)
 constexpr auto make_quality(quality_level level) -> quality_settings
 {
     switch (level) {
-    case quality_level::Low:    return {.Resolution = {320, 180}, .VoxelPixelBudget = 8000, .LightLosSamples = 1, .MaxLights = 24, .VoxelAo = false, .Dithering = false, .ContactShadows = false};
-    case quality_level::Normal: return {.Resolution = {640, 360}, .VoxelPixelBudget = 20000, .LightLosSamples = 5, .MaxLights = 64, .VoxelAo = true, .Dithering = true, .ContactShadows = true};
-    case quality_level::High:   return {.Resolution = {960, 540}, .VoxelPixelBudget = 40000, .LightLosSamples = 5, .MaxLights = 128, .VoxelAo = true, .Dithering = true, .ContactShadows = true};
+    case quality_level::Low:    return {.Resolution = {320, 180}, .VoxelPixelBudget = 8000, .LightLosSamples = 1, .MaxLights = 64, .VoxelAo = false, .Dithering = false, .ContactShadows = false};
+    case quality_level::Normal: return {.Resolution = {640, 360}, .VoxelPixelBudget = 20000, .LightLosSamples = 5, .MaxLights = 128, .VoxelAo = true, .Dithering = true, .ContactShadows = true};
+    case quality_level::High:   return {.Resolution = {960, 540}, .VoxelPixelBudget = 40000, .LightLosSamples = 5, .MaxLights = 256, .VoxelAo = true, .Dithering = true, .ContactShadows = true};
     case quality_level::Custom: break;
     }
 

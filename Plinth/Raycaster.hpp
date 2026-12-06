@@ -7,6 +7,7 @@
 
 #include "Common.hpp"
 
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -53,7 +54,7 @@ private:
         color_d   GlowColor {.R = 1.0, .G = 1.0, .B = 1.0};
     };
 
-    auto accumulate_light(frame const& frame, point_d const& surfacePos, f64 surfaceZ, point_i cell, u32 lightMask) const -> color_d;
+    auto accumulate_light(frame const& frame, point_d const& surfacePos, f64 surfaceZ, point_i cell, u32 lightMask, std::optional<point3_d> const& normal = std::nullopt) const -> color_d;
 
     void draw_texel(frame const& frame, lit_texel const& texel);
 
