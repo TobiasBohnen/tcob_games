@@ -105,7 +105,6 @@ public:
     void kill();
 
     auto life_time() const -> std::optional<milliseconds>; // what is left, empty if it does not expire
-    void age(milliseconds dt);                             // counts the life time down and kills the object when it runs out
 
     auto sprite() const -> sprite_object const*;
     auto sprite() -> sprite_object*;
@@ -114,6 +113,8 @@ public:
 
 protected:
     object_base(uid id, object_desc const& desc);
+
+    void age(milliseconds dt); // counts the life time down and kills the object when it runs out
 
 private:
     uid           _id;
@@ -173,6 +174,8 @@ public:
 
     auto flying() const -> bool { return _flying; }
 
+    void update(level& lvl, milliseconds delta);
+
 private:
     bool _flying;
 };
@@ -185,6 +188,8 @@ public:
     std::optional<light_effect> Effect; // changes the light
 
     static constexpr auto flying() -> bool { return true; }
+
+    void update(level& lvl, milliseconds delta);
 };
 
 class pickup final : public object_base, public solid, public emitter {
@@ -194,6 +199,8 @@ public:
     i32 Item {0};
 
     static constexpr auto flying() -> bool { return false; }
+
+    void update(level&, milliseconds delta) { age(delta); }
 };
 
 // a plain thing in the world: prop, decoration, torch
@@ -202,6 +209,8 @@ public:
     object(uid id, object_desc const& desc, f64 radius, std::optional<light_source> light = std::nullopt);
 
     static constexpr auto flying() -> bool { return false; }
+
+    void update(level&, milliseconds delta) { age(delta); }
 };
 
 // how a beam travels: a segment of fixed Length flies from the object along Direction until it runs into something, then it is gone
@@ -229,6 +238,8 @@ public:
     bool Blocked {false};              // the head ran into something, the tail catches up
 
     static constexpr auto flying() -> bool { return true; }
+
+    void update(level& lvl, milliseconds delta);
 };
 
 ////////////////////////////////////////////////////////////

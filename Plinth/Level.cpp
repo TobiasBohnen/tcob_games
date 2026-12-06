@@ -10,9 +10,10 @@
 #include <cmath>
 #include <concepts>
 #include <cstdlib>
+#include <functional>
 #include <optional>
 #include <span>
-#include <type_traits>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -56,35 +57,19 @@ void level::update(milliseconds deltaTime, i32 lightLosSamples, i32 maxLights, p
     _map.update(dt);
     if (_map.light_changed()) { _lighting.invalidate(); }
 
-    std::vector<collision_event> collisions;
-    std::vector<beam_fork>       forks;
-
     for (auto& obj : _objects) {
         std::visit([&](auto& x) {
-            using kind = std::remove_cvref_t<decltype(x)>;
-
             set_floor_height(obj);
-            x.age(deltaTime);
-            if (x.dead()) { return; }
-
-            if constexpr (std::same_as<kind, beam> || std::same_as<kind, projectile>) {
-                if (x.Effect) { x.Effect->Time += dt; }
-            }
-
-            if constexpr (std::same_as<kind, beam>) {
-                update_beam(x, forks, collisions, dt);
-                return;
-            } else if constexpr (std::derived_from<kind, movable> && std::derived_from<kind, solid>) {
-                update_movable(obj, x, x, dt, collisions);
-                return;
-            }
+            x.update(*this, deltaTime);
         },
                    obj);
     }
-    for (auto const& fork : forks) { spawn_object<beam>(fork.Desc, fork.Look, fork.Owner, fork.Motion, fork.Effect); }
 
-    // after the loop, so a handler can spawn or kill objects; whatever it kills is removed right below
-    if (!collisions.empty()) { Collisions(collisions); }
+    // after the loop, so an object cannot add to the list it is being updated in
+    for (auto const& action : std::exchange(_deferred, {})) { action(*this); }
+
+    // a handler can spawn or kill objects; whatever it kills is removed right below
+    if (auto const collisions {std::exchange(_collisions, {})}; !collisions.empty()) { Collisions(collisions); }
 
     std::erase_if(_objects, [](level_object const& go) { return base_of(go).dead(); });
 
@@ -92,6 +77,10 @@ void level::update(milliseconds deltaTime, i32 lightLosSamples, i32 maxLights, p
 }
 
 void level::invalidate() { _lighting.invalidate(); }
+
+void level::report_collision(collision_event const& event) { _collisions.push_back(event); }
+
+void level::defer(std::function<void(level&)> action) { _deferred.push_back(std::move(action)); }
 
 auto level::floor_z_at(point_d pos) const -> f64
 {
@@ -189,96 +178,6 @@ auto level::find_blocker(point_d from, point_d to, f64 radius, f64 z, bool flyin
     if (hitObject != _objects.end()) { return blocker {.Kind = block_kind::Object, .Object = base_of(*hitObject).id()}; }
 
     return std::nullopt;
-}
-
-void level::update_beam(beam& beam, std::vector<beam_fork>& forks, std::vector<collision_event>& collisions, f64 dt)
-{
-    constexpr i32 REFINE_STEPS {5};
-
-    if (!beam.Motion) { return; } // static
-    auto const& motion {*beam.Motion};
-
-    point3_d const origin {beam.world_position()};
-    point3_d const dir {motion.Direction};
-    f64 const      step {motion.Speed * dt};
-
-    // what the head runs into on its way from distance `from` to distance `to`
-    auto const blocked_between {[&](f64 from, f64 to) {
-        return find_blocker((origin + (dir * from)).xy(), (origin + (dir * to)).xy(), beam.Look.Radius, origin.Z + (dir.Z * to), true, beam.id());
-    }};
-
-    // the head flies until it runs into something
-    if (!beam.Blocked) {
-        f64 const next {beam.Head + step};
-        if (auto const hit {blocked_between(beam.Head, next)}) {
-            // close in on the obstacle
-            f64 free {beam.Head};
-            f64 blocked {next};
-            for (i32 i {0}; i < REFINE_STEPS; ++i) {
-                f64 const mid {(free + blocked) * 0.5};
-                if (blocked_between(free, mid)) {
-                    blocked = mid;
-                } else {
-                    free = mid;
-                }
-            }
-
-            collisions.push_back({.Id = beam.id(), .By = *hit, .At = (origin + (dir * free)).xy()});
-            beam.Head    = free;
-            beam.Blocked = true;
-        } else {
-            beam.Head = next;
-        }
-    }
-
-    // the tail trails the head by Length; once the head is stopped it catches up, and the beam is gone
-    beam.Tail       = beam.Blocked ? std::min(beam.Tail + step, beam.Head) : std::max(0.0, beam.Head - motion.Length);
-    beam.Look.Start = dir * beam.Tail;
-    beam.Look.End   = dir * beam.Head;
-
-    if (beam.Blocked) {
-        if (beam.Tail >= beam.Head) { beam.kill(); }
-        return;
-    }
-
-    // fork off a child from the head
-    static rng gen;
-    if (motion.Forks <= 0 || gen(0.0, 1.0) >= motion.ForkChance * dt) { return; }
-
-    f64 const angle {gen(-motion.ForkSpread, motion.ForkSpread)};
-
-    beam_fork fork {.Desc = {}, .Look = beam.Look, .Owner = beam.Owner, .Motion = motion, .Effect = beam.Effect};
-    fork.Desc.Name     = "beam fork";
-    fork.Desc.Position = origin + beam.Look.End;
-    fork.Look.Start    = {};
-    fork.Look.End      = {};
-
-    fork.Motion.Direction = {.X = (dir.X * std::cos(angle)) - (dir.Y * std::sin(angle)), .Y = (dir.X * std::sin(angle)) + (dir.Y * std::cos(angle)), .Z = dir.Z};
-    fork.Motion.Forks     = motion.Forks - 1;
-    forks.push_back(fork);
-}
-
-void level::update_movable(level_object& obj, solid const& body, movable& mover, f64 dt, std::vector<collision_event>& collisions)
-{
-    auto& base {base_of(obj)};
-
-    auto const oldPos {base.position().xy()};
-    auto const newPos {oldPos + (mover.Direction * dt)};
-    if (newPos == oldPos) { return; }
-
-    auto const hit {find_blocker(oldPos, newPos, body.Radius, base.center_z(), is_flying(obj), base.id())};
-    if (!hit) {
-        mover.Blocked = false;
-        base.set_xy(newPos);
-        set_floor_height(obj);
-        return;
-    }
-
-    // reported once, when the object runs into something; it stays put until it moves again or the game removes it
-    if (!mover.Blocked) {
-        mover.Blocked = true;
-        collisions.push_back({.Id = base.id(), .By = *hit, .At = oldPos});
-    }
 }
 
 auto level::find_object(uid id) -> level_object*

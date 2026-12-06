@@ -7,6 +7,7 @@
 
 #include "Common.hpp"
 
+#include <functional>
 #include <optional>
 #include <span>
 #include <utility>
@@ -43,14 +44,20 @@ struct occupancy_event {
 
 class level {
 public:
-    signal<std::vector<collision_event>, level> Collisions;
-    signal<std::vector<occupancy_event>, level> Occupancies;
+    signal<std::vector<collision_event> const, level> Collisions;
+    signal<std::vector<occupancy_event> const, level> Occupancies;
 
     void update(milliseconds deltaTime, i32 lightLosSamples, i32 maxLights, player& player);
 
     void invalidate();
 
     auto can_move_to(point_d from, point_d to, f64 radius, f64 z, bool flying, uid ignore) const -> bool;
+    auto find_blocker(point_d from, point_d to, f64 radius, f64 z, bool flying, uid ignore) const -> std::optional<blocker>;
+    auto floor_z_at(point_d pos) const -> f64; // absolute height of the floor under a position
+
+    // for objects to use while they update: the collision is reported and the action is run once the update loop is done
+    void report_collision(collision_event const& event);
+    void defer(std::function<void(level&)> action);
 
     template <typename T, typename... Args>
     auto spawn_object(object_desc const& desc, Args&&... args) -> uid;
@@ -75,23 +82,7 @@ public:
     auto sky() const -> ::sky const&;
 
 private:
-    // a beam forked off a travelling beam, spawned once the update loop is done
-    struct beam_fork {
-        object_desc Desc;
-        light_beam  Look;
-        uid         Owner {};
-        beam_motion Motion;
-
-        std::optional<light_effect> Effect;
-    };
-
-    auto floor_z_at(point_d pos) const -> f64; // absolute height of the floor under a position
     void set_floor_height(level_object& o) const;
-
-    auto find_blocker(point_d from, point_d to, f64 radius, f64 z, bool flying, uid ignore) const -> std::optional<blocker>;
-
-    void update_beam(beam& beam, std::vector<beam_fork>& forks, std::vector<collision_event>& collisions, f64 dt);
-    void update_movable(level_object& obj, solid const& body, movable& mover, f64 dt, std::vector<collision_event>& collisions);
 
     ::map      _map;
     ::motes    _motes;
@@ -100,6 +91,8 @@ private:
 
     std::vector<level_object> _objects;
     uid                       _nextId {0};
+    std::vector<collision_event> _collisions;
+    std::vector<std::function<void(level&)>> _deferred;
 
     milliseconds _time {};
 };

@@ -14,6 +14,7 @@
 #include <variant>
 
 #include "Common.hpp"
+#include "Level.hpp"
 #include "Lighting.hpp"
 #include "Voxel.hpp"
 
@@ -246,6 +247,129 @@ object::object(uid id, object_desc const& desc, f64 radius, std::optional<light_
 {
     Light = light;
 }
+
+////////////////////////////////////////////////////////////
+
+// one step of an object that moves by itself; it reports the first thing it runs into, once
+static void MoveObject(level& lvl, object_base& base, solid const& body, movable& mover, bool flying, f64 dt)
+{
+    auto const oldPos {base.position().xy()};
+    auto const newPos {oldPos + (mover.Direction * dt)};
+    if (newPos == oldPos) { return; }
+
+    auto const hit {lvl.find_blocker(oldPos, newPos, body.Radius, base.center_z(), flying, base.id())};
+    if (!hit) {
+        mover.Blocked = false;
+        base.set_xy(newPos);
+        base.set_floor_z(flying ? 0.0 : lvl.floor_z_at(newPos));
+        return;
+    }
+
+    // reported once, when the object runs into something; it stays put until it moves again or the game removes it
+    if (!mover.Blocked) {
+        mover.Blocked = true;
+        lvl.report_collision({.Id = base.id(), .By = *hit, .At = oldPos});
+    }
+}
+
+static auto Seconds(milliseconds delta) -> f64 { return delta.count() / 1000; }
+
+void enemy::update(level& lvl, milliseconds delta)
+{
+    age(delta);
+    if (dead()) { return; }
+
+    MoveObject(lvl, *this, *this, *this, _flying, Seconds(delta));
+}
+
+void projectile::update(level& lvl, milliseconds delta)
+{
+    age(delta);
+    if (dead()) { return; }
+
+    f64 const dt {Seconds(delta)};
+    if (Effect) { Effect->Time += dt; }
+    MoveObject(lvl, *this, *this, *this, true, dt);
+}
+
+void beam::update(level& lvl, milliseconds delta)
+{
+    constexpr i32 REFINE_STEPS {5};
+
+    age(delta);
+    if (dead()) { return; }
+
+    f64 const dt {Seconds(delta)};
+    if (Effect) { Effect->Time += dt; }
+
+    if (!Motion) { return; } // static
+    auto const& motion {*Motion};
+
+    point3_d const origin {world_position()};
+    point3_d const dir {motion.Direction};
+    f64 const      step {motion.Speed * dt};
+
+    // what the head runs into on its way from distance `from` to distance `to`
+    auto const blocked_between {[&](f64 from, f64 to) {
+        return lvl.find_blocker((origin + (dir * from)).xy(), (origin + (dir * to)).xy(), Look.Radius, origin.Z + (dir.Z * to), true, id());
+    }};
+
+    // the head flies until it runs into something
+    if (!Blocked) {
+        f64 const next {Head + step};
+        if (auto const hit {blocked_between(Head, next)}) {
+            // close in on the obstacle
+            f64 free {Head};
+            f64 blocked {next};
+            for (i32 i {0}; i < REFINE_STEPS; ++i) {
+                f64 const mid {(free + blocked) * 0.5};
+                if (blocked_between(free, mid)) {
+                    blocked = mid;
+                } else {
+                    free = mid;
+                }
+            }
+
+            lvl.report_collision({.Id = id(), .By = *hit, .At = (origin + (dir * free)).xy()});
+            Head    = free;
+            Blocked = true;
+        } else {
+            Head = next;
+        }
+    }
+
+    // the tail trails the head by Length; once the head is stopped it catches up, and the beam is gone
+    Tail       = Blocked ? std::min(Tail + step, Head) : std::max(0.0, Head - motion.Length);
+    Look.Start = dir * Tail;
+    Look.End   = dir * Head;
+
+    if (Blocked) {
+        if (Tail >= Head) { kill(); }
+        return;
+    }
+
+    // fork off a child from the head
+    static rng gen;
+    if (motion.Forks <= 0 || gen(0.0, 1.0) >= motion.ForkChance * dt) { return; }
+
+    f64 const angle {gen(-motion.ForkSpread, motion.ForkSpread)};
+
+    object_desc childDesc {};
+    childDesc.Name     = "beam fork";
+    childDesc.Position = origin + Look.End;
+
+    light_beam childLook {Look};
+    childLook.Start = {};
+    childLook.End   = {};
+
+    beam_motion childMotion {motion};
+    childMotion.Direction = {.X = (dir.X * std::cos(angle)) - (dir.Y * std::sin(angle)), .Y = (dir.X * std::sin(angle)) + (dir.Y * std::cos(angle)), .Z = dir.Z};
+    childMotion.Forks     = motion.Forks - 1;
+
+    // spawned once the update loop is done
+    lvl.defer([desc = std::move(childDesc), look = childLook, path = childMotion, owner = Owner, effect = Effect](level& l) { l.spawn_object<beam>(desc, look, owner, path, effect); });
+}
+
 
 ////////////////////////////////////////////////////////////
 
