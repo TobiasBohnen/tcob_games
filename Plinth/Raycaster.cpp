@@ -845,6 +845,18 @@ void raycaster::draw_voxel_objects(frame const& frame)
         _taskManager.run_parallel([&](par_task const& ctx) {
             bool wrote {false};
 
+            // neighbouring pixels mostly share a cell, so its lights are looked up once for all of them
+            std::optional<lit_surface> surface;
+            point_i                    surfaceCell {};
+            auto const                 light_at {[&](point_d pos, f64 z, point3_d const& normal) {
+                point_i const cell {WorldToCell(pos)};
+                if (!surface || cell != surfaceCell) {
+                    surface.emplace(frame.Level.lighting().surface_in_cell(frame.Level.map(), frame.Viewer, cell));
+                    surfaceCell = cell;
+                }
+                return surface->at(pos, z, normal);
+            }};
+
             for (isize scol {ctx.Start}; scol < ctx.End; ++scol) {
                 i32 const x {static_cast<i32>(PixelIndex(stride, left, scol))};
                 if (x >= right) { continue; }
@@ -866,9 +878,11 @@ void raycaster::draw_voxel_objects(frame const& frame)
                     auto const rayDir3D {point3_d::Lift(rayDir2D, rayDirZ).normalized()};
 
                     // the nearest hit of any part
-                    f64  depth {INFINITE_DIST};
-                    u32  pixelColor {0};
-                    bool lit {false};
+                    f64              depth {INFINITE_DIST};
+                    voxel_ray_hit    nearestHit {};
+                    part_view const* nearestView {nullptr};
+                    point3_d         nearestLocal {};
+                    point3_d         nearestWorld {};
 
                     for (auto const& v : views) {
                         auto const localDir {v.Xf.dir_to_local(rayDir3D)};
@@ -880,27 +894,33 @@ void raycaster::draw_voxel_objects(frame const& frame)
                         auto const worldHit {v.Xf.to_world(localHitPos)};
                         auto const partDepth {project(worldHit).Z};
 
-                        if (partDepth <= 0.0 || partDepth >= _wallDepthBuffer[x] || partDepth >= depth) { continue; }
+                        // blocks are cut to the walls of each of their columns when they are drawn
+                        if (partDepth <= 0.0 || partDepth >= blockWall || partDepth >= depth) { continue; }
 
-                        f64 const aoFactor {_quality.VoxelAo ? v.Part->Grid->face_ao(hit, localHitPos) : 1.0};
-
-                        // nudged back toward the viewer so that lighting it never looks inside a wall
-                        auto const litPos {worldHit - (rayDir3D * SURFACE_LIGHT_BIAS)};
-                        auto const litPosXY {litPos.xy()};
-
-                        // the direction the hit face points, in the world
-                        point3_d const localNormal {.X = hit.FaceAxis == 0 ? static_cast<f64>(hit.FaceSign) : 0.0,
-                                                    .Y = hit.FaceAxis == 1 ? static_cast<f64>(hit.FaceSign) : 0.0,
-                                                    .Z = hit.FaceAxis == 2 ? static_cast<f64>(hit.FaceSign) : 0.0};
-                        point3_d const normal {Mat3Rotate(v.Xf.Rotation, localNormal)};
-
-                        auto const tint {accumulate_light(frame, litPosXY, litPos.Z, WorldToCell(litPosXY), normal) * aoFactor};
-
-                        depth      = partDepth;
-                        pixelColor = ApplyTint(hit.Color.R, hit.Color.G, hit.Color.B, tint);
-                        lit        = IsVisiblyLit(tint);
+                        depth        = partDepth;
+                        nearestHit   = hit;
+                        nearestView  = &v;
+                        nearestLocal = localHitPos;
+                        nearestWorld = worldHit;
                     }
-                    if (depth == INFINITE_DIST) { continue; }
+                    if (!nearestView) { continue; }
+
+                    // only the part in front is shaded
+                    f64 const aoFactor {_quality.VoxelAo ? nearestView->Part->Grid->face_ao(nearestHit, nearestLocal) : 1.0};
+
+                    // nudged back toward the viewer so that lighting it never looks inside a wall
+                    auto const litPos {nearestWorld - (rayDir3D * SURFACE_LIGHT_BIAS)};
+                    auto const litPosXY {litPos.xy()};
+
+                    // the direction the hit face points, in the world
+                    point3_d const localNormal {.X = nearestHit.FaceAxis == 0 ? static_cast<f64>(nearestHit.FaceSign) : 0.0,
+                                                .Y = nearestHit.FaceAxis == 1 ? static_cast<f64>(nearestHit.FaceSign) : 0.0,
+                                                .Z = nearestHit.FaceAxis == 2 ? static_cast<f64>(nearestHit.FaceSign) : 0.0};
+                    point3_d const normal {Mat3Rotate(nearestView->Xf.Rotation, localNormal)};
+
+                    auto const tint {light_at(litPosXY, litPos.Z, normal) * aoFactor};
+                    u32 const  pixelColor {ApplyTint(nearestHit.Color.R, nearestHit.Color.G, nearestHit.Color.B, tint)};
+                    bool const lit {IsVisiblyLit(tint)};
 
                     i32 const yBlockEnd {std::min(y + stride, bottom)};
                     for (i32 by {y}; by < yBlockEnd; ++by) {
