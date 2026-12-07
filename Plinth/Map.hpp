@@ -39,7 +39,7 @@ enum class tile_visibility : u8 {
 };
 
 enum class block_kind : u8 {
-    Wall,    // wall, door, obstacle or the edge of the map
+    Wall,    // wall, door, pillar or the edge of the map
     Surface, // floor, ceiling or riser in the way
     Object   // another solid object
 };

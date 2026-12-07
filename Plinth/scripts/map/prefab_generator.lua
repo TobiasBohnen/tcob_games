@@ -155,14 +155,6 @@ local function floor_cell(source)
     return with_surfaces(source, { type = "floor_cell" })
 end
 
--- Square obstacle shape; position and size are fractions of the cell.
-local function shape(x, y, size, is_round, texture)
-    return {
-        LocalBounds = { x = x, y = y, width = size, height = size },
-        IsRound     = is_round,
-        Texture     = texture,
-    }
-end
 
 local cell_factories = {
     ["#"] = function(prefab)

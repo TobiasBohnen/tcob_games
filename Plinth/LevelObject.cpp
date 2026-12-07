@@ -12,6 +12,7 @@
 #include <type_traits>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "Common.hpp"
 #include "Level.hpp"
@@ -369,7 +370,6 @@ void beam::update(level& lvl, milliseconds delta)
     // spawned once the update loop is done
     lvl.defer([desc = std::move(childDesc), look = childLook, path = childMotion, owner = Owner, effect = Effect](level& l) { l.spawn_object<beam>(desc, look, owner, path, effect); });
 }
-
 
 ////////////////////////////////////////////////////////////
 
