@@ -190,7 +190,7 @@ local cell_factories = {
         return with_surfaces(prefab, {
             type     = "floor_cell",
             FloorZ   = 0.18,
-            CeilingZ = 1.25,
+            CeilingZ = 0.25,
             Level    = 1,
         })
     end,

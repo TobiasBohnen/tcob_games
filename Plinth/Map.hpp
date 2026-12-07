@@ -49,11 +49,10 @@ public:
 
     void update(f64 dt);
 
-    // whether a cell started or stopped blocking light since the last call: the lighting has to be rebuilt
     auto light_changed() -> bool;
 
     auto get_cell(point_i pos) const -> cell const&;
-    auto is_normal_wall(point_i pos) const -> bool; // false outside the map
+    auto is_normal_wall(point_i pos) const -> bool;
     void set_cell(point_i pos, cell const& c);
     auto toggle_wall(point_i pos) -> bool;
 
@@ -61,12 +60,8 @@ public:
     auto slopes_at(point_i pos) const -> slopes;
 
     auto is_blocking_light(point_i pos) const -> bool;
-    auto has_line_of_sight(point_d from, point_d to) const -> bool; // no blocking cell in between; the cells of both points are not tested
+    auto has_line_of_sight(point_d from, point_d to) const -> bool;
     auto has_line_of_sight_from_surface(point_d surface, point_d light) const -> bool;
-
-    auto closest_point_on_wall(point_i cellPos, point_d pos) const -> std::optional<point_d>;
-
-    // what a circle moving from -> to runs into: walls first, then floors and ceilings. Flyers are stopped by risers, slopes and ceilings at height z
     auto terrain_blocker(point_d from, point_d to, f64 radius, f64 z, bool flying) const -> std::optional<block_kind>;
 
     auto get_visibility(point_i pos) const -> tile_visibility;

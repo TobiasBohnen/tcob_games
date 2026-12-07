@@ -276,11 +276,6 @@ auto map::has_line_of_sight_from_surface(point_d surface, point_d light) const -
     return has_line_of_sight(surface, light);
 }
 
-auto map::closest_point_on_wall(point_i cellPos, point_d pos) const -> std::optional<point_d>
-{
-    return std::visit([&](auto const& w) { return w.closest_point(cellPos, pos); }, get_cell(cellPos));
-}
-
 auto map::terrain_blocker(point_d from, point_d to, f64 radius, f64 z, bool flying) const -> std::optional<block_kind>
 {
     constexpr static f64 MAX_CLIMB {0.25};
@@ -306,29 +301,29 @@ auto map::terrain_blocker(point_d from, point_d to, f64 radius, f64 z, bool flyi
         return all_cells_in_box(pos, [&](point_i cell, point_d /* closest */) {
             if (!map_grid::Size.contains(cell)) { return false; }
 
-            auto const wall {closest_point_on_wall(cell, pos)};
+            auto const wall {std::visit([&](auto const& w) { return w.closest_point(cell, pos); }, get_cell(cell))};
             return !wall || (pos - *wall).length_squared() >= radius * radius;
         });
     }};
 
-    // no wall geometry along the move: the circle is tested every `radius`, so no wall can slip between two tests
-    auto const no_wall_along {[&](point_d start, point_d end) -> bool {
-        f64 const step {std::max(radius, 0.05)};
-        i32 const count {std::max(1, static_cast<i32>(std::ceil((end - start).length() / step)))};
-
-        for (i32 i {1}; i <= count; ++i) {
-            if (!no_wall_at(start + ((end - start) * (static_cast<f64>(i) / count)))) { return false; }
+    // the move is cut into steps of half a radius, so nothing can slip between two of them
+    auto const delta {to - from};
+    i32 const  steps {std::max(1, static_cast<i32>(std::ceil(delta.length() / std::max(radius * 0.5, 0.001))))};
+    auto const point_at {[&](i32 step) -> point_d { return from + (delta * (static_cast<f64>(step) / steps)); }};
+    auto const all_steps {[&](auto&& pred) -> bool {
+        for (i32 step {1}; step <= steps; ++step) {
+            if (!pred(step)) { return false; }
         }
         return true;
     }};
 
-    // every floor under the circle at `pos` is within climbing range of the floor at `standing`
-    auto const floor_climbable {[&](point_d pos, point_d standing) -> bool {
-        point_i const standingCell {WorldToCell(standing)};
-        f64 const     standingHeight {HeightAt(slopes_at(standingCell).Floor, standingCell, standing)};
+    // every floor under the circle at `circle` is within climbing range of the floor at `footing`
+    auto const floor_climbable {[&](point_d circle, point_d footing) -> bool {
+        point_i const footingCell {WorldToCell(footing)};
+        f64 const     footingHeight {HeightAt(slopes_at(footingCell).Floor, footingCell, footing)};
 
-        return all_cells_under_circle(pos, [&](point_i cell, point_d closest) {
-            return std::abs(HeightAt(slopes_at(cell).Floor, cell, closest) - standingHeight) <= MAX_CLIMB;
+        return all_cells_under_circle(circle, [&](point_i cell, point_d closest) {
+            return std::abs(HeightAt(slopes_at(cell).Floor, cell, closest) - footingHeight) <= MAX_CLIMB;
         });
     }};
 
@@ -348,11 +343,15 @@ auto map::terrain_blocker(point_d from, point_d to, f64 radius, f64 z, bool flyi
     }};
 
     // walls first: a flyer next to a wall also fails the floor and ceiling test, which would hide what it really hit
-    if (!no_wall_along(from, to)) { return block_kind::Wall; }
+    if (!all_steps([&](i32 step) { return no_wall_at(point_at(step)); })) { return block_kind::Wall; }
 
     // walkers only make moves that can be undone, otherwise the player can walk into a spot the same rule won't let them leave;
     // flyers are stopped by risers, slopes and ceilings in their way
-    bool const surface_clear {flying ? fits_vertically(to, z) : (floor_climbable(to, from) && floor_climbable(from, to))};
+    bool const surface_clear {all_steps([&](i32 step) {
+        point_d const stepEnd {point_at(step)};
+        point_d const stepStart {point_at(step - 1)};
+        return flying ? fits_vertically(stepEnd, z) : (floor_climbable(stepEnd, stepStart) && floor_climbable(stepStart, stepEnd));
+    })};
     if (!surface_clear) { return block_kind::Surface; }
 
     return std::nullopt;

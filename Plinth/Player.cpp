@@ -90,7 +90,7 @@ void player::fire(level& level, bool alt)
     _fireCooldown = 200ms;
 
     if (!alt) {
-        constexpr f64 BALL_SIZE {0.15};
+        constexpr f64 BALL_SIZE {0.05};
 
         sprite_object const sprite {.Size    = {BALL_SIZE, BALL_SIZE},
                                     .Texture = ballTexture,
@@ -122,7 +122,7 @@ void player::fire(level& level, bool alt)
                                    .Flicker     = 0.4,
                                    .FlickerRate = 10.0};
 
-        level.spawn_object<projectile>(desc, 0.075, Direction * 10, uid {}, light, effect);
+        level.spawn_object<projectile>(desc, BALL_SIZE * BALL_SIZE, Direction * 10, uid {}, light, effect);
     } else {
         constexpr f64 FORWARD_OFFSET {0.4};
         constexpr f64 RIGHT_OFFSET {0.2};

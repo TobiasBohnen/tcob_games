@@ -472,8 +472,6 @@ void Plinth::on_key_down(input::keyboard::event const& ev)
     case input::scan_code::BACKSPACE: {
         parent().pop_current_scene();
     } break;
-#ifdef TCOB_DEBUG
-
     case input::scan_code::F11: {
         auto const fileName {[]() {
             for (i32 i {0};; ++i) {
@@ -486,6 +484,8 @@ void Plinth::on_key_down(input::keyboard::event const& ev)
     case input::scan_code::F10:
         _startRecord = true;
         break;
+#ifdef TCOB_DEBUG
+
     case input::scan_code::Q: {
         _quality.ContactShadows = !_quality.ContactShadows;
         set_quality(_quality);
