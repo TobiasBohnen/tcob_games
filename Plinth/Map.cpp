@@ -267,28 +267,36 @@ auto map::line_of_sight(point_d from, point_d to, std::optional<std::pair<f64, f
     f64 const     dist {diff.length()};
     if (dist < EPSILON) { return true; }
 
+    // the line must stay between the floor and the ceiling of `cell` where it enters, in the middle and where it leaves, up to distance `last`
+    auto const between_surfaces {[&](point_i cell, f64 entry, f64 last, bool atLight) -> bool {
+        constexpr static f64 MARGIN {0.02};
+
+        if (!heights || !map_grid::Size.contains(cell)) { return true; }
+
+        auto const s {slopes_at(cell)};
+        // the light itself may sit a little in a slope: the point it is at is not tested
+        for (f64 const along : {entry, (entry + last) * 0.5, atLight ? entry : last}) {
+            f64 const     t {std::clamp(along / dist, 0.0, 1.0)};
+            point_d const p {from + (diff * t)};
+            f64 const     z {std::lerp(heights->first, heights->second, t)};
+            if (z < HeightAt(s.Floor, cell, p) - MARGIN || z > HeightAt(s.Ceiling, cell, p) + MARGIN) { return false; }
+        }
+        return true;
+    }};
+
     auto const toCell {WorldToCell(to)};
 
+    // the cells of both ends have no wall to test, but their floors and ceilings count: a light above a sloped ceiling is not seen from below it
     cell_walk walk {from, diff / dist};
     for (;;) {
-        if (walk.exit() >= dist) { return true; }
+        bool const lastCell {walk.exit() >= dist};
+        if (!between_surfaces(walk.cell(), walk.entry(), std::min(walk.exit(), dist), lastCell)) { return false; }
+        if (lastCell) { return true; }
 
         walk.advance();
         auto const cell {walk.cell()};
-        if (cell == toCell) { return true; }
+        if (cell == toCell) { return between_surfaces(cell, walk.entry(), dist, true); }
         if (!map_grid::Size.contains(cell)) { return true; }
-
-        if (heights) {
-            // the line must not be under the lowest floor point or over the highest ceiling point of the cell, anywhere inside it
-            auto const [fromZ, toZ] {*heights};
-            f64 const  zIn {std::lerp(fromZ, toZ, std::clamp(walk.entry() / dist, 0.0, 1.0))};
-            f64 const  zOut {std::lerp(fromZ, toZ, std::clamp(walk.exit() / dist, 0.0, 1.0))};
-            auto const s {slopes_at(cell)};
-            f64 const  floorMin {std::min({s.Floor.TL, s.Floor.TR, s.Floor.BL, s.Floor.BR})};
-            f64 const  ceilMax {std::max({s.Ceiling.TL, s.Ceiling.TR, s.Ceiling.BL, s.Ceiling.BR})};
-            if (std::max(zIn, zOut) < floorMin || std::min(zIn, zOut) > ceilMax) { return false; }
-        }
-
         if (is_blocking_light(cell) && SegmentHitsSolid(get_cell(cell), cell, from, to)) { return false; }
     }
 }

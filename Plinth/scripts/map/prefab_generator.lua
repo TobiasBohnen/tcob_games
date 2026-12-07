@@ -231,9 +231,9 @@ local cell_factories = {
             type              = "obstacle",
             --  FloorZ            = -0.15,
             Shapes            = {
-                shape(0.1, 0.1, 0.2, true, texture),
-                shape(0.5, 0.5, 0.2, true, texture),
-                shape(0.7, 0.3, 0.2, true, texture),
+                shape(0.1, 0.1, 0.2, false, texture),
+                shape(0.5, 0.5, 0.2, false, texture),
+                shape(0.7, 0.3, 0.2, false, texture),
             },
             FloorReflectivity = 0.24,
         })
