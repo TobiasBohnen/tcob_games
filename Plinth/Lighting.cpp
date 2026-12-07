@@ -111,7 +111,7 @@ void lighting::rebuild_cells(map const& map, bool moving)
     if (first < last) {
         // which parts of a cell see a light: all of it when its center does, which costs one walk. Otherwise the corners are tried,
         // and only if one of them sees the light, the parts are told apart, so the cell is lit up to the shadow edge and not beyond
-        auto const seen_parts {[&](point_i cell, point_d const& lightPos) -> std::optional<u16> {
+        auto const seen_parts {[&](point_i cell, point3_d const& lightPos) -> std::optional<u16> {
             std::array<point_d, 5> const samples {{
                 {cell.X + 0.5, cell.Y + 0.5},
                 {cell.X + 0.1, cell.Y + 0.1},
@@ -121,7 +121,7 @@ void lighting::rebuild_cells(map const& map, bool moving)
             }};
 
             auto const used {std::span {samples}.first(_losSamples)};
-            auto const sees {[&](point_d const& from) { return map.has_line_of_sight(from, lightPos); }};
+            auto const sees {[&](point_d const& from) { return map.has_line_of_sight(point3_d {.X = from.X, .Y = from.Y, .Z = map.mid_height_at(from)}, lightPos); }};
 
             if (used.empty()) { return std::nullopt; }
             if (sees(used.front())) { return u16 {0xFFFF}; }
@@ -188,7 +188,7 @@ void lighting::rebuild_cells(map const& map, bool moving)
                         f64 const strength {envelope * envelope / std::max(nearSq, 0.01) * std::max({params.R, params.G, params.B})};
                         if (strength < MIN_CELL_LIGHT) { continue; }
 
-                        if (auto const parts {seen_parts(point_i {cx, cy}, lightXY)}) {
+                        if (auto const parts {seen_parts(point_i {cx, cy}, lt.Position)}) {
                             _cellLights[PixelIndex(MAP_WIDTH, cx, cy)].push_back({.Light = static_cast<u32>(li), .Seen = *parts});
                         }
                     }
@@ -400,7 +400,7 @@ void lighting::rebuild_glow(map const& map)
 
                 f64 const distSq {static_cast<f64>((dx * dx) + (dy * dy))};
                 if (distSq >= rangeSq) { continue; }
-                if (distSq > 0.0 && !map.has_line_of_sight({source.X + 0.5, source.Y + 0.5}, {cell.X + 0.5, cell.Y + 0.5})) { continue; }
+                if (distSq > 0.0 && !map.has_line_of_sight(point_d {source.X + 0.5, source.Y + 0.5}, {cell.X + 0.5, cell.Y + 0.5})) { continue; }
 
                 f64 const falloff {1.0 - (distSq / rangeSq)};
                 _glow[index] += emitted * (falloff * falloff);

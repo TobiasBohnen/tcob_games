@@ -246,6 +246,23 @@ auto map::is_blocking_light(point_i pos) const -> bool
 
 auto map::has_line_of_sight(point_d from, point_d to) const -> bool
 {
+    return line_of_sight(from, to, std::nullopt);
+}
+
+auto map::has_line_of_sight(point3_d from, point3_d to) const -> bool
+{
+    return line_of_sight({from.X, from.Y}, {to.X, to.Y}, std::pair {from.Z, to.Z});
+}
+
+auto map::mid_height_at(point_d pos) const -> f64
+{
+    auto const cell {WorldToCell(pos)};
+    auto const s {slopes_at(cell)};
+    return (HeightAt(s.Floor, cell, pos) + HeightAt(s.Ceiling, cell, pos)) * 0.5;
+}
+
+auto map::line_of_sight(point_d from, point_d to, std::optional<std::pair<f64, f64>> heights) const -> bool
+{
     point_d const diff {to - from};
     f64 const     dist {diff.length()};
     if (dist < EPSILON) { return true; }
@@ -260,6 +277,18 @@ auto map::has_line_of_sight(point_d from, point_d to) const -> bool
         auto const cell {walk.cell()};
         if (cell == toCell) { return true; }
         if (!map_grid::Size.contains(cell)) { return true; }
+
+        if (heights) {
+            // the line must not be under the lowest floor point or over the highest ceiling point of the cell, anywhere inside it
+            auto const [fromZ, toZ] {*heights};
+            f64 const  zIn {std::lerp(fromZ, toZ, std::clamp(walk.entry() / dist, 0.0, 1.0))};
+            f64 const  zOut {std::lerp(fromZ, toZ, std::clamp(walk.exit() / dist, 0.0, 1.0))};
+            auto const s {slopes_at(cell)};
+            f64 const  floorMin {std::min({s.Floor.TL, s.Floor.TR, s.Floor.BL, s.Floor.BR})};
+            f64 const  ceilMax {std::max({s.Ceiling.TL, s.Ceiling.TR, s.Ceiling.BL, s.Ceiling.BR})};
+            if (std::max(zIn, zOut) < floorMin || std::min(zIn, zOut) > ceilMax) { return false; }
+        }
+
         if (is_blocking_light(cell) && SegmentHitsSolid(get_cell(cell), cell, from, to)) { return false; }
     }
 }
@@ -327,6 +356,14 @@ auto map::terrain_blocker(point_d from, point_d to, f64 radius, f64 z, bool flyi
         });
     }};
 
+    // every cell under the circle at `circle` is at least as high as the circle is wide: a walker does not squeeze under a low ceiling
+    auto const has_headroom {[&](point_d circle) -> bool {
+        return all_cells_under_circle(circle, [&](point_i cell, point_d closest) {
+            auto const s {slopes_at(cell)};
+            return HeightAt(s.Ceiling, cell, closest) - HeightAt(s.Floor, cell, closest) >= radius * 2.0;
+        });
+    }};
+
     // a flying object is a sphere at `height`. Its center and eight points on its rim are tested against the floor and ceiling
     // of the cell they are in: a slope under the rim touches the sphere before the center sees any rise.
     auto const fits_vertically {[&](point_d pos, f64 height) -> bool {
@@ -350,7 +387,7 @@ auto map::terrain_blocker(point_d from, point_d to, f64 radius, f64 z, bool flyi
     bool const surface_clear {all_steps([&](i32 step) {
         point_d const stepEnd {point_at(step)};
         point_d const stepStart {point_at(step - 1)};
-        return flying ? fits_vertically(stepEnd, z) : (floor_climbable(stepEnd, stepStart) && floor_climbable(stepStart, stepEnd));
+        return flying ? fits_vertically(stepEnd, z) : (has_headroom(stepEnd) && floor_climbable(stepEnd, stepStart) && floor_climbable(stepStart, stepEnd));
     })};
     if (!surface_clear) { return block_kind::Surface; }
 

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "Common.hpp"
@@ -61,7 +62,10 @@ public:
 
     auto is_blocking_light(point_i pos) const -> bool;
     auto has_line_of_sight(point_d from, point_d to) const -> bool;
+    auto has_line_of_sight(point3_d from, point3_d to) const -> bool;
+    auto mid_height_at(point_d pos) const -> f64;
     auto has_line_of_sight_from_surface(point_d surface, point_d light) const -> bool;
+
     auto terrain_blocker(point_d from, point_d to, f64 radius, f64 z, bool flying) const -> std::optional<block_kind>;
 
     auto get_visibility(point_i pos) const -> tile_visibility;
@@ -70,6 +74,7 @@ public:
 
 private:
     void prepare_slopes();
+    auto line_of_sight(point_d from, point_d to, std::optional<std::pair<f64, f64>> heights) const -> bool;
 
     map_grid                                            _cells;
     static_grid<tile_visibility, MAP_WIDTH, MAP_HEIGHT> _seen;
