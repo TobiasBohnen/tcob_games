@@ -144,22 +144,12 @@ void engine::create_env()
                 cellTable.try_get(p.PushDirection, "PushDirection");
                 read_surfaces(p);
                 map.set_cell(pos, p);
-            } else if (type == "obstacle") {
-                obstacle o {};
-                read_surfaces(o);
-                if (auto shapes {cellTable.get<table>("Shapes")}) {
-                    for (usize j {1}; j <= shapes->raw_length(); ++j) {
-                        table shapeTable;
-                        if (!shapes->try_get(shapeTable, j)) { continue; }
-
-                        obstacle_shape shape {};
-                        shapeTable.try_get(shape.IsRound, "IsRound");
-                        shapeTable.try_get(shape.Texture, "Texture");
-                        shapeTable.try_get(shape.LocalBounds, "LocalBounds");
-                        o.Shapes.push_back(shape);
-                    }
-                }
-                map.set_cell(pos, o);
+            } else if (type == "pillar") {
+                pillar p {};
+                cellTable.try_get(p.Texture, "Texture");
+                cellTable.try_get(p.Radius, "Radius");
+                read_surfaces(p);
+                map.set_cell(pos, p);
             } else if (type == "diagonal_wall") {
                 diagonal_wall dg {};
                 cellTable.try_get(dg.Texture, "Texture");

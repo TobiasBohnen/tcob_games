@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
-#include <limits>
 #include <numbers>
 #include <optional>
 
@@ -230,136 +229,40 @@ auto push_wall::closest_point(point_i cellPos, point_d pos) const -> std::option
     return ClosestPointInCell(cellPos, pos);
 }
 
-auto obstacle::intersect(cell_intersect const& ci) const -> std::optional<wall_hit>
+auto pillar::intersect(cell_intersect const& ci) const -> std::optional<wall_hit>
 {
-    std::optional<wall_hit> closest {std::nullopt};
-    f64                     minT {std::numeric_limits<f64>::infinity()};
+    if (Radius <= 0.0) { return std::nullopt; }
 
-    for (auto const& shape : Shapes) {
-        rect_d r {shape.LocalBounds};
-        r.move_by(ci.Cell);
+    point_d const center {ci.Cell.X + 0.5, ci.Cell.Y + 0.5};
+    point_d const oc {ci.RayOrigin - center};
 
-        std::optional<wall_hit> hit {std::nullopt};
+    f64 const qa {ci.RayDir.dot(ci.RayDir)};
+    f64 const qb {2.0 * oc.dot(ci.RayDir)};
+    f64 const qc {oc.dot(oc) - (Radius * Radius)};
+    f64 const discriminant {(qb * qb) - (4.0 * qa * qc)};
+    if (discriminant < 0.0) { return std::nullopt; }
 
-        if (shape.IsRound) {
-            point_d const center {r.center()};
-            auto const [a, b] {r.local_center()};
-            if (a <= 0.0 || b <= 0.0) { continue; }
+    f64 const t {(-qb - std::sqrt(discriminant)) / (2.0 * qa)};
+    if (t < 0.0) { return std::nullopt; }
 
-            point_d const oc {(ci.RayOrigin.X - center.X) / a, (ci.RayOrigin.Y - center.Y) / b};
-            point_d const dir {ci.RayDir.X / a, ci.RayDir.Y / b};
+    point_d const local {oc + (ci.RayDir * t)};
+    f64 const     angle {std::atan2(local.Y, local.X)};
+    f64 const     segmentT {(angle + std::numbers::pi) / (2.0 * std::numbers::pi)};
+    bool const    hitSide {std::abs(local.Y) > std::abs(local.X)};
 
-            f64 const qa {dir.dot(dir)};
-            f64 const qb {2.0 * oc.dot(dir)};
-            f64 const qc {oc.dot(oc) - 1.0};
-            f64 const discriminant {(qb * qb) - (4.0 * qa * qc)};
-            if (discriminant < 0.0) { continue; }
-
-            f64 const t {(-qb - std::sqrt(discriminant)) / (2.0 * qa)};
-            if (t < 0.0 || t >= minT) { continue; }
-
-            point_d const uv {oc.X + (dir.X * t), oc.Y + (dir.Y * t)};
-            f64 const     angle {std::atan2(uv.Y, uv.X)};
-            f64 const     segmentT {(angle + std::numbers::pi) / (2.0 * std::numbers::pi)};
-            bool const    hitSide {std::abs(uv.Y) > std::abs(uv.X)};
-
-            hit = {.Distance = t, .SegmentT = segmentT, .Side = hitSide ? hit_side::WestEast : hit_side::NorthSouth, .Texture = shape.Texture};
-        } else {
-            f64 const minX {r.left()};
-            f64 const minY {r.top()};
-            f64 const maxX {r.right()};
-            f64 const maxY {r.bottom()};
-
-            f64 tMinX {0}, tMaxX {0};
-            if (ci.RayDir.X != 0.0) {
-                f64 const t1 {(minX - ci.RayOrigin.X) / ci.RayDir.X};
-                f64 const t2 {(maxX - ci.RayOrigin.X) / ci.RayDir.X};
-                tMinX = std::min(t1, t2);
-                tMaxX = std::max(t1, t2);
-            } else {
-                if (ci.RayOrigin.X < minX || ci.RayOrigin.X > maxX) { continue; }
-                tMinX = -std::numeric_limits<f64>::infinity();
-                tMaxX = std::numeric_limits<f64>::infinity();
-            }
-
-            f64 tMinY {0}, tMaxY {0};
-            if (ci.RayDir.Y != 0.0) {
-                f64 const t1 {(minY - ci.RayOrigin.Y) / ci.RayDir.Y};
-                f64 const t2 {(maxY - ci.RayOrigin.Y) / ci.RayDir.Y};
-                tMinY = std::min(t1, t2);
-                tMaxY = std::max(t1, t2);
-            } else {
-                if (ci.RayOrigin.Y < minY || ci.RayOrigin.Y > maxY) { continue; }
-                tMinY = -std::numeric_limits<f64>::infinity();
-                tMaxY = std::numeric_limits<f64>::infinity();
-            }
-
-            f64 const tEnter {std::max(tMinX, tMinY)};
-            f64 const tExit {std::min(tMaxX, tMaxY)};
-            if (tEnter > tExit || tExit < 0.0) { continue; }
-
-            f64 const t {tEnter >= 0.0 ? tEnter : tExit};
-            if (t >= minT) { continue; }
-
-            f64 segmentT {0};
-            if (tMinX > tMinY) {
-                f64 const hitY {ci.RayOrigin.Y + (ci.RayDir.Y * t)};
-                segmentT = (maxY > minY) ? (hitY - minY) / (maxY - minY) : 0.0;
-            } else {
-                f64 const hitX {ci.RayOrigin.X + (ci.RayDir.X * t)};
-                segmentT = (maxX > minX) ? (hitX - minX) / (maxX - minX) : 0.0;
-            }
-            bool const hitSide {tMinX <= tMinY};
-
-            hit = {.Distance = t, .SegmentT = segmentT, .Side = hitSide ? hit_side::WestEast : hit_side::NorthSouth, .Texture = shape.Texture};
-        }
-
-        if (hit && hit->Distance < minT) {
-            minT    = hit->Distance;
-            closest = hit;
-        }
-    }
-
-    return closest;
+    return wall_hit {.Distance = t, .SegmentT = segmentT, .Side = hitSide ? hit_side::WestEast : hit_side::NorthSouth, .Texture = Texture};
 }
 
-auto obstacle::closest_point(point_i cellPos, point_d pos) const -> std::optional<point_d>
+auto pillar::closest_point(point_i cellPos, point_d pos) const -> std::optional<point_d>
 {
-    std::optional<point_d> closest {};
-    f64                    minDistSq {std::numeric_limits<f64>::infinity()};
+    point_d const center {cellPos.X + 0.5, cellPos.Y + 0.5};
+    point_d const offset {pos - center};
+    f64 const     lenSq {offset.length_squared()};
 
-    for (auto const& shape : Shapes) {
-        rect_d r {shape.LocalBounds};
-        r.move_by(cellPos);
+    // inside the pillar the position itself is the nearest solid point, so it is never taken for free space
+    if (lenSq <= Radius * Radius) { return pos; }
 
-        point_d candidate {};
-        if (shape.IsRound) {
-            point_d const center {r.center()};
-            auto const [a, b] {r.local_center()};
-            if (a <= 0.0 || b <= 0.0) {
-                candidate = center;
-            } else {
-                point_d const uv {(pos.X - center.X) / a, (pos.Y - center.Y) / b};
-                f64 const     len {uv.length()};
-                if (len == 0.0) {
-                    candidate = center;
-                } else {
-                    point_d const onUnitCircle {uv.X / len, uv.Y / len};
-                    candidate = point_d {center.X + (onUnitCircle.X * a), center.Y + (onUnitCircle.Y * b)};
-                }
-            }
-        } else {
-            candidate = point_d {std::clamp(pos.X, r.left(), r.right()), std::clamp(pos.Y, r.top(), r.bottom())};
-        }
-
-        f64 const distSq {(pos - candidate).length_squared()};
-        if (distSq < minDistSq) {
-            minDistSq = distSq;
-            closest   = candidate;
-        }
-    }
-
-    return closest;
+    return center + (offset * (Radius / std::sqrt(lenSq)));
 }
 
 auto diagonal_wall::intersect(cell_intersect const& ci) const -> std::optional<wall_hit>

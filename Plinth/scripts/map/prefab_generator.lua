@@ -226,15 +226,11 @@ local cell_factories = {
         })
     end,
     P = function(prefab)
-        local texture = prefab.wall_texture
         return with_surfaces(prefab, {
-            type              = "obstacle",
-            --  FloorZ            = -0.15,
-            Shapes            = {
-                shape(0.1, 0.1, 0.2, false, texture),
-                shape(0.5, 0.5, 0.2, false, texture),
-                shape(0.7, 0.3, 0.2, false, texture),
-            },
+            type              = "pillar",
+            Texture           = prefab.wall_texture,
+            FloorZ            = -0.15,
+            Radius            = 0.24,
             FloorReflectivity = 0.24,
         })
     end,

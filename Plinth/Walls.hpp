@@ -9,7 +9,6 @@
 
 #include <optional>
 #include <variant>
-#include <vector>
 
 ////////////////////////////////////////////////////////////
 
@@ -119,16 +118,10 @@ struct push_wall {
     static constexpr f64 OpenSpeed {1.5};
 };
 
-struct obstacle_shape {
-    rect_d LocalBounds {rect_d::Zero};
-    bool   IsRound {false};
+struct pillar {
+    f64 Radius {0.25}; // a round column in the middle of its cell
 
-    i32 Texture {0};
-};
-
-struct obstacle {
-    std::vector<obstacle_shape> Shapes {};
-
+    i32          Texture {0};
     cell_surface Surface {};
 
     auto intersect(cell_intersect const& ci) const -> std::optional<wall_hit>;
@@ -150,7 +143,7 @@ struct diagonal_wall {
     auto closest_point(point_i cellPos, point_d pos) const -> std::optional<point_d>;
 };
 
-using cell = std::variant<floor_cell, normal_wall, door_wall, push_wall, obstacle, diagonal_wall>;
+using cell = std::variant<floor_cell, normal_wall, door_wall, push_wall, pillar, diagonal_wall>;
 
 inline constexpr i32 MAP_WIDTH {64};
 inline constexpr i32 MAP_HEIGHT {64};
