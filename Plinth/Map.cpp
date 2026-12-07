@@ -305,7 +305,7 @@ auto map::has_line_of_sight_from_surface(point_d surface, point_d light) const -
     return has_line_of_sight(surface, light);
 }
 
-auto map::terrain_blocker(point_d from, point_d to, f64 radius, f64 z, bool flying) const -> std::optional<block_kind>
+auto map::terrain_blocker(point_d from, point_d to, f64 radius, f64 height, f64 z, bool flying) const -> std::optional<block_kind>
 {
     constexpr static f64 MAX_CLIMB {0.25};
 
@@ -356,17 +356,17 @@ auto map::terrain_blocker(point_d from, point_d to, f64 radius, f64 z, bool flyi
         });
     }};
 
-    // every cell under the circle at `circle` is at least as high as the circle is wide: a walker does not squeeze under a low ceiling
+    // every cell under the circle at `circle` is at least `height` high: a walker does not squeeze under a low ceiling
     auto const has_headroom {[&](point_d circle) -> bool {
         return all_cells_under_circle(circle, [&](point_i cell, point_d closest) {
             auto const s {slopes_at(cell)};
-            return HeightAt(s.Ceiling, cell, closest) - HeightAt(s.Floor, cell, closest) >= radius * 2.0;
+            return HeightAt(s.Ceiling, cell, closest) - HeightAt(s.Floor, cell, closest) >= height;
         });
     }};
 
-    // a flying object is a sphere at `height`. Its center and eight points on its rim are tested against the floor and ceiling
+    // a flying object is a sphere centered at `centerZ`. Its center and eight points on its rim are tested against the floor and ceiling
     // of the cell they are in: a slope under the rim touches the sphere before the center sees any rise.
-    auto const fits_vertically {[&](point_d pos, f64 height) -> bool {
+    auto const fits_vertically {[&](point_d pos, f64 centerZ) -> bool {
         constexpr static f64 DIAG {0.7071067811865476};
 
         std::array<point_d, 9> const samples {{{0.0, 0.0}, {1.0, 0.0}, {-1.0, 0.0}, {0.0, 1.0}, {0.0, -1.0}, {DIAG, DIAG}, {DIAG, -DIAG}, {-DIAG, DIAG}, {-DIAG, -DIAG}}};
@@ -375,7 +375,7 @@ auto map::terrain_blocker(point_d from, point_d to, f64 radius, f64 z, bool flyi
             point_d const p {pos + (offset * radius)};
             point_i const cell {WorldToCell(p)};
             auto const    s {slopes_at(cell)};
-            return HeightAt(s.Floor, cell, p) <= height - radius && HeightAt(s.Ceiling, cell, p) >= height + radius;
+            return HeightAt(s.Floor, cell, p) <= centerZ - radius && HeightAt(s.Ceiling, cell, p) >= centerZ + radius;
         });
     }};
 

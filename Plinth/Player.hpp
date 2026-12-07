@@ -35,6 +35,7 @@ public:
     void fire(level& level, bool alt);
 
     static constexpr f64 Radius {0.25};
+    static constexpr f64 Height {0.6};
 
 private:
     bool _doBob {false};

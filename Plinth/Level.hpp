@@ -45,8 +45,8 @@ public:
 
     void invalidate();
 
-    auto can_move_to(point_d from, point_d to, f64 radius, f64 z, bool flying, uid ignore) const -> bool;
-    auto find_blocker(point_d from, point_d to, f64 radius, f64 z, bool flying, uid ignore) const -> std::optional<blocker>;
+    auto can_move_to(point_d from, point_d to, f64 radius, f64 height, f64 z, bool flying, uid ignore) const -> bool;
+    auto find_blocker(point_d from, point_d to, f64 radius, f64 height, f64 z, bool flying, uid ignore) const -> std::optional<blocker>;
     auto floor_z_at(point_d pos) const -> f64; // absolute height of the floor under a position
 
     // for objects to use while they update: the collision is reported and the action is run once the update loop is done

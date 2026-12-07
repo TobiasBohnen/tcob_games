@@ -157,6 +157,7 @@ struct light_effect {
 class solid {
 public:
     f64 Radius {0.0}; // 0: not solid
+    f64 Height {0.0}; // the ceiling must be at least this far above the floor for a walker to pass; 0: no check
 };
 
 // moves by itself

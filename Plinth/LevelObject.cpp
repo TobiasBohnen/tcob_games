@@ -12,7 +12,6 @@
 #include <type_traits>
 #include <utility>
 #include <variant>
-#include <vector>
 
 #include "Common.hpp"
 #include "Level.hpp"
@@ -258,7 +257,7 @@ static void MoveObject(level& lvl, object_base& base, solid const& body, movable
     auto const newPos {oldPos + (mover.Direction * dt)};
     if (newPos == oldPos) { return; }
 
-    auto const hit {lvl.find_blocker(oldPos, newPos, body.Radius, base.center_z(), flying, base.id())};
+    auto const hit {lvl.find_blocker(oldPos, newPos, body.Radius, body.Height, base.center_z(), flying, base.id())};
     if (!hit) {
         mover.Blocked = false;
         base.set_xy(newPos);
@@ -312,7 +311,7 @@ void beam::update(level& lvl, milliseconds delta)
 
     // what the head runs into on its way from distance `from` to distance `to`
     auto const blocked_between {[&](f64 from, f64 to) {
-        return lvl.find_blocker((origin + (dir * from)).xy(), (origin + (dir * to)).xy(), Look.Radius, origin.Z + (dir.Z * to), true, id());
+        return lvl.find_blocker((origin + (dir * from)).xy(), (origin + (dir * to)).xy(), Look.Radius, 0.0, origin.Z + (dir.Z * to), true, id());
     }};
 
     // the head flies until it runs into something
@@ -370,6 +369,7 @@ void beam::update(level& lvl, milliseconds delta)
     // spawned once the update loop is done
     lvl.defer([desc = std::move(childDesc), look = childLook, path = childMotion, owner = Owner, effect = Effect](level& l) { l.spawn_object<beam>(desc, look, owner, path, effect); });
 }
+
 
 ////////////////////////////////////////////////////////////
 

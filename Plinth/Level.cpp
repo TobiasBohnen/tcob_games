@@ -6,10 +6,13 @@
 #include "Level.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <concepts>
-#include <functional>
+#include <cstdlib>
 #include <optional>
 #include <span>
+#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -92,14 +95,14 @@ void level::set_floor_height(level_object& o) const
     base.set_floor_z(is_flying(o) ? 0.0 : floor_z_at(base.position().xy()));
 }
 
-auto level::can_move_to(point_d from, point_d to, f64 radius, f64 z, bool flying, uid ignore) const -> bool
+auto level::can_move_to(point_d from, point_d to, f64 radius, f64 height, f64 z, bool flying, uid ignore) const -> bool
 {
-    return !find_blocker(from, to, radius, z, flying, ignore);
+    return !find_blocker(from, to, radius, height, z, flying, ignore);
 }
 
-auto level::find_blocker(point_d from, point_d to, f64 radius, f64 z, bool flying, uid ignore) const -> std::optional<blocker>
+auto level::find_blocker(point_d from, point_d to, f64 radius, f64 height, f64 z, bool flying, uid ignore) const -> std::optional<blocker>
 {
-    if (auto const kind {_map.terrain_blocker(from, to, radius, z, flying)}) { return blocker {.Kind = *kind}; }
+    if (auto const kind {_map.terrain_blocker(from, to, radius, height, z, flying)}) { return blocker {.Kind = *kind}; }
 
     // the first other solid object that the move runs into; voxel objects are tested against their actual voxels at height z
     auto const hitObject {std::ranges::find_if(_objects, [&](level_object const& go) { return base_of(go).id() != ignore && overlaps(go, from, to, radius, z); })};

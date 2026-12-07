@@ -66,7 +66,7 @@ public:
     auto mid_height_at(point_d pos) const -> f64;
     auto has_line_of_sight_from_surface(point_d surface, point_d light) const -> bool;
 
-    auto terrain_blocker(point_d from, point_d to, f64 radius, f64 z, bool flying) const -> std::optional<block_kind>;
+    auto terrain_blocker(point_d from, point_d to, f64 radius, f64 height, f64 z, bool flying) const -> std::optional<block_kind>;
 
     auto get_visibility(point_i pos) const -> tile_visibility;
     void mark_visible(point_i pos);
