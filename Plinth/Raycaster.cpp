@@ -83,8 +83,8 @@ static auto DitherTint(color_d tint, isize x, isize y) -> color_d
 
 static auto IsWithinPlayerLight(player const& player, point_i cell) -> bool
 {
-    f64 const     range {player.Settings.LightRange};
-    point_d const toCell {point_d {cell.X + 0.5, cell.Y + 0.5} - player.Position};
+    f64 const  range {player.Settings.LightRange};
+    auto const toCell {point_d {cell.X + 0.5, cell.Y + 0.5} - player.Position};
     return toCell.length_squared() <= range * range;
 }
 
@@ -285,11 +285,11 @@ void raycaster::draw_surface_riser(frame const& frame, column_hit& col, bool isF
     if (from >= to) { return; }
 
     // like a wall, the texture runs left to right as seen from the open side
-    bool const    alongY {cell.X != prevCell.X};
-    bool const    mirror {alongY ? cell.X < prevCell.X : cell.Y > prevCell.Y};
-    i32 const     texel {WrapTexel(alongY ? edge.Y : edge.X, WALL_SIZE.Width)};
-    i32 const     texX {mirror ? (WALL_SIZE.Width - 1) - texel : texel};
-    point_d const litPos {col.lit_point_at(t)};
+    bool const alongY {cell.X != prevCell.X};
+    bool const mirror {alongY ? cell.X < prevCell.X : cell.Y > prevCell.Y};
+    i32 const  texel {WrapTexel(alongY ? edge.Y : edge.X, WALL_SIZE.Width)};
+    i32 const  texX {mirror ? (WALL_SIZE.Width - 1) - texel : texel};
+    auto const litPos {col.lit_point_at(t)};
 
     auto const lit {frame.Level.lighting().surface_at(map, frame.Viewer, litPos)};
     auto const height_at {[&](i32 y) { return player.EyeZ + (camera.slope_at(y) * t); }};
@@ -383,9 +383,9 @@ void raycaster::draw_flat_surface(frame const& frame, column_hit& col, bool isFl
         return lit.at(pos, HeightAt(slope, cell, pos));
     }};
 
-    bool const    selfLit {isFloor && IsSelfLit(surface)};
-    color_d const glowColor {ToColorD(surface.FloorGlowColor)};
-    u8 const*     wallTexPtr {isFloor && surface.FloorReflectivity > 0.0 ? _cache.texture(col.Hit.Texture, 0) : nullptr};
+    bool const selfLit {isFloor && IsSelfLit(surface)};
+    auto const glowColor {ToColorD(surface.FloorGlowColor)};
+    u8 const*  wallTexPtr {isFloor && surface.FloorReflectivity > 0.0 ? _cache.texture(col.Hit.Texture, 0) : nullptr};
 
     light_ramp ramp {from, to - 1, LIGHT_ROW_STEP};
     for (i32 y {from}; y < to; ++y) {
@@ -506,7 +506,7 @@ void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
         }
     }
 
-    point_d const litPos {col.lit_point_at(col.Hit.Distance)};
+    auto const litPos {col.lit_point_at(col.Hit.Distance)};
     if (col.Top < col.Bottom && IsVisiblyLit(accumulate_light(frame, litPos, (col.WallBase + col.WallTop) * 0.5, WorldToCell(litPos)))) {
         map.mark_visible(col.Cell);
     }
@@ -714,7 +714,7 @@ void raycaster::draw_voxel_objects(frame const& frame)
         auto const goXY {go.position().xy()};
         go.set_seen(false);
 
-        point_d const toObject {goXY - player.Position};
+        auto const toObject {goXY - player.Position};
         _voxelOrder.emplace_back(toObject.length_squared(), &go);
     }
     std::ranges::sort(_voxelOrder, [](auto const& a, auto const& b) { return a.first < b.first; });
@@ -783,7 +783,7 @@ void raycaster::draw_voxel_objects(frame const& frame)
             std::optional<lit_surface> surface;
             point_i                    surfaceCell {};
             auto const                 light_at {[&](point_d pos, f64 z, point3_d const& normal) {
-                point_i const cell {WorldToCell(pos)};
+                auto const cell {WorldToCell(pos)};
                 if (!surface || cell != surfaceCell) {
                     surface.emplace(frame.Level.lighting().surface_in_cell(frame.Level.map(), frame.Viewer, cell));
                     surfaceCell = cell;
@@ -1076,12 +1076,12 @@ void raycaster::draw_beams(frame const& frame)
                     point3_d const dir {.X = rayDir2D.X, .Y = rayDir2D.Y, .Z = camera.slope_at(y + 0.5)};
 
                     // the point of the beam nearest to the ray, then the point of the ray nearest to that
-                    point3_d const toEye {eye - v.Start};
-                    f64 const      dd {dir.dot(dir)};
-                    f64 const      ds {dir.dot(v.Segment)};
-                    f64 const      de {dir.dot(toEye)};
-                    f64 const      se {v.Segment.dot(toEye)};
-                    f64 const      denom {(dd * v.SegmentLenSq) - (ds * ds)};
+                    auto const toEye {eye - v.Start};
+                    f64 const  dd {dir.dot(dir)};
+                    f64 const  ds {dir.dot(v.Segment)};
+                    f64 const  de {dir.dot(toEye)};
+                    f64 const  se {v.Segment.dot(toEye)};
+                    f64 const  denom {(dd * v.SegmentLenSq) - (ds * ds)};
 
                     f64 const along {denom > 1e-9 * dd * v.SegmentLenSq ? ((dd * se) - (ds * de)) / denom : se / v.SegmentLenSq};
                     f64 const u {std::clamp(along, 0.0, 1.0)};

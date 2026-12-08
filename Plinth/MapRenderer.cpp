@@ -81,16 +81,16 @@ void map_renderer::draw(level const& lvl, player const& player, std::span<u32> s
     }};
 
     // player
-    point_i const playerPos {origin + point_i {player.Position * cellSize}};
+    auto const    playerPos {origin + point_i {player.Position * cellSize}};
     u32 const     triColor {colors::Red.to_abgr()};
     f64 const     triLength {cellSize};
     f64 const     triWidth {triLength * 0.5};
-    point_d const dir {player.Direction};
+    auto const    dir {player.Direction};
     point_d const perp {-dir.Y, dir.X};
 
-    point_i tip {playerPos + point_i {static_cast<i32>(dir.X * triLength), static_cast<i32>(dir.Y * triLength)}};
-    point_i baseLeft {playerPos + point_i {static_cast<i32>((-dir.X * triLength * 0.3) + (perp.X * triWidth)), static_cast<i32>((-dir.Y * triLength * 0.3) + (perp.Y * triWidth))}};
-    point_i baseRight {playerPos + point_i {static_cast<i32>((-dir.X * triLength * 0.3) - (perp.X * triWidth)), static_cast<i32>((-dir.Y * triLength * 0.3) - (perp.Y * triWidth))}};
+    auto tip {playerPos + point_i {static_cast<i32>(dir.X * triLength), static_cast<i32>(dir.Y * triLength)}};
+    auto baseLeft {playerPos + point_i {static_cast<i32>((-dir.X * triLength * 0.3) + (perp.X * triWidth)), static_cast<i32>((-dir.Y * triLength * 0.3) + (perp.Y * triWidth))}};
+    auto baseRight {playerPos + point_i {static_cast<i32>((-dir.X * triLength * 0.3) - (perp.X * triWidth)), static_cast<i32>((-dir.Y * triLength * 0.3) - (perp.Y * triWidth))}};
 
     if (tip.Y > baseLeft.Y) { std::swap(tip, baseLeft); }
     if (baseLeft.Y > baseRight.Y) { std::swap(baseLeft, baseRight); }
@@ -121,8 +121,8 @@ void map_renderer::draw(level const& lvl, player const& player, std::span<u32> s
         auto const& obj {base_of(o)};
         if (!obj.is_seen()) { continue; }
 
-        point_i const objPos {origin + point_i {obj.position().xy() * cellSize}};
-        i32 const     radius {static_cast<i32>(cellSize / 2)};
+        auto const objPos {origin + point_i {obj.position().xy() * cellSize}};
+        i32 const  radius {static_cast<i32>(cellSize / 2)};
         bresenham_circle(objPos, radius, [&](point_i pt) { plot(pt, obj.map_marker().to_abgr()); });
     }
 }

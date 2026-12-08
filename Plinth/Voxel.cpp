@@ -94,7 +94,7 @@ auto voxel_grid::raycast(point3_d const& origin, point3_d const& dir, f64 maxT) 
     }
 
     f64 const                entryT {std::max(tMin, 0.0)};
-    point3_d const           start {origin + (dir * entryT)};
+    auto const               start {origin + (dir * entryT)};
     std::array<f64, 3> const first {start.X, start.Y, start.Z};
 
     std::array<i32, 3> voxelPos {};
@@ -203,19 +203,19 @@ auto voxel_grid::corner_ao(std::array<i32, 3> const& layer, i32 faceAxis, i32 cu
 
 auto voxel_transform::to_world(point3_d local) const -> point3_d // voxel space -> world
 {
-    point3_d const r {Mat3Rotate(Rotation, {.X = (local.X - Pivot.X) * Scale, .Y = (local.Y - Pivot.Y) * Scale, .Z = (local.Z - Pivot.Z) * Scale})};
+    auto const r {Mat3Rotate(Rotation, {.X = (local.X - Pivot.X) * Scale, .Y = (local.Y - Pivot.Y) * Scale, .Z = (local.Z - Pivot.Z) * Scale})};
     return {.X = Position.X + r.X, .Y = Position.Y + r.Y, .Z = BaseZ + (Pivot.Z * Scale) + r.Z};
 }
 
 auto voxel_transform::to_local(point3_d world) const -> point3_d
 {
-    point3_d const r {Mat3RotateInverse(Rotation, {.X = world.X - Position.X, .Y = world.Y - Position.Y, .Z = world.Z - (BaseZ + (Pivot.Z * Scale))})};
+    auto const r {Mat3RotateInverse(Rotation, {.X = world.X - Position.X, .Y = world.Y - Position.Y, .Z = world.Z - (BaseZ + (Pivot.Z * Scale))})};
     return {.X = (r.X / Scale) + Pivot.X, .Y = (r.Y / Scale) + Pivot.Y, .Z = (r.Z / Scale) + Pivot.Z};
 }
 
 auto voxel_transform::dir_to_local(point3_d worldDir) const -> point3_d // keeps ray parameters in world units
 {
-    point3_d const r {Mat3RotateInverse(Rotation, worldDir)};
+    auto const r {Mat3RotateInverse(Rotation, worldDir)};
     return {.X = r.X / Scale, .Y = r.Y / Scale, .Z = r.Z / Scale};
 }
 

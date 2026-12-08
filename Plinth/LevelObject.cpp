@@ -66,9 +66,9 @@ auto voxel_object::make_transform(point3_d worldPos, voxel_part const& part) con
     auto const objectRot {Mat3FromEuler(Yaw, Pitch, Roll)};
     auto const rot {Mat3Multiply(objectRot, Mat3FromEuler(part.Yaw, part.Pitch, part.Roll))};
 
-    f64 const      partScale {Scale * part.Scale};
-    point3_d const gridCenter {part.Grid->pivot()};
-    point3_d const pivot {part.Pivot.value_or(gridCenter)};
+    f64 const  partScale {Scale * part.Scale};
+    auto const gridCenter {part.Grid->pivot()};
+    auto const pivot {part.Pivot.value_or(gridCenter)};
 
     // where the part's joint sits in the object's space
     point3_d const joint {.X = part.Offset.X + ((pivot.X - gridCenter.X) * part.Scale),
@@ -306,7 +306,7 @@ void beam::update(level& lvl, milliseconds delta)
     if (!Motion) { return; } // static
     auto const& motion {*Motion};
 
-    point3_d const origin {world_position()};
+    auto const     origin {world_position()};
     point3_d const dir {motion.Direction};
     f64 const      step {motion.Speed * dt};
 
@@ -359,11 +359,11 @@ void beam::update(level& lvl, milliseconds delta)
     childDesc.Name     = "beam fork";
     childDesc.Position = origin + Look.End;
 
-    light_beam childLook {Look};
+    auto childLook {Look};
     childLook.Start = {};
     childLook.End   = {};
 
-    beam_motion childMotion {motion};
+    auto childMotion {motion};
     childMotion.Direction = {.X = (dir.X * std::cos(angle)) - (dir.Y * std::sin(angle)), .Y = (dir.X * std::sin(angle)) + (dir.Y * std::cos(angle)), .Z = dir.Z};
     childMotion.Forks     = motion.Forks - 1;
 
@@ -415,9 +415,9 @@ auto world_beam(level_object const& o) -> std::optional<light_beam>
     auto const* const b {std::get_if<beam>(&o)};
     if (!b) { return std::nullopt; }
 
-    point3_d const origin {b->world_position()};
+    auto const origin {b->world_position()};
 
-    light_beam world {b->Look};
+    auto world {b->Look};
     world.Start = origin + b->Look.Start;
     world.End   = origin + b->Look.End;
     if (b->Effect) {
@@ -437,11 +437,11 @@ static void AddBeamLights(light_beam const& beam, std::vector<light_source>& lig
     constexpr static i32 MAX_SAMPLES {48};
     constexpr static f64 MIN_PART {0.05};
 
-    point3_d const seg {beam.End - beam.Start};
-    f64 const      length {seg.length()};
-    f64 const      spacing {std::max(beam.LightRange * SPACING_PER_RANGE, MIN_SPACING)};
-    i32 const      samples {std::clamp(static_cast<i32>(std::ceil(length / spacing)), 1, MAX_SAMPLES)};
-    f64 const      part {std::max(length / samples, MIN_PART)}; // a beam that has no length yet still gives some light
+    auto const seg {beam.End - beam.Start};
+    f64 const  length {seg.length()};
+    f64 const  spacing {std::max(beam.LightRange * SPACING_PER_RANGE, MIN_SPACING)};
+    i32 const  samples {std::clamp(static_cast<i32>(std::ceil(length / spacing)), 1, MAX_SAMPLES)};
+    f64 const  part {std::max(length / samples, MIN_PART)}; // a beam that has no length yet still gives some light
 
     for (i32 i {0}; i < samples; ++i) {
         lights.push_back({.Position = beam.Start + (seg * ((i + 0.5) / samples)), .Range = beam.LightRange, .Color = beam.Color, .Intensity = beam.Intensity * part});

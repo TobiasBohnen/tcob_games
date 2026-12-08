@@ -234,7 +234,7 @@ auto pillar::intersect(cell_intersect const& ci) const -> std::optional<wall_hit
     if (Radius <= 0.0) { return std::nullopt; }
 
     point_d const center {ci.Cell.X + 0.5, ci.Cell.Y + 0.5};
-    point_d const oc {ci.RayOrigin - center};
+    auto const    oc {ci.RayOrigin - center};
 
     f64 const qa {ci.RayDir.dot(ci.RayDir)};
     f64 const qb {2.0 * oc.dot(ci.RayDir)};
@@ -245,10 +245,10 @@ auto pillar::intersect(cell_intersect const& ci) const -> std::optional<wall_hit
     f64 const t {(-qb - std::sqrt(discriminant)) / (2.0 * qa)};
     if (t < 0.0) { return std::nullopt; }
 
-    point_d const local {oc + (ci.RayDir * t)};
-    f64 const     angle {std::atan2(local.Y, local.X)};
-    f64 const     segmentT {(angle + std::numbers::pi) / (2.0 * std::numbers::pi)};
-    bool const    hitSide {std::abs(local.Y) > std::abs(local.X)};
+    auto const local {oc + (ci.RayDir * t)};
+    f64 const  angle {std::atan2(local.Y, local.X)};
+    f64 const  segmentT {(angle + std::numbers::pi) / (2.0 * std::numbers::pi)};
+    bool const hitSide {std::abs(local.Y) > std::abs(local.X)};
 
     return wall_hit {.Distance = t, .SegmentT = segmentT, .Side = hitSide ? hit_side::WestEast : hit_side::NorthSouth, .Texture = Texture};
 }
@@ -256,7 +256,7 @@ auto pillar::intersect(cell_intersect const& ci) const -> std::optional<wall_hit
 auto pillar::closest_point(point_i cellPos, point_d pos) const -> std::optional<point_d>
 {
     point_d const center {cellPos.X + 0.5, cellPos.Y + 0.5};
-    point_d const offset {pos - center};
+    auto const    offset {pos - center};
     f64 const     lenSq {offset.length_squared()};
 
     // inside the pillar the position itself is the nearest solid point, so it is never taken for free space

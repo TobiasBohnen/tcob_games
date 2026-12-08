@@ -357,7 +357,7 @@ void screen_overlay::draw_text(string_view text, point_i pos, i32 textScale, boo
 
     // pass 0 = shadow, pass 1 = text, so a shadow never covers a neighbouring glyph
     for (i32 pass {shadow ? 0 : 1}; pass < 2; ++pass) {
-        point_i   cursor {pos};
+        auto      cursor {pos};
         i32 const offset {pass == 0 ? scale : 0};
 
         for (char const c : text) {

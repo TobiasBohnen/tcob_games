@@ -113,7 +113,7 @@ auto sky::pixel(shade_view const& view, i32 skyY, point_d const& rayDir) const -
         f64 const rho2 {std::max(1.0 - (d * d), 0.0) / (placed.SinR * placed.SinR)};
         f64 const nz {std::sqrt(std::max(1.0 - rho2, 0.0))};
 
-        color_d surface {body.Color};
+        auto surface {body.Color};
         if (body.Noise > 0.0) {
             // disc coordinates, u to the right and v up, from the body direction and world up
             auto const right {placed.Dir.cross(WorldUp).normalized()};

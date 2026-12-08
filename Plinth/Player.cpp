@@ -40,7 +40,7 @@ void player::move(level const& lvl, f64 forwardAmount, f64 strafeAmount, f64 rot
 
     // Strafe Left/Right (perpendicular to Direction)
     if (strafeAmount != 0) {
-        point_d const strafe {-Direction.as_perpendicular()};
+        auto const strafe {-Direction.as_perpendicular()};
         try_move(Position + (strafe * strafeAmount));
     }
 
@@ -127,9 +127,9 @@ void player::fire(level& level, bool alt)
         constexpr f64 FORWARD_OFFSET {0.4};
         constexpr f64 RIGHT_OFFSET {0.2};
 
-        point_d const dir {Direction};
+        auto const    dir {Direction};
         point_d const right {-dir.Y, dir.X};
-        point_d const start {Position + (dir * FORWARD_OFFSET) + (right * RIGHT_OFFSET)};
+        auto const    start {Position + (dir * FORWARD_OFFSET) + (right * RIGHT_OFFSET)};
 
         // a crackling beam that runs through blue, white and violet
         light_effect const effect {.Colors      = {colors::Blue, colors::White, colors::Violet},
