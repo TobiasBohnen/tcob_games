@@ -850,7 +850,7 @@ void raycaster::draw_voxel_objects(frame const& frame)
                     point3_d const localNormal {.X = nearestHit.FaceAxis == 0 ? static_cast<f64>(nearestHit.FaceSign) : 0.0,
                                                 .Y = nearestHit.FaceAxis == 1 ? static_cast<f64>(nearestHit.FaceSign) : 0.0,
                                                 .Z = nearestHit.FaceAxis == 2 ? static_cast<f64>(nearestHit.FaceSign) : 0.0};
-                    point3_d const normal {Mat3Rotate(nearestView->Xf.Rotation, localNormal)};
+                    auto const     normal {Mat3Rotate(nearestView->Xf.Rotation, localNormal)};
 
                     auto const tint {light_at(litPosXY, litPos.Z, normal) * aoFactor};
                     u32 const  pixelColor {ApplyTint(nearestHit.Color.R, nearestHit.Color.G, nearestHit.Color.B, tint)};
@@ -894,9 +894,9 @@ void raycaster::draw_motes(frame const& frame)
     f64 const t {level.time().count() / 1000.0};
     f64 const lightRange {player.Settings.LightRange};
 
-    i32 const     reach {static_cast<i32>(std::ceil(lightRange))};
-    point_i const center {WorldToCell(player.Position)};
-    u32*          screenBuf {_screen.data()};
+    i32 const  reach {static_cast<i32>(std::ceil(lightRange))};
+    auto const center {WorldToCell(player.Position)};
+    u32*       screenBuf {_screen.data()};
 
     for (i32 cy {center.Y - reach}; cy <= center.Y + reach; ++cy) {
         for (i32 cx {center.X - reach}; cx <= center.X + reach; ++cx) {
@@ -908,7 +908,7 @@ void raycaster::draw_motes(frame const& frame)
 
             // skip cells that are entirely behind the player or outside the view cone
             {
-                auto const c {camera.project(point_d {cx + 0.5, cy + 0.5})};
+                auto const c {camera.project({cx + 0.5, cy + 0.5})};
                 f64 const  slack {(0.7072 + motes.Drift + motes.Size) * camera.max_shift_per_unit()}; // cell half-diagonal, drift and mote size
                 if (c.Depth < -slack || std::abs(c.Lateral) > c.Depth + (2.0 * slack)) { continue; }
             }
@@ -947,7 +947,7 @@ void raycaster::draw_motes(frame const& frame)
                     twinkle = 1.0 - (motes.Twinkle * pulse);
                 }
 
-                color_d base {COLOR_WHITE};
+                auto base {COLOR_WHITE};
                 if (!motes.Colors.empty()) {
                     f64 const   pick {HashUnit(cx, cy, i, 11) * static_cast<f64>(motes.Colors.size() - 1)};
                     usize const lo {static_cast<usize>(pick)};
@@ -1006,8 +1006,8 @@ void raycaster::draw_beams(frame const& frame)
         auto const& beam {*placed};
 
         // the part of the beam in front of the camera
-        point3_d a {beam.Start};
-        point3_d b {beam.End};
+        auto a {beam.Start};
+        auto b {beam.End};
 
         f64 const depthA {camera.project(a.xy()).Depth};
         f64 const depthB {camera.project(b.xy()).Depth};
@@ -1018,8 +1018,8 @@ void raycaster::draw_beams(frame const& frame)
             b = b + ((a - b) * ((NEAR_DEPTH - depthB) / (depthA - depthB)));
         }
 
-        point3_d const seg {b - a};
-        f64 const      segLenSq {seg.length_squared()};
+        auto const seg {b - a};
+        f64 const  segLenSq {seg.length_squared()};
         if (segLenSq < EPSILON * EPSILON) { continue; }
 
         // where it lands on screen
@@ -1046,8 +1046,8 @@ void raycaster::draw_beams(frame const& frame)
     i32 const left {std::ranges::min(views, {}, &beam_view::Left).Left};
     i32 const right {std::ranges::max(views, {}, &beam_view::Right).Right};
 
-    u32*           screenBuf {_screen.data()};
-    point3_d const eye {point3_d::Lift(player.Position, player.EyeZ)};
+    u32*       screenBuf {_screen.data()};
+    auto const eye {point3_d::Lift(player.Position, player.EyeZ)};
 
     _taskManager.run_parallel([&](par_task const& ctx) {
         for (i32 x {left + static_cast<i32>(ctx.Start)}; x < left + static_cast<i32>(ctx.End); ++x) {
@@ -1086,8 +1086,8 @@ void raycaster::draw_beams(frame const& frame)
                     f64 const along {denom > 1e-9 * dd * v.SegmentLenSq ? ((dd * se) - (ds * de)) / denom : se / v.SegmentLenSq};
                     f64 const u {std::clamp(along, 0.0, 1.0)};
 
-                    point3_d const onBeam {v.Start + (v.Segment * u)};
-                    f64 const      depth {(onBeam - eye).dot(dir) / dd};
+                    auto const onBeam {v.Start + (v.Segment * u)};
+                    f64 const  depth {(onBeam - eye).dot(dir) / dd};
                     if (depth <= 0.0) { continue; }
 
                     usize const idx {PixelIndex(_screenSize.Width, x, y)};

@@ -9,7 +9,6 @@
 #include <concepts>
 #include <optional>
 #include <span>
-#include <utility>
 #include <vector>
 
 #include "Common.hpp"
@@ -87,18 +86,6 @@ inline auto OcclusionShade(f64 shade, color_d light) -> f64
     return shade * (1.0 - (LIGHT_RELIEF * LightLevel(light)));
 }
 
-// the lights of a stretch of surface, looked up once for all its pixels
-struct light_span {
-    bool InBlocker {false};              // the cell blocks light: a surface in it has two sides, and what lights it is what the viewer's side sees
-
-    std::span<cell_light const> Entries; // the lights listed for the cell, tested for every pixel
-
-    // a span of one point only (a wall column): which lights reach it and the glow are the same for every pixel
-    bool             Resolved {false};
-    std::vector<u32> Reaching {}; // indices into lighting::lights()
-    color_d          Glow {};
-};
-
 // The light along a run of pixels changes slowly from one pixel to the next: it is worked out for every `step`th one and blended in between.
 // Rows are asked for in ascending order, `sample(row)` gives the exact light of a row.
 class light_ramp {
@@ -158,20 +145,14 @@ public:
 private:
     friend class lit_surface;
 
-    auto lights() const -> std::span<light_params const>;
-    auto lights_at(point_i map) const -> std::span<cell_light const>;
-
-    auto span_in_cell(point_i cell) const -> light_span;
-    auto span_at(map const& map, light_viewer const& viewer, point_d pos) const -> light_span;
-    auto accumulate(light_span const& span, map const& map, light_viewer const& viewer, point_d pos, f64 z, std::optional<point3_d> const& normal) const -> color_d;
-
+    auto lights_at(point_i cell) const -> std::span<cell_light const>;
     auto glow_at(point_d pos) const -> color_d;
     auto blocks_light(point_i cell) const -> bool;
 
     void rebuild_blocking(map const& map);
     void rebuild_cells(map const& map, bool moving);
+    void add_lights_to_cells(map const& map, usize first, usize last);
     void rebuild_glow(map const& map);
-    auto reaches(light_span const& span, map const& map, point_d pos, point_d visibleFrom, cell_light const& entry) const -> bool;
 
     std::vector<u8>                      _blocked;
     std::vector<color_d>                 _glow;
@@ -186,25 +167,35 @@ private:
 
     task_manager& _taskManager;
 };
+
 ////////////////////////////////////////////////////////////
 
 // a stretch of surface that is lit: the lights that reach it, and what else the lookup of its light takes
 class lit_surface {
 public:
-    lit_surface(lighting const& owner, map const& map, light_viewer const& viewer, light_span span)
-        : _lighting {owner}
-        , _map {map}
-        , _viewer {viewer}
-        , _span {std::move(span)}
-    {
-    }
-
     // the light that reaches a point of the surface, at height z; normal: the world direction the surface faces (unit length), if it matters
-    auto at(point_d pos, f64 z, std::optional<point3_d> const& normal = std::nullopt) const -> color_d { return _lighting.accumulate(_span, _map, _viewer, pos, z, normal); }
+    auto at(point_d pos, f64 z, std::optional<point3_d> const& normal = std::nullopt) const -> color_d;
 
 private:
+    friend class lighting;
+
+    // a whole cell: which lights reach a pixel is told for each pixel
+    lit_surface(lighting const& owner, map const& map, light_viewer const& viewer, point_i cell);
+    // one point only (a wall column): which lights reach it and the glow are the same for every pixel
+    lit_surface(lighting const& owner, map const& map, light_viewer const& viewer, point_d pos);
+
+    // a surface inside a blocking cell (a door) has two sides: what lights it is what the viewer's side sees
+    auto seen_from(point_d pos) const -> point_d;
+    auto reaches(point_d pos, point_d visibleFrom, cell_light const& entry) const -> bool;
+
     lighting const&     _lighting;
     map const&          _map;
     light_viewer const& _viewer;
-    light_span          _span;
+
+    bool                        _inBlocker;
+    std::span<cell_light const> _entries; // the lights listed for the cell
+
+    bool             _resolved {false};
+    std::vector<u32> _reaching {}; // indices into the light list, once resolved
+    color_d          _glow {};
 };

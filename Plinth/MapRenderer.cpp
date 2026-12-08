@@ -112,7 +112,7 @@ void map_renderer::draw(level const& lvl, player const& player, std::span<u32> s
         i32 const xEnd {static_cast<i32>(std::round(std::max(xa, xb)))};
 
         for (i32 x {xStart}; x <= xEnd; ++x) {
-            plot(point_i {x, y}, triColor);
+            plot({x, y}, triColor);
         }
     }
 

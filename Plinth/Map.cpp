@@ -289,7 +289,7 @@ auto map::terrain_blocker(point_d from, point_d to, f64 radius, f64 height, f64 
         for (i32 ty {static_cast<i32>(std::floor(pos.Y - radius))}; ty <= static_cast<i32>(std::floor(pos.Y + radius)); ++ty) {
             for (i32 tx {static_cast<i32>(std::floor(pos.X - radius))}; tx <= static_cast<i32>(std::floor(pos.X + radius)); ++tx) {
                 point_d const closest {std::clamp(pos.X, static_cast<f64>(tx), tx + 1.0), std::clamp(pos.Y, static_cast<f64>(ty), ty + 1.0)};
-                if (!pred(point_i {tx, ty}, closest)) { return false; }
+                if (!pred({tx, ty}, closest)) { return false; }
             }
         }
         return true;
