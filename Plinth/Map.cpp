@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cassert>
 #include <cmath>
 #include <optional>
 #include <type_traits>
@@ -34,20 +35,20 @@ static auto BlocksLight(T const& c) -> bool
 // so a thin pillar does not shade the whole cell behind it.
 static auto SegmentHitsCircle(point_d center, f64 radius, point_d a, point_d b) -> bool
 {
-    point_d const d {b - a};
-    f64 const     dd {d.length_squared()};
+    auto const d {b - a};
+    f64 const  dd {d.length_squared()};
 
-    f64 const     t {dd < EPSILON * EPSILON ? 0.0 : std::clamp((center - a).dot(d) / dd, 0.0, 1.0)};
-    point_d const nearest {a + (d * t)};
+    f64 const  t {dd < EPSILON * EPSILON ? 0.0 : std::clamp((center - a).dot(d) / dd, 0.0, 1.0)};
+    auto const nearest {a + (d * t)};
     return (nearest - center).length_squared() <= radius * radius;
 }
 
 static auto SegmentHitsSegment(point_d a, point_d b, point_d p, point_d q) -> bool
 {
-    point_d const r {b - a};
-    point_d const s {q - p};
-    point_d const ap {p - a};
-    f64 const     denom {r.cross(s)};
+    auto const r {b - a};
+    auto const s {q - p};
+    auto const ap {p - a};
+    f64 const  denom {r.cross(s)};
     if (std::abs(denom) < EPSILON) { return false; }
 
     f64 const t {ap.cross(s) / denom};
@@ -134,6 +135,7 @@ void map::reveal_map()
 
 auto map::get_cell(point_i pos) const -> cell const&
 {
+    assert(map_grid::Size.contains(pos));
     return _cells[pos];
 }
 
@@ -141,6 +143,7 @@ auto map::is_normal_wall(point_i pos) const -> bool { return map_grid::Size.cont
 
 void map::set_cell(point_i pos, cell const& c)
 {
+    assert(map_grid::Size.contains(pos));
     _cells[pos]  = c;
     _slopesDirty = true;
 }
@@ -157,6 +160,26 @@ auto map::surface_at(point_i pos) const -> cell_surface
         }
     },
                       get_cell(pos));
+}
+
+auto map::set_heights(point_i pos, f64 floorZ, f64 ceilingZ) -> bool
+{
+    assert(map_grid::Size.contains(pos));
+
+    return std::visit([&](auto& c) -> bool {
+        if constexpr (requires { c.Surface; }) {
+            if (c.Surface.FloorZ != floorZ || c.Surface.CeilingZ != ceilingZ) {
+                c.Surface.FloorZ   = floorZ;
+                c.Surface.CeilingZ = ceilingZ;
+                _slopesDirty       = true;
+                _lightChanged      = true;
+            }
+            return true;
+        } else {
+            return false;
+        }
+    },
+                      _cells[pos]);
 }
 
 auto map::slopes_at(point_i pos) const -> slopes
@@ -230,8 +253,8 @@ auto map::mid_height_at(point_d pos) const -> f64
 
 auto map::line_of_sight(point_d from, point_d to, std::optional<std::pair<f64, f64>> heights) const -> bool
 {
-    point_d const diff {to - from};
-    f64 const     dist {diff.length()};
+    auto const diff {to - from};
+    f64 const  dist {diff.length()};
     if (dist < EPSILON) { return true; }
 
     // the line must stay between the floor and the ceiling of `cell` where it enters, in the middle and where it leaves, up to distance `last`
@@ -243,9 +266,9 @@ auto map::line_of_sight(point_d from, point_d to, std::optional<std::pair<f64, f
         auto const s {slopes_at(cell)};
         // the light itself may sit a little in a slope: the point it is at is not tested
         for (f64 const along : {entry, (entry + last) * 0.5, atLight ? entry : last}) {
-            f64 const     t {std::clamp(along / dist, 0.0, 1.0)};
-            point_d const p {from + (diff * t)};
-            f64 const     z {std::lerp(heights->first, heights->second, t)};
+            f64 const  t {std::clamp(along / dist, 0.0, 1.0)};
+            auto const p {from + (diff * t)};
+            f64 const  z {std::lerp(heights->first, heights->second, t)};
             if (z < HeightAt(s.Floor, cell, p) - MARGIN || z > HeightAt(s.Ceiling, cell, p) + MARGIN) { return false; }
         }
         return true;
@@ -280,9 +303,12 @@ auto map::has_line_of_sight_from_surface(point_d surface, point_d light) const -
     return has_line_of_sight(surface, light);
 }
 
-auto map::terrain_blocker(point_d from, point_d to, f64 radius, f64 height, f64 z, bool flying) const -> std::optional<block_kind>
+auto map::terrain_blocker(point_d from, point_d to, f64 radius, f64 height, f64 z, bool flying) const -> std::optional<terrain_hit>
 {
     constexpr static f64 MAX_CLIMB {0.25};
+
+    // the cell that failed the last test, for the result
+    point_i failedCell {};
 
     // true if `pred` holds for every cell in the bounding box of the circle at `pos`; it gets the cell and the point of it nearest to `pos`
     auto const all_cells_in_box {[&](point_d pos, auto&& pred) -> bool {
@@ -303,6 +329,7 @@ auto map::terrain_blocker(point_d from, point_d to, f64 radius, f64 height, f64 
     // no wall geometry within `radius` of `pos`, and inside the map
     auto const no_wall_at {[&](point_d pos) -> bool {
         return all_cells_in_box(pos, [&](point_i cell, point_d /* closest */) {
+            failedCell = cell;
             if (!map_grid::Size.contains(cell)) { return false; }
 
             auto const wall {std::visit([&](auto const& w) { return w.closest_point(cell, pos); }, get_cell(cell))};
@@ -323,10 +350,11 @@ auto map::terrain_blocker(point_d from, point_d to, f64 radius, f64 height, f64 
 
     // every floor under the circle at `circle` is within climbing range of the floor at `footing`
     auto const floor_climbable {[&](point_d circle, point_d footing) -> bool {
-        point_i const footingCell {WorldToCell(footing)};
-        f64 const     footingHeight {HeightAt(slopes_at(footingCell).Floor, footingCell, footing)};
+        auto const footingCell {WorldToCell(footing)};
+        f64 const  footingHeight {HeightAt(slopes_at(footingCell).Floor, footingCell, footing)};
 
         return all_cells_under_circle(circle, [&](point_i cell, point_d closest) {
+            failedCell = cell;
             return std::abs(HeightAt(slopes_at(cell).Floor, cell, closest) - footingHeight) <= MAX_CLIMB;
         });
     }};
@@ -334,6 +362,7 @@ auto map::terrain_blocker(point_d from, point_d to, f64 radius, f64 height, f64 
     // every cell under the circle at `circle` is at least `height` high: a walker does not squeeze under a low ceiling
     auto const has_headroom {[&](point_d circle) -> bool {
         return all_cells_under_circle(circle, [&](point_i cell, point_d closest) {
+            failedCell = cell;
             auto const s {slopes_at(cell)};
             return HeightAt(s.Ceiling, cell, closest) - HeightAt(s.Floor, cell, closest) >= height;
         });
@@ -347,24 +376,25 @@ auto map::terrain_blocker(point_d from, point_d to, f64 radius, f64 height, f64 
         std::array<point_d, 9> const samples {{{0.0, 0.0}, {1.0, 0.0}, {-1.0, 0.0}, {0.0, 1.0}, {0.0, -1.0}, {DIAG, DIAG}, {DIAG, -DIAG}, {-DIAG, DIAG}, {-DIAG, -DIAG}}};
 
         return std::ranges::all_of(samples, [&](point_d const& offset) {
-            point_d const p {pos + (offset * radius)};
-            point_i const cell {WorldToCell(p)};
-            auto const    s {slopes_at(cell)};
+            auto const p {pos + (offset * radius)};
+            auto const cell {WorldToCell(p)};
+            auto const s {slopes_at(cell)};
+            failedCell = cell;
             return HeightAt(s.Floor, cell, p) <= centerZ - radius && HeightAt(s.Ceiling, cell, p) >= centerZ + radius;
         });
     }};
 
     // walls first: a flyer next to a wall also fails the floor and ceiling test, which would hide what it really hit
-    if (!all_steps([&](i32 step) { return no_wall_at(point_at(step)); })) { return block_kind::Wall; }
+    if (!all_steps([&](i32 step) { return no_wall_at(point_at(step)); })) { return terrain_hit {.Kind = block_kind::Wall, .Cell = failedCell}; }
 
     // walkers only make moves that can be undone, otherwise the player can walk into a spot the same rule won't let them leave;
     // flyers are stopped by risers, slopes and ceilings in their way
     bool const surface_clear {all_steps([&](i32 step) {
-        point_d const stepEnd {point_at(step)};
-        point_d const stepStart {point_at(step - 1)};
+        auto const stepEnd {point_at(step)};
+        auto const stepStart {point_at(step - 1)};
         return flying ? fits_vertically(stepEnd, z) : (has_headroom(stepEnd) && floor_climbable(stepEnd, stepStart) && floor_climbable(stepStart, stepEnd));
     })};
-    if (!surface_clear) { return block_kind::Surface; }
+    if (!surface_clear) { return terrain_hit {.Kind = block_kind::Surface, .Cell = failedCell}; }
 
     return std::nullopt;
 }

@@ -8,6 +8,7 @@
 #include "Common.hpp"
 
 #include <concepts>
+#include <functional>
 #include <optional>
 #include <variant>
 #include <vector>
@@ -173,10 +174,31 @@ public:
     std::optional<light_source> Light;
 };
 
+struct collision_event;
+
+// What an object that moves through the map does on its way.
+// OnEnterCell: called with each cell it enters, e.g. to change its heights (see map::set_heights); the cell it starts in is not reported.
+//              It runs while the objects update: to spawn objects from it, go through level::defer.
+// OnCollision: called once when it runs into something, after the update loop; it may spawn or kill objects.
+using cell_callback      = std::function<void(level&, point_i)>;
+using collision_callback = std::function<void(level&, collision_event const&)>;
+
+class collider {
+public:
+    cell_callback      OnEnterCell;
+    collision_callback OnCollision;
+
+    void enter(level& lvl, point_i cell);                         // call with every cell the object is in; the callback gets the ones it has not been in before
+    void collide(level& lvl, collision_event const& event) const; // call when the object runs into something; OnCollision runs once the update loop is done
+
+private:
+    std::optional<point_i> _lastCell;
+};
+
 ////////////////////////////////////////////////////////////
 // kinds
 
-class enemy final : public object_base, public solid, public movable {
+class enemy final : public object_base, public solid, public movable, public collider {
 public:
     enemy(uid id, object_desc const& desc, f64 radius, bool flying, i32 health, point_d direction = {});
 
@@ -190,9 +212,9 @@ private:
     bool _flying;
 };
 
-class projectile final : public object_base, public solid, public movable, public emitter {
+class projectile final : public object_base, public solid, public movable, public emitter, public collider {
 public:
-    projectile(uid id, object_desc const& desc, f64 radius, point_d direction, uid owner, std::optional<light_source> light = std::nullopt, std::optional<light_effect> effect = std::nullopt);
+    projectile(uid id, object_desc const& desc, f64 radius, point_d direction, uid owner);
 
     uid                         Owner {};
     std::optional<light_effect> Effect; // changes the light
@@ -204,7 +226,7 @@ public:
 
 class pickup final : public object_base, public solid, public emitter {
 public:
-    pickup(uid id, object_desc const& desc, f64 radius, i32 item, std::optional<light_source> light = std::nullopt);
+    pickup(uid id, object_desc const& desc, f64 radius, i32 item);
 
     i32 Item {0};
 
@@ -216,7 +238,7 @@ public:
 // a plain thing in the world: prop, decoration, torch
 class object final : public object_base, public solid, public emitter {
 public:
-    object(uid id, object_desc const& desc, f64 radius, std::optional<light_source> light = std::nullopt);
+    object(uid id, object_desc const& desc, f64 radius);
 
     static constexpr auto flying() -> bool { return false; }
 
@@ -233,10 +255,10 @@ struct beam_motion {
     i32      Forks {0};        // generations of forks left; a child gets one less
 };
 
-// a light shaft: static, or a segment that flies (see beam_motion)
-class beam final : public object_base {
+// a light shaft: static, or a segment that flies (see beam_motion). The cells its head flies through and what it runs into are reported to OnEnterCell and OnCollision, forks included.
+class beam final : public object_base, public collider {
 public:
-    beam(uid id, object_desc const& desc, light_beam const& look, uid owner, std::optional<beam_motion> motion = std::nullopt, std::optional<light_effect> effect = std::nullopt);
+    beam(uid id, object_desc const& desc, light_beam const& look, uid owner, std::optional<beam_motion> motion = std::nullopt);
 
     uid                         Owner {};
     light_beam                  Look;   // Start and End: offsets from the object's world position

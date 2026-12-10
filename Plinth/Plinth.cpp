@@ -6,7 +6,6 @@
 #include "Plinth.hpp"
 
 #include <algorithm>
-#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -17,7 +16,6 @@
 #include <memory>
 #include <optional>
 #include <span>
-#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -188,11 +186,6 @@ Plinth::Plinth(game& game)
     _player.update(0ms, *_level);
     _level->update(0ms, 0, 0, _player);
 
-    _level->Collisions.connect([&](auto const& ev) {
-        constexpr static std::array<std::string_view, 3> KINDS {"Wall", "Surface", "Object"};
-        _screenOverlay.show_message(std::format("{};{};{:.2f};{:.2f}", ev.back().Id, KINDS[static_cast<usize>(ev.back().By.Kind)], ev.back().At.X, ev.back().At.Y));
-    });
-
     rng                         rng;
     std::unordered_set<point_i> used;
     auto const                  find_empty {[&]() {
@@ -321,14 +314,14 @@ void Plinth::on_update(milliseconds deltaTime)
         }
 
         _frameTimer += deltaTime;
-        if (_frameTimer >= 50ms) {
+        if (_frameTimer >= 20ms) {
             auto img {window().copy_to_image()};
             _frames.push_back({.Image = img, .Duration = _frameTimer});
             _frameTimer = 0ms;
         }
-        if (_frames.size() == 200) {
+        if (_frames.size() == 400) {
             logger::Info("capture done. saving...");
-            _clipFtr = gfx::save_animation_async("clip.gif", _frames);
+            _clipFtr = gfx::save_animation_async("clip.png", _frames);
         }
     }
 }

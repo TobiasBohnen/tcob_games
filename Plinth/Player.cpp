@@ -15,6 +15,7 @@
 #include "LevelObject.hpp"
 #include "Lighting.hpp"
 #include "TextureCache.hpp"
+#include "Walls.hpp"
 
 void player::move(level const& lvl, f64 forwardAmount, f64 strafeAmount, f64 rotateAmount)
 {
@@ -122,7 +123,13 @@ void player::fire(level& level, bool alt)
                                    .Flicker     = 0.4,
                                    .FlickerRate = 10.0};
 
-        level.spawn_object<projectile>(desc, BALL_SIZE * BALL_SIZE, Direction * 10, uid {}, light, effect);
+        auto& ball {level.spawn_object<projectile>(desc, BALL_SIZE * BALL_SIZE, Direction * 10, uid {})};
+        ball.Light       = light;
+        ball.Effect      = effect;
+        ball.OnEnterCell = [](auto& lvl, point_i cell) {
+            auto const s {lvl.map().surface_at(cell)};
+            lvl.map().set_heights(cell, s.FloorZ + 0.02, s.CeilingZ - 0.02);
+        };
     } else {
         constexpr f64 FORWARD_OFFSET {0.4};
         constexpr f64 RIGHT_OFFSET {0.2};
@@ -137,15 +144,25 @@ void player::fire(level& level, bool alt)
                                    .Flicker     = 0.6,
                                    .FlickerRate = 18.0};
 
-        level.spawn_object<beam>({.Name     = "beam",
-                                  .Position = point3_d::Lift(start, EyeZ - 0.15)},
-                                 light_beam {.Radius = 0.02, .Color = colors::Blue, .LightRange = 0.5},
-                                 uid {},
-                                 beam_motion {.Direction  = point3_d::Lift(dir, 0.0),
-                                              .Length     = 10.5,
-                                              .Speed      = 20.0,
-                                              .ForkChance = 3.0,
-                                              .Forks      = 1},
-                                 effect);
+        auto& ray {level.spawn_object<beam>({.Name     = "beam",
+                                             .Position = point3_d::Lift(start, EyeZ - 0.15)},
+                                            light_beam {.Radius = 0.02, .Color = colors::Blue, .LightRange = 0.5},
+                                            uid {},
+                                            beam_motion {.Direction  = point3_d::Lift(dir, 0.0),
+                                                         .Length     = 10.5,
+                                                         .Speed      = 20.0,
+                                                         .ForkChance = 3.0,
+                                                         .Forks      = 1})};
+        ray.Effect      = effect;
+        ray.OnEnterCell = [](auto& lvl, point_i cell) {
+            auto const s {lvl.map().surface_at(cell)};
+            lvl.map().set_heights(cell, s.FloorZ - 0.02, s.CeilingZ + 0.02);
+        };
+        ray.OnCollision = [](auto& lvl, auto const& ev) {
+            floor_cell fc;
+            fc.Surface.CeilingTexture = 1;
+            fc.Surface.FloorTexture   = 2;
+            lvl.map().set_cell(ev.By.Cell, fc);
+        };
     }
 }

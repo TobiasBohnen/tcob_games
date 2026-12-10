@@ -44,6 +44,12 @@ enum class block_kind : u8 {
     Object   // another solid object
 };
 
+// what a move ran into and where: the cell of the wall, floor or ceiling in the way (outside the map at its edge)
+struct terrain_hit {
+    block_kind Kind {block_kind::Wall};
+    point_i    Cell {};
+};
+
 class map {
 public:
     map();
@@ -58,6 +64,7 @@ public:
     auto toggle_wall(point_i pos) -> bool;
 
     auto surface_at(point_i pos) const -> cell_surface;
+    auto set_heights(point_i pos, f64 floorZ, f64 ceilingZ) -> bool;
     auto slopes_at(point_i pos) const -> slopes;
 
     auto is_blocking_light(point_i pos) const -> bool;
@@ -66,7 +73,7 @@ public:
     auto mid_height_at(point_d pos) const -> f64;
     auto has_line_of_sight_from_surface(point_d surface, point_d light) const -> bool;
 
-    auto terrain_blocker(point_d from, point_d to, f64 radius, f64 height, f64 z, bool flying) const -> std::optional<block_kind>;
+    auto terrain_blocker(point_d from, point_d to, f64 radius, f64 height, f64 z, bool flying) const -> std::optional<terrain_hit>;
 
     auto get_visibility(point_i pos) const -> tile_visibility;
     void mark_visible(point_i pos);

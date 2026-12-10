@@ -6,6 +6,7 @@
 #include "LevelObject.hpp"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <cstdlib>
 #include <optional>
@@ -14,10 +15,12 @@
 #include <variant>
 #include <vector>
 
+#include "CellWalk.hpp"
 #include "Common.hpp"
 #include "Level.hpp"
 #include "Lighting.hpp"
 #include "Voxel.hpp"
+#include "Walls.hpp"
 
 ////////////////////////////////////////////////////////////
 
@@ -215,62 +218,76 @@ enemy::enemy(uid id, object_desc const& desc, f64 radius, bool flying, i32 healt
 {
 }
 
-projectile::projectile(uid id, object_desc const& desc, f64 radius, point_d direction, uid owner, std::optional<light_source> light, std::optional<light_effect> effect)
+projectile::projectile(uid id, object_desc const& desc, f64 radius, point_d direction, uid owner)
     : object_base {id, desc}
     , solid {.Radius = radius}
     , movable {.Direction = direction}
     , Owner {owner}
-    , Effect {std::move(effect)}
 {
-    Light = light;
 }
 
-pickup::pickup(uid id, object_desc const& desc, f64 radius, i32 item, std::optional<light_source> light)
+pickup::pickup(uid id, object_desc const& desc, f64 radius, i32 item)
     : object_base {id, desc}
     , solid {.Radius = radius}
     , Item {item}
 {
-    Light = light;
 }
 
-beam::beam(uid id, object_desc const& desc, light_beam const& look, uid owner, std::optional<beam_motion> motion, std::optional<light_effect> effect)
+beam::beam(uid id, object_desc const& desc, light_beam const& look, uid owner, std::optional<beam_motion> motion)
     : object_base {id, desc}
     , Owner {owner}
     , Look {look}
     , Motion {motion}
-    , Effect {std::move(effect)}
 {
 }
 
-object::object(uid id, object_desc const& desc, f64 radius, std::optional<light_source> light)
+object::object(uid id, object_desc const& desc, f64 radius)
     : object_base {id, desc}
     , solid {.Radius = radius}
 {
-    Light = light;
+}
+
+void collider::enter(level& lvl, point_i cell)
+{
+    if (cell == _lastCell) { return; }
+
+    // the wall at the edge of the map stops every object, so it is always inside
+    assert(map_grid::Size.contains(cell));
+
+    bool const started {_lastCell.has_value()};
+    _lastCell = cell;
+    if (started && OnEnterCell) { OnEnterCell(lvl, cell); }
+}
+
+void collider::collide(level& lvl, collision_event const& event) const
+{
+    if (OnCollision) {
+        lvl.defer([callback = OnCollision, event](level& l) { callback(l, event); });
+    }
 }
 
 ////////////////////////////////////////////////////////////
 
-// one step of an object that moves by itself; it reports the first thing it runs into, once
-static void MoveObject(level& lvl, object_base& base, solid const& body, movable& mover, bool flying, f64 dt)
+// one step of an object that moves by itself; it returns the first thing it runs into, once
+static auto MoveObject(level& lvl, object_base& base, solid const& body, movable& mover, bool flying, f64 dt) -> std::optional<collision_event>
 {
     auto const oldPos {base.position().xy()};
     auto const newPos {oldPos + (mover.Direction * dt)};
-    if (newPos == oldPos) { return; }
+    if (newPos == oldPos) { return std::nullopt; }
 
     auto const hit {lvl.find_blocker(oldPos, newPos, body.Radius, body.Height, base.center_z(), flying, base.id())};
     if (!hit) {
         mover.Blocked = false;
         base.set_xy(newPos);
         base.set_floor_z(flying ? 0.0 : lvl.floor_z_at(newPos));
-        return;
+        return std::nullopt;
     }
 
-    // reported once, when the object runs into something; it stays put until it moves again or the game removes it
-    if (!mover.Blocked) {
-        mover.Blocked = true;
-        lvl.report_collision({.Id = base.id(), .By = *hit, .At = oldPos});
-    }
+    // once, when the object runs into something; it stays put until it moves again or the game removes it
+    if (mover.Blocked) { return std::nullopt; }
+
+    mover.Blocked = true;
+    return collision_event {.Id = base.id(), .By = *hit, .At = oldPos};
 }
 
 static auto Seconds(milliseconds delta) -> f64 { return delta.count() / 1000; }
@@ -280,7 +297,8 @@ void enemy::update(level& lvl, milliseconds delta)
     age(delta);
     if (dead()) { return; }
 
-    MoveObject(lvl, *this, *this, *this, _flying, Seconds(delta));
+    if (auto const event {MoveObject(lvl, *this, *this, *this, _flying, Seconds(delta))}) { collide(lvl, *event); }
+    enter(lvl, WorldToCell(position().xy()));
 }
 
 void projectile::update(level& lvl, milliseconds delta)
@@ -290,7 +308,8 @@ void projectile::update(level& lvl, milliseconds delta)
 
     f64 const dt {Seconds(delta)};
     if (Effect) { Effect->Time += dt; }
-    MoveObject(lvl, *this, *this, *this, true, dt);
+    if (auto const event {MoveObject(lvl, *this, *this, *this, true, dt)}) { collide(lvl, *event); }
+    enter(lvl, WorldToCell(position().xy()));
 }
 
 void beam::update(level& lvl, milliseconds delta)
@@ -316,6 +335,7 @@ void beam::update(level& lvl, milliseconds delta)
     }};
 
     // the head flies until it runs into something
+    f64 const lastHead {Head};
     if (!Blocked) {
         f64 const next {Head + step};
         if (auto const hit {blocked_between(Head, next)}) {
@@ -331,12 +351,21 @@ void beam::update(level& lvl, milliseconds delta)
                 }
             }
 
-            lvl.report_collision({.Id = id(), .By = *hit, .At = (origin + (dir * free)).xy()});
+            collide(lvl, {.Id = id(), .By = *hit, .At = (origin + (dir * free)).xy()});
             Head    = free;
             Blocked = true;
         } else {
             Head = next;
         }
+    }
+
+    // the cells the head has flown through in this step
+    auto const from {(origin + (dir * lastHead)).xy()};
+    auto const to {(origin + (dir * Head)).xy()};
+    enter(lvl, WorldToCell(from));
+    if (auto const dist {(to - from).length()}; dist > 0.0) {
+        cell_walk walk {from, (to - from) / dist};
+        for (walk.advance(); walk.entry() < dist; walk.advance()) { enter(lvl, walk.cell()); }
     }
 
     // the tail trails the head by Length; once the head is stopped it catches up, and the beam is gone
@@ -368,7 +397,12 @@ void beam::update(level& lvl, milliseconds delta)
     childMotion.Forks     = motion.Forks - 1;
 
     // spawned once the update loop is done
-    lvl.defer([desc = std::move(childDesc), look = childLook, path = childMotion, owner = Owner, effect = Effect](level& l) { l.spawn_object<beam>(desc, look, owner, path, effect); });
+    lvl.defer([desc = std::move(childDesc), look = childLook, path = childMotion, owner = Owner, effect = Effect, onEnterCell = OnEnterCell, onCollision = OnCollision](level& l) {
+        auto& child {l.spawn_object<beam>(desc, look, owner, path)};
+        child.Effect      = effect;
+        child.OnEnterCell = onEnterCell;
+        child.OnCollision = onCollision;
+    });
 }
 
 ////////////////////////////////////////////////////////////

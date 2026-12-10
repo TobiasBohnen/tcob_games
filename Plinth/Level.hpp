@@ -22,6 +22,7 @@
 struct blocker {
     block_kind         Kind {block_kind::Wall};
     std::optional<uid> Object {}; // the object in the way, for block_kind::Object
+    point_i            Cell {};   // the cell of the wall, floor or ceiling in the way, or of the object; outside the map at its edge
 };
 
 struct collision_event {
@@ -38,7 +39,6 @@ struct occupancy_event {
 
 class level {
 public:
-    signal<std::vector<collision_event> const, level> Collisions;
     signal<std::vector<occupancy_event> const, level> Occupancies;
 
     void update(milliseconds deltaTime, i32 lightLosSamples, i32 maxLights, player const& player);
@@ -49,12 +49,10 @@ public:
     auto find_blocker(point_d from, point_d to, f64 radius, f64 height, f64 z, bool flying, uid ignore) const -> std::optional<blocker>;
     auto floor_z_at(point_d pos) const -> f64; // absolute height of the floor under a position
 
-    // for objects to use while they update: the collision is reported and the action is run once the update loop is done
-    void report_collision(collision_event const& event);
     void defer(std::function<void(level&)> action);
 
     template <typename T, typename... Args>
-    auto spawn_object(object_desc const& desc, Args&&... args) -> uid;
+    auto spawn_object(object_desc const& desc, Args&&... args) -> T&;
 
     auto find_object(uid id) -> level_object*;
 
@@ -85,17 +83,16 @@ private:
 
     std::vector<level_object>                _objects;
     uid                                      _nextId {0};
-    std::vector<collision_event>             _collisions;
     std::vector<std::function<void(level&)>> _deferred;
 
     milliseconds _time {};
 };
 
 template <typename T, typename... Args>
-inline auto level::spawn_object(object_desc const& desc, Args&&... args) -> uid
+inline auto level::spawn_object(object_desc const& desc, Args&&... args) -> T&
 {
     uid const id {_nextId++};
     auto&     created {_objects.emplace_back(std::in_place_type<T>, id, desc, std::forward<Args>(args)...)};
     set_floor_height(created);
-    return id;
+    return std::get<T>(created);
 }

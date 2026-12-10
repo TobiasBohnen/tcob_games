@@ -6,13 +6,10 @@
 #include "Level.hpp"
 
 #include <algorithm>
-#include <array>
-#include <cmath>
 #include <concepts>
-#include <cstdlib>
+#include <functional>
 #include <optional>
 #include <span>
-#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -62,11 +59,8 @@ void level::update(milliseconds deltaTime, i32 lightLosSamples, i32 maxLights, p
                    obj);
     }
 
-    // after the loop, so an object cannot add to the list it is being updated in
+    // after the loop, so an object cannot add to the list it is being updated in; an action can spawn or kill objects, whatever it kills is removed right below
     for (auto const& action : std::exchange(_deferred, {})) { action(*this); }
-
-    // a handler can spawn or kill objects; whatever it kills is removed right below
-    if (auto const collisions {std::exchange(_collisions, {})}; !collisions.empty()) { Collisions(collisions); }
 
     std::erase_if(_objects, [](level_object const& go) { return base_of(go).dead(); });
 
@@ -78,8 +72,6 @@ void level::update(milliseconds deltaTime, i32 lightLosSamples, i32 maxLights, p
 }
 
 void level::invalidate() { _lighting.invalidate(); }
-
-void level::report_collision(collision_event const& event) { _collisions.push_back(event); }
 
 void level::defer(std::function<void(level&)> action) { _deferred.push_back(std::move(action)); }
 
@@ -102,11 +94,11 @@ auto level::can_move_to(point_d from, point_d to, f64 radius, f64 height, f64 z,
 
 auto level::find_blocker(point_d from, point_d to, f64 radius, f64 height, f64 z, bool flying, uid ignore) const -> std::optional<blocker>
 {
-    if (auto const kind {_map.terrain_blocker(from, to, radius, height, z, flying)}) { return blocker {.Kind = *kind}; }
+    if (auto const kind {_map.terrain_blocker(from, to, radius, height, z, flying)}) { return blocker {.Kind = kind->Kind, .Cell = kind->Cell}; }
 
     // the first other solid object that the move runs into; voxel objects are tested against their actual voxels at height z
     auto const hitObject {std::ranges::find_if(_objects, [&](level_object const& go) { return base_of(go).id() != ignore && overlaps(go, from, to, radius, z); })};
-    if (hitObject != _objects.end()) { return blocker {.Kind = block_kind::Object, .Object = base_of(*hitObject).id()}; }
+    if (hitObject != _objects.end()) { return blocker {.Kind = block_kind::Object, .Object = base_of(*hitObject).id(), .Cell = WorldToCell(base_of(*hitObject).position().xy())}; }
 
     return std::nullopt;
 }

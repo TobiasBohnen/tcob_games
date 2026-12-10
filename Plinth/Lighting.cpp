@@ -111,7 +111,7 @@ static auto SightMask(map const& map, usize losSamples, point_i cell, point3_d c
     }};
 
     auto const used {std::span {samples}.first(losSamples)};
-    auto const sees {[&](point_d const& from) { return map.has_line_of_sight(point3_d {.X = from.X, .Y = from.Y, .Z = map.mid_height_at(from)}, lightPos); }};
+    auto const sees {[&](point_d const& from) { return map.has_line_of_sight({.X = from.X, .Y = from.Y, .Z = map.mid_height_at(from)}, lightPos); }};
 
     if (used.empty()) { return std::nullopt; }
     if (sees(used.front())) { return u16 {0xFFFF}; }
@@ -131,7 +131,7 @@ static auto IsBrightInCell(map const& map, light_source const& lt, light_params 
 {
     constexpr static f64 MIN_CELL_LIGHT {1.0 / 512.0}; // a light weaker than this, at the nearest point of a cell, is not worth listing for it
 
-    point_d const toLight {params.Position - point_d {cell.X + 0.5, cell.Y + 0.5}};
+    auto const toLight {params.Position - point_d {cell.X + 0.5, cell.Y + 0.5}};
 
     auto const slp {map.slopes_at(cell)};
     f64 const  lowZ {std::min({slp.Floor.TL, slp.Floor.TR, slp.Floor.BL, slp.Floor.BR})};
@@ -181,7 +181,7 @@ void lighting::add_lights_to_cells(map const& map, usize first, usize last)
 
     std::vector<light_sweep> sweeps(last - first);
     for (usize li {first}; li < last; ++li) {
-        point_d const xy {_lights[li].Position.xy()};
+        auto const xy {_lights[li].Position.xy()};
         if (!map_grid::Size.contains(WorldToCell(xy))) { continue; }
 
         f64 const radius {_lights[li].Range + CELL_DIAGONAL_HALF};
@@ -339,7 +339,7 @@ lit_surface::lit_surface(lighting const& owner, map const& map, light_viewer con
 {
     _resolved = true;
 
-    point_d const visibleFrom {seen_from(pos)};
+    auto const visibleFrom {seen_from(pos)};
     _glow = owner.glow_at(visibleFrom);
 
     for (auto const& entry : _entries) {
@@ -350,12 +350,12 @@ lit_surface::lit_surface(lighting const& owner, map const& map, light_viewer con
 // just outside the cell, on the way to the viewer
 static auto ViewerSide(point_d pos, point_d viewer) -> point_d
 {
-    point_d const diff {viewer - pos};
-    f64 const     dist {diff.length()};
+    auto const diff {viewer - pos};
+    f64 const  dist {diff.length()};
     if (dist < EPSILON) { return pos; }
 
-    point_d const dir {diff / dist};
-    f64 const     t {cell_walk {pos, dir}.exit() + SURFACE_LIGHT_BIAS};
+    auto const dir {diff / dist};
+    f64 const  t {cell_walk {pos, dir}.exit() + SURFACE_LIGHT_BIAS};
     return t < dist ? pos + (dir * t) : pos;
 }
 
@@ -419,7 +419,7 @@ auto lit_surface::at(point_d pos, f64 z, std::optional<point3_d> const& normal) 
         total += _glow;
         for (u32 index : _reaching) { add_light_contribution(_lighting._params[index], pos, z, normal, total); }
     } else {
-        point_d const visibleFrom {seen_from(pos)};
+        auto const visibleFrom {seen_from(pos)};
 
         total += _lighting.glow_at(visibleFrom); // emissive floors
 
