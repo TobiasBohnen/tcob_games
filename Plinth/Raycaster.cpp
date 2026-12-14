@@ -103,6 +103,13 @@ static auto IsSelfLit(cell_surface const& surface) -> bool { return surface.Floo
 
 ////////////////////////////////////////////////////////////
 
+// what the columns of one task find out about a cell, so that the next column that crosses it does not do it again
+struct cell_cache {
+    u8   Walls {0};          // WALL_* of the cells around it, once known
+    bool WallsKnown {false};
+    bool Checked {false};    // whether it was looked at for being seen
+};
+
 struct raycaster::column_hit {
     struct entry {
         point_i Cell;
@@ -121,6 +128,7 @@ struct raycaster::column_hit {
     i32      Bottom {};
 
     std::span<entry const> Crossed; // every cell the ray passed through, in order; the last one is the hit cell
+    std::span<cell_cache>  Cells;   // by cell, of the whole map
 
     auto point_at(f64 t) const -> point_d { return Origin + (RayDir * t); }
 
@@ -206,6 +214,8 @@ void raycaster::draw_columns(frame const& frame, i32 columnStart, i32 columnEnd)
     std::vector<column_hit::entry> crossed;
     crossed.reserve(static_cast<usize>(MAP_WIDTH) + MAP_HEIGHT + 2); // a ray cannot cross more cells than this
 
+    std::vector<cell_cache> cells(static_cast<usize>(MAP_WIDTH) * MAP_HEIGHT);
+
     for (isize x {columnStart}; x < columnEnd; x++) {
         auto const rayDir {ComputeCameraRayDir(x, _screenSize.Width, player)};
 
@@ -251,7 +261,8 @@ void raycaster::draw_columns(frame const& frame, i32 columnStart, i32 columnEnd)
                         .WallTop  = HeightAt(baseSlope.Ceiling, baseCell, hitPoint),
                         .Top      = 0,
                         .Bottom   = _screenSize.Height,
-                        .Crossed  = crossed};
+                        .Crossed  = crossed,
+                        .Cells    = cells};
 
         draw_floor_ceiling_column(frame, col);
         draw_wall_column(frame, col);
@@ -263,22 +274,22 @@ void raycaster::draw_surface_riser(frame const& frame, column_hit& col, bool isF
     auto const& map {frame.Level.map()};
     auto const& player {frame.Player};
     auto const& camera {frame.Camera};
-    auto const  surface {map.surface_at(cell)};
     auto const  prevSlopes {map.slopes_at(prevCell)};
     auto const  slopes {map.slopes_at(cell)};
-
-    i32 const texId {isFloor ? surface.FloorTexture : surface.CeilingTexture};
-    if (texId == SKY_TEXTURE) { return; }
-
-    u8 const* tex {_cache.texture(texId, 0)};
-    if (tex == nullptr) { return; }
 
     auto const edge {col.point_at(t)};
     f64 const  prevZ {HeightAt(isFloor ? prevSlopes.Floor : prevSlopes.Ceiling, prevCell, edge)};
     f64 const  hereZ {HeightAt(isFloor ? slopes.Floor : slopes.Ceiling, cell, edge)};
 
-    // Only draw faces turned toward the player: floor stepping up or ceiling stepping down.
+    // Only draw faces turned toward the player: floor stepping up or ceiling stepping down. Nearly every cell edge has none.
     if ((isFloor ? hereZ - prevZ : prevZ - hereZ) <= MIN_RISER_HEIGHT) { return; }
+
+    auto const surface {map.surface_at(cell)};
+    i32 const  texId {isFloor ? surface.FloorTexture : surface.CeilingTexture};
+    if (texId == SKY_TEXTURE) { return; }
+
+    u8 const* tex {_cache.texture(texId, 0)};
+    if (tex == nullptr) { return; }
 
     i32 const from {std::max(ClampedRow(camera, std::max(hereZ, prevZ), t, _screenSize.Height), col.Top)};
     i32 const to {std::min(ClampedRow(camera, std::min(hereZ, prevZ), t, _screenSize.Height), col.Bottom)};
@@ -391,7 +402,6 @@ void raycaster::draw_flat_surface(frame const& frame, column_hit& col, bool isFl
     for (i32 y {from}; y < to; ++y) {
         f64 const  t {solve_at_row(y)};
         auto const pos {col.point_at(t)};
-        f64 const  z {HeightAt(slope, cell, pos)};
 
         i32 const texX {WrapTexel(pos.X, WALL_SIZE.Width)};
         i32 const texY {WrapTexel(pos.Y, WALL_SIZE.Height)};
@@ -431,6 +441,7 @@ void raycaster::draw_flat_surface(frame const& frame, column_hit& col, bool isFl
         }
 
         if (isFloor && surface.FloorReflectivity > 0.0 && wallTexPtr != nullptr) {
+            f64 const z {HeightAt(slope, cell, pos)};
             f64 const mirrored {z - col.WallBase + ((player.EyeZ - z) * ((col.Hit.Distance / std::max(t, MIN_RAY_DIST)) - 1.0))};
             f64 const height {std::max(mirrored, 0.0)};
             if (height < std::min(REFLECTION_HEIGHT, col.WallTop - col.WallBase)) {
@@ -481,23 +492,34 @@ void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
             draw_surface_riser(frame, col, false, prevCell, cell, t0);
         }
 
+        auto& known {col.Cells[PixelIndex(MAP_WIDTH, cell.X, cell.Y)]};
+
         u32 walls {0};
         if (_quality.ContactShadows) {
-            auto const is_wall {[&](i32 ox, i32 oy) { return map.is_normal_wall({cell.X + ox, cell.Y + oy}); }};
-            if (is_wall(0, -1)) { walls |= WALL_N; }
-            if (is_wall(0, 1)) { walls |= WALL_S; }
-            if (is_wall(-1, 0)) { walls |= WALL_W; }
-            if (is_wall(1, 0)) { walls |= WALL_E; }
-            if (is_wall(-1, -1)) { walls |= WALL_NW; }
-            if (is_wall(1, -1)) { walls |= WALL_NE; }
-            if (is_wall(-1, 1)) { walls |= WALL_SW; }
-            if (is_wall(1, 1)) { walls |= WALL_SE; }
+            if (!known.WallsKnown) {
+                auto const is_wall {[&](i32 ox, i32 oy) { return map.is_normal_wall({cell.X + ox, cell.Y + oy}); }};
+                if (is_wall(0, -1)) { walls |= WALL_N; }
+                if (is_wall(0, 1)) { walls |= WALL_S; }
+                if (is_wall(-1, 0)) { walls |= WALL_W; }
+                if (is_wall(1, 0)) { walls |= WALL_E; }
+                if (is_wall(-1, -1)) { walls |= WALL_NW; }
+                if (is_wall(1, -1)) { walls |= WALL_NE; }
+                if (is_wall(-1, 1)) { walls |= WALL_SW; }
+                if (is_wall(1, 1)) { walls |= WALL_SE; }
+
+                known.Walls      = static_cast<u8>(walls);
+                known.WallsKnown = true;
+            }
+            walls = known.Walls;
         }
 
         draw_flat_surface(frame, col, true, cell, surface, t0, t1, walls);
         draw_flat_surface(frame, col, false, cell, surface, t0, t1, walls);
 
-        if (col.Bottom < bottomBefore || col.Top > topBefore) {
+        // whether the cell is lit does not depend on the column, so the first column to draw some of it tells for all of them
+        if ((col.Bottom < bottomBefore || col.Top > topBefore) && !known.Checked) {
+            known.Checked = true;
+
             point_d const center {cell.X + 0.5, cell.Y + 0.5};
             f64 const     midZ {(HeightAt(slopes.Floor, cell, center) + HeightAt(slopes.Ceiling, cell, center)) * 0.5};
             if (IsSelfLit(surface) || IsVisiblyLit(accumulate_light(frame, center, midZ, cell))) {
@@ -914,6 +936,7 @@ void raycaster::draw_motes(frame const& frame)
             }
 
             auto const slopes {map.slopes_at(cell)};
+            auto const lit {level.lighting().surface_in_cell(map, frame.Viewer, cell)};
 
             for (u32 i {0}; i < motes.Count; ++i) {
                 point_d const pos {cx + frac(HashUnit(cx, cy, i, 3) + (motes.Wind.X * t)) + (motes.Drift * std::sin((t * motes.DriftSpeed) + (HashUnit(cx, cy, i, 5) * TAU))),
@@ -937,7 +960,7 @@ void raycaster::draw_motes(frame const& frame)
                 i32 const left {sx - (widthPx / 2)};
                 if (left >= _screenSize.Width || left + widthPx <= 0 || sy - lengthPx >= _screenSize.Height || sy < 0) { continue; }
 
-                auto tint {accumulate_light(frame, pos, z, cell)};
+                auto tint {lit.at(pos, z)};
                 tint = tint.lerp(COLOR_WHITE, motes.Emissive);
                 if (!IsVisiblyLit(tint, MIN_LIGHT)) { continue; }
 

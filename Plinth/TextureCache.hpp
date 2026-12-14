@@ -7,7 +7,6 @@
 
 #include "Common.hpp"
 
-#include <unordered_map>
 #include <vector>
 
 ////////////////////////////////////////////////////////////
@@ -42,5 +41,5 @@ private:
 
     std::vector<u8> _textures;
 
-    std::unordered_map<i32, std::unordered_map<i32, texture_entry>> _directory {};
+    std::vector<std::vector<texture_entry>> _directory {}; // by texture id, then variant; a variant that was not loaded has no size
 };

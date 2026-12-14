@@ -7,19 +7,29 @@
 
 #include "Common.hpp"
 
+#include <cassert>
+
 auto texture_cache::get_entry(i32 idx, i32 variant) const -> texture_entry const&
 {
-    auto const& variants {_directory.at(idx)};
-    auto const  it {variants.find(variant)};
-    return it != variants.end() ? it->second : variants.at(0);
+    assert(idx >= 0 && static_cast<usize>(idx) < _directory.size());
+
+    auto const& variants {_directory[static_cast<usize>(idx)]};
+    if (variant > 0 && static_cast<usize>(variant) < variants.size() && variants[static_cast<usize>(variant)].Size.Width != 0) { return variants[static_cast<usize>(variant)]; }
+
+    return variants[0];
 }
 
 void texture_cache::load_image(i32 idx, i32 variant, string const& file)
 {
     auto img {*gfx::image::Load(file)};
 
-    _directory[idx][variant].Offset = _textures.size();
-    _directory[idx][variant].Size   = img.info().Size;
+    assert(idx >= 0 && variant >= 0);
+
+    if (static_cast<usize>(idx) >= _directory.size()) { _directory.resize(static_cast<usize>(idx) + 1); }
+    auto& variants {_directory[static_cast<usize>(idx)]};
+    if (static_cast<usize>(variant) >= variants.size()) { variants.resize(static_cast<usize>(variant) + 1); }
+
+    variants[static_cast<usize>(variant)] = {.Offset = _textures.size(), .Size = img.info().Size};
 
     _textures.append_range(gfx::filters::alpha_remover {}(img).data());
 }
