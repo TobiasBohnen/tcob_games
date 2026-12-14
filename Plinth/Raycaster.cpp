@@ -385,12 +385,18 @@ void raycaster::draw_flat_surface(frame const& frame, column_hit& col, bool isFl
         f64 const t1 {(-term - sqrtDisc) / (2.0 * a)};
         f64 const t2 {(-term + sqrtDisc) / (2.0 * a)};
 
-        auto const gap {[&](f64 r) { return std::max({tIn - r, r - tOut, 0.0}); }};
+        auto const gap {[&](f64 r) { return std::max(std::max(tIn - r, r - tOut), 0.0); }};
         return std::clamp(gap(t1) <= gap(t2) ? t1 : t2, tIn, tOut);
     }};
 
+    i32 sampledRow {-1}; // the row the light was last worked out for, and where its ray meets the surface: the drawing loop reaches that row next
+    f64 sampledT {0.0};
+
     auto const light_at_row {[&](i32 y) {
-        auto const pos {col.point_at(solve_at_row(y))};
+        sampledRow = y;
+        sampledT   = solve_at_row(y);
+
+        auto const pos {col.point_at(sampledT)};
         return lit.at(pos, HeightAt(slope, cell, pos));
     }};
 
@@ -400,13 +406,12 @@ void raycaster::draw_flat_surface(frame const& frame, column_hit& col, bool isFl
 
     light_ramp ramp {from, to - 1, LIGHT_ROW_STEP};
     for (i32 y {from}; y < to; ++y) {
-        f64 const  t {solve_at_row(y)};
+        auto const light {ramp.at(y, light_at_row)};
+        f64 const  t {y == sampledRow ? sampledT : solve_at_row(y)};
         auto const pos {col.point_at(t)};
 
-        i32 const texX {WrapTexel(pos.X, WALL_SIZE.Width)};
-        i32 const texY {WrapTexel(pos.Y, WALL_SIZE.Height)};
-
-        auto const  light {ramp.at(y, light_at_row)};
+        i32 const   texX {WrapTexel(pos.X, WALL_SIZE.Width)};
+        i32 const   texY {WrapTexel(pos.Y, WALL_SIZE.Height)};
         usize const pxIdx {PixelIndex(_screenSize.Width, col.X, y)};
 
         draw_texel(frame, {.Column = col.X, .Row = y, .Texture = tex, .Offset = TexelOffset(texX, texY, WALL_SIZE.Width), .WorldPos = pos, .Light = light, .Glow = selfLit ? surface.FloorEmissive : 0.0, .GlowColor = glowColor});

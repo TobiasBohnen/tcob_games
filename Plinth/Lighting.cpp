@@ -134,9 +134,9 @@ static auto IsBrightInCell(map const& map, light_source const& lt, light_params 
     auto const toLight {params.Position - point_d {cell.X + 0.5, cell.Y + 0.5}};
 
     auto const slp {map.slopes_at(cell)};
-    f64 const  lowZ {std::min({slp.Floor.TL, slp.Floor.TR, slp.Floor.BL, slp.Floor.BR})};
-    f64 const  highZ {std::max({slp.Ceiling.TL, slp.Ceiling.TR, slp.Ceiling.BL, slp.Ceiling.BR})};
-    f64 const  dz {std::max({lowZ - lt.Position.Z, lt.Position.Z - highZ, 0.0})};
+    f64 const  lowZ {std::min(std::min(slp.Floor.TL, slp.Floor.TR), std::min(slp.Floor.BL, slp.Floor.BR))};
+    f64 const  highZ {std::max(std::max(slp.Ceiling.TL, slp.Ceiling.TR), std::max(slp.Ceiling.BL, slp.Ceiling.BR))};
+    f64 const  dz {std::max(std::max(lowZ - lt.Position.Z, lt.Position.Z - highZ), 0.0)};
 
     f64 const nearX {std::max(std::abs(toLight.X) - 0.5, 0.0)};
     f64 const nearY {std::max(std::abs(toLight.Y) - 0.5, 0.0)};
@@ -145,7 +145,7 @@ static auto IsBrightInCell(map const& map, light_source const& lt, light_params 
 
     f64 const ratio {nearSq * params.InvRangeSq};
     f64 const envelope {1.0 - (ratio * ratio)};
-    f64 const strength {envelope * envelope / std::max(nearSq, 0.01) * std::max({params.R, params.G, params.B})};
+    f64 const strength {envelope * envelope / std::max(nearSq, 0.01) * std::max(params.R, std::max(params.G, params.B))};
     return strength >= MIN_CELL_LIGHT;
 }
 

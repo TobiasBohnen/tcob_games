@@ -74,10 +74,10 @@ inline auto MakeViewer(point_d pos, f64 eyeZ, f64 range, f64 intensity) -> light
 inline constexpr f64 SEEN_MIN_LIGHT {0.02}; // a surface lit dimmer than this (brightest channel) does not count as seen
 
 // how brightly a surface is lit, 0..1: the light is tone mapped and rarely gets past 0.5, so that counts as fully lit
-inline auto LightLevel(color_d light) -> f64 { return std::min(std::max({light.R, light.G, light.B}) * 2.0, 1.0); }
+inline auto LightLevel(color_d light) -> f64 { return std::min(std::max(light.R, std::max(light.G, light.B)) * 2.0, 1.0); }
 
 // whether a surface lit with this tint is bright enough to be made out on screen
-inline auto IsVisiblyLit(color_d tint, f64 minLight = SEEN_MIN_LIGHT) -> bool { return std::max({tint.R, tint.G, tint.B}) >= minLight; }
+inline auto IsVisiblyLit(color_d tint, f64 minLight = SEEN_MIN_LIGHT) -> bool { return std::max(tint.R, std::max(tint.G, tint.B)) >= minLight; }
 
 // how much of a shade that walls cast on a surface (contact shadows, corners; 0..1) is left where the surface is lit like this: under a bright light it is weaker
 inline auto OcclusionShade(f64 shade, color_d light) -> f64

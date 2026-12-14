@@ -465,6 +465,9 @@ void Plinth::on_key_down(input::keyboard::event const& ev)
     case input::scan_code::BACKSPACE: {
         parent().pop_current_scene();
     } break;
+    case input::scan_code::F9: {
+        locate_service<gfx::render_system>().statistics().reset();
+    } break;
     case input::scan_code::F11: {
         auto const fileName {[]() {
             for (i32 i {0};; ++i) {
