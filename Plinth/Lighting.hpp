@@ -196,6 +196,6 @@ private:
     std::span<cell_light const> _entries; // the lights listed for the cell
 
     bool             _resolved {false};
-    std::vector<u32> _reaching {}; // indices into the light list, once resolved
+    std::vector<u32> _reaching {};        // indices into the light list, once resolved
     color_d          _glow {};
 };
