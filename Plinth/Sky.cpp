@@ -55,19 +55,19 @@ void sky::update(milliseconds time)
     }
 }
 
-auto sky::pixel(shade_view const& view, i32 skyY, point_d const& rayDir) const -> u32
+auto sky::pixel(sky_context const& ctx, i32 skyY, point_d const& rayDir) const -> u32
 {
     static constexpr point3_d WorldUp {.Z = 1.0};
 
     // two octaves of noise: the shape octave and a detail octave at twice the frequency
-    auto const noise {[&view](f64 x, f64 y) -> f64 { return (*view.Noise)({static_cast<f32>(x), static_cast<f32>(y)}); }};
+    auto const noise {[&ctx](f64 x, f64 y) -> f64 { return (*ctx.Noise)({static_cast<f32>(x), static_cast<f32>(y)}); }};
     auto const detail {[&](f64 x, f64 y) -> f64 { return noise((x * 2.0) + 7.31, (y * 2.0) + 3.17); }};
 
     auto const& fr {_frame};
     auto const& cfg {_settings};
 
     // view direction; the horizon is the unbobbed screen center
-    f64 const  zRow {((view.ScreenHeight / 2.0) - skyY) / view.ProjPlaneDist};
+    f64 const  zRow {((ctx.ScreenHeight / 2.0) - skyY) / ctx.ProjPlaneDist};
     auto const dir {point3_d::Lift(rayDir, zRow).normalized()};
 
     // gradient
@@ -89,7 +89,7 @@ auto sky::pixel(shade_view const& view, i32 skyY, point_d const& rayDir) const -
     // stars: cells of StarSize screen pixels in (azimuth, sin elevation)
     if (fr.Stars) {
         f64 const azimuth {std::atan2(rayDir.Y, rayDir.X)};
-        f64 const cellsPerUnit {view.ProjPlaneDist / std::max(cfg.StarSize, 1.0)};
+        f64 const cellsPerUnit {ctx.ProjPlaneDist / std::max(cfg.StarSize, 1.0)};
         f64 const size {std::min(cfg.StarSize, 1.0)};
         i32 const gx {static_cast<i32>(std::floor((azimuth + std::numbers::pi) * cellsPerUnit))};
         i32 const gy {static_cast<i32>(std::floor(dir.Z * cellsPerUnit))};

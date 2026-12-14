@@ -156,7 +156,7 @@ auto voxel_grid::corners() const -> std::array<point3_d, 8>
 }
 
 // the two axes that span a face, by the axis of its normal
-constexpr static std::array<std::array<i32, 2>, 3> FACE_AXES {{{1, 2}, {0, 2}, {0, 1}}};
+constexpr static std::array<std::array<usize, 2>, 3> FACE_AXES {{{1, 2}, {0, 2}, {0, 1}}};
 
 auto voxel_grid::face_ao(voxel_ray_hit const& hit, point3_d const& localHitPos) const -> f64
 {
@@ -172,8 +172,8 @@ auto voxel_grid::face_ao(voxel_ray_hit const& hit, point3_d const& localHitPos) 
     i32 const ao01 {corner_ao(layer, hit.FaceAxis, -1, +1)};
     i32 const ao11 {corner_ao(layer, hit.FaceAxis, +1, +1)};
 
-    f64 const fu {std::clamp(local[static_cast<usize>(ua)] - cell[static_cast<usize>(ua)], 0.0, 1.0)};
-    f64 const fv {std::clamp(local[static_cast<usize>(va)] - cell[static_cast<usize>(va)], 0.0, 1.0)};
+    f64 const fu {std::clamp(local[ua] - cell[ua], 0.0, 1.0)};
+    f64 const fv {std::clamp(local[va] - cell[va], 0.0, 1.0)};
 
     f64 const aoInterp {(ao00 * (1.0 - fu) * (1.0 - fv)) + (ao10 * fu * (1.0 - fv)) + (ao01 * (1.0 - fu) * fv) + (ao11 * fu * fv)};
     return aoInterp / 3.0;
@@ -186,16 +186,16 @@ auto voxel_grid::corner_ao(std::array<i32, 3> const& layer, i32 faceAxis, i32 cu
     // whether the voxel in front of the face, shifted by du and dv along the face, is filled
     auto const filled {[&](i32 du, i32 dv) {
         auto p {layer};
-        p[static_cast<usize>(ua)] += du;
-        p[static_cast<usize>(va)] += dv;
+        p[ua] += du;
+        p[va] += dv;
         return occupied(p[0], p[1], p[2]);
     }};
 
     bool const side1 {filled(cu, 0)};
     bool const side2 {filled(0, cv)};
-    bool const corner {filled(cu, cv)};
-
     if (side1 && side2) { return 0; }
+
+    bool const corner {filled(cu, cv)};
     return 3 - (static_cast<i32>(side1) + static_cast<i32>(side2) + static_cast<i32>(corner));
 }
 

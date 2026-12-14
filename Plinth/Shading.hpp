@@ -11,19 +11,6 @@
 
 ////////////////////////////////////////////////////////////
 
-// what the procedural backdrops (sky, ground) need to know about the camera and the screen
-struct shade_view {
-    procgen::value_noise const* Noise {nullptr};
-
-    f64     ProjPlaneDist {1.0};
-    i32     ScreenHeight {0};
-    point_d Position {};
-    f64     EyeZ {0.0};
-    f64     Time {0.0}; // seconds
-};
-
-////////////////////////////////////////////////////////////
-
 inline auto ApplyTint(u8 r, u8 g, u8 b, color_d tint) -> u32
 {
     u8 const tr {static_cast<u8>(std::min(r * tint.R, 255.0))};

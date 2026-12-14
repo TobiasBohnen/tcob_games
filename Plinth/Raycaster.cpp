@@ -25,6 +25,7 @@
 #include "Player.hpp"
 #include "Quality.hpp"
 #include "Shading.hpp"
+#include "Sky.hpp"
 #include "TextureCache.hpp"
 #include "Voxel.hpp"
 #include "Walls.hpp"
@@ -105,9 +106,9 @@ static auto IsSelfLit(cell_surface const& surface) -> bool { return surface.Floo
 
 // what the columns of one task find out about a cell, so that the next column that crosses it does not do it again
 struct cell_cache {
-    u8   Walls {0};          // WALL_* of the cells around it, once known
+    u8   Walls {0};       // WALL_* of the cells around it, once known
     bool WallsKnown {false};
-    bool Checked {false};    // whether it was looked at for being seen
+    bool Checked {false}; // whether it was looked at for being seen
 };
 
 struct raycaster::column_hit {
@@ -338,14 +339,11 @@ void raycaster::draw_flat_surface(frame const& frame, column_hit& col, bool isFl
     u32* screenBuf {_screen.data()};
 
     if (!isFloor && surface.CeilingTexture == SKY_TEXTURE) {
-        shade_view const view {.Noise         = &_noise,
+        sky_context const ctx {.Noise         = &_noise,
                                .ProjPlaneDist = _projPlaneDist,
-                               .ScreenHeight  = _screenSize.Height,
-                               .Position      = player.Position,
-                               .EyeZ          = player.EyeZ,
-                               .Time          = frame.Level.time().count() / 1000.0};
+                               .ScreenHeight  = _screenSize.Height};
         for (i32 y {from}; y < to; ++y) {
-            screenBuf[PixelIndex(_screenSize.Width, col.X, y)] = frame.Level.sky().pixel(view, y, col.RayDir);
+            screenBuf[PixelIndex(_screenSize.Width, col.X, y)] = frame.Level.sky().pixel(ctx, y, col.RayDir);
         }
         col.Top = std::max(col.Top, to);
         return;

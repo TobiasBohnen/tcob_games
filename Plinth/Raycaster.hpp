@@ -27,7 +27,6 @@ public:
 
     void set_quality(quality_settings const& quality, f64 projPlaneDist);
 
-    // the voxel objects that were drawn by the last draw
     auto targets() const -> std::span<screen_target const> { return _targets; }
 
 private:
@@ -41,7 +40,6 @@ private:
 
     struct column_hit;
 
-    // a texel of a surface and the light it gets, ready to be drawn
     struct lit_texel {
         isize     Column {};
         isize     Row {};

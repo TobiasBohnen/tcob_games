@@ -9,7 +9,12 @@
 
 #include <vector>
 
-#include "Shading.hpp"
+struct sky_context {
+    procgen::value_noise const* Noise {nullptr};
+
+    f64 ProjPlaneDist {1.0};
+    i32 ScreenHeight {0};
+};
 
 // what `update` derives from the settings for the current time; `pixel` reads the rest from the settings
 struct sky_body_frame {
@@ -80,7 +85,7 @@ public:
     void set(sky_settings const& settings);
     void update(milliseconds time);
 
-    auto pixel(shade_view const& view, i32 skyY, point_d const& rayDir) const -> u32;
+    auto pixel(sky_context const& ctx, i32 skyY, point_d const& rayDir) const -> u32;
 
 private:
     sky_settings _settings;
