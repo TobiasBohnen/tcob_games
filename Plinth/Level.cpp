@@ -68,7 +68,7 @@ void level::update(milliseconds deltaTime, i32 lightLosSamples, i32 maxLights, p
     std::vector<light_source> movingLights;
     for (auto const& obj : _objects) { collect_lights(obj, fixedLights, movingLights); }
 
-    _lighting.update(_map, std::move(fixedLights), std::move(movingLights), static_cast<usize>(lightLosSamples), static_cast<usize>(maxLights), player.Position);
+    _lighting.update(_map, std::move(fixedLights), std::move(movingLights), static_cast<usize>(lightLosSamples), static_cast<usize>(maxLights), player.Position, _sky.light());
 }
 
 void level::invalidate() { _lighting.invalidate(); }

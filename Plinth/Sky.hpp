@@ -34,6 +34,7 @@ struct sky_frame {
     bool     Stars {};
     color_d  Zenith;
     color_d  Horizon;
+    color_d  Light;
 
     std::vector<sky_body_frame> Bodies; // one per body of the settings
 };
@@ -76,6 +77,8 @@ struct sky_settings {
     color_d DuskColor {.R = 1.0, .G = 0.45, .B = 0.2};
     color_d SunColor {.R = 1.0, .G = 0.95, .B = 0.8};
 
+    f64 LightStrength {2.5}; // how strongly the sky lights the cells under it; the brighter the sky, the more. 0 = not at all
+
     std::vector<sky_body> Bodies {};
 };
 
@@ -86,6 +89,7 @@ public:
     void update(milliseconds time);
 
     auto pixel(sky_context const& ctx, i32 skyY, point_d const& rayDir) const -> u32;
+    auto light() const -> color_d;
 
 private:
     sky_settings _settings;

@@ -136,7 +136,7 @@ class lighting {
 public:
     lighting();
 
-    void update(map const& map, std::vector<light_source> staticLights, std::vector<light_source> movingLights, usize losSamples, usize maxLights, point_d viewer);
+    void update(map const& map, std::vector<light_source> staticLights, std::vector<light_source> movingLights, usize losSamples, usize maxLights, point_d viewer, color_d skyLight);
     void invalidate();
 
     auto surface_in_cell(map const& map, light_viewer const& viewer, point_i cell) const -> lit_surface;
@@ -153,15 +153,18 @@ private:
     void rebuild_cells(map const& map, bool moving);
     void add_lights_to_cells(map const& map, usize first, usize last);
     void rebuild_glow(map const& map);
+    void rebuild_sky_exposure(map const& map);
 
     std::vector<u8>                      _blocked;
     std::vector<color_d>                 _glow;
+    std::vector<f64>                     _skyExposure;
     std::vector<light_source>            _lights;
     std::vector<light_source>            _staticLights;
     std::vector<light_source>            _movingLights;
     std::vector<light_params>            _params;
     std::vector<std::vector<cell_light>> _cellLights;
     std::vector<usize>                   _staticSizes;
+    color_d                              _skyLight {};
     usize                                _losSamples {0};
     bool                                 _dirty {true};
 

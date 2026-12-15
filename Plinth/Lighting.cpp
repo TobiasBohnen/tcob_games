@@ -57,11 +57,14 @@ static void KeepNearest(std::vector<light_source>& lights, usize limit, point_d 
     lights = std::move(kept);
 }
 
-void lighting::update(map const& map, std::vector<light_source> staticLights, std::vector<light_source> movingLights, usize losSamples, usize maxLights, point_d viewer)
+void lighting::update(map const& map, std::vector<light_source> staticLights, std::vector<light_source> movingLights, usize losSamples, usize maxLights, point_d viewer, color_d skyLight)
 {
+    _skyLight = skyLight;
+
     if (_dirty) {
         rebuild_blocking(map);
-        rebuild_glow(map); // the emissive floors only change with the level
+        rebuild_glow(map);
+        rebuild_sky_exposure(map);
     }
 
     // over the limit the static lights, which the level is made of, stay and the moving ones are cut down to what is left
@@ -237,7 +240,9 @@ static constexpr f64 GLOW_INTENSITY {0.6}; // how strongly an emissive floor lig
 
 auto lighting::glow_at(point_d pos) const -> color_d
 {
-    if (_glow.empty()) { return {}; }
+    bool const hasGlow {!_glow.empty()};
+    bool const hasSky {!_skyExposure.empty()};
+    if (!hasGlow && !hasSky) { return {}; }
 
     f64 const u {pos.X - 0.5};
     f64 const v {pos.Y - 0.5};
@@ -254,12 +259,15 @@ auto lighting::glow_at(point_d pos) const -> color_d
     i32 const  ownY {fy < 0.5 ? y0 : y0 + 1};
 
     color_d    sum {};
+    f64        skySum {0.0};
     f64        weights {0.0};
     auto const add {[&](i32 x, i32 y, f64 weight) {
         if (!open(x, y)) { return; }
         if (x != ownX && y != ownY && !(open(x, ownY) && open(ownX, y))) { return; }
 
-        sum += _glow[PixelIndex(MAP_WIDTH, x, y)] * weight;
+        usize const index {PixelIndex(MAP_WIDTH, x, y)};
+        if (hasGlow) { sum += _glow[index] * weight; }
+        if (hasSky) { skySum += _skyExposure[index] * weight; }
         weights += weight;
     }};
     add(x0, y0, (1.0 - fx) * (1.0 - fy));
@@ -267,7 +275,7 @@ auto lighting::glow_at(point_d pos) const -> color_d
     add(x0, y0 + 1, (1.0 - fx) * fy);
     add(x0 + 1, y0 + 1, fx * fy);
 
-    return weights > EPSILON ? sum * (1.0 / weights) : color_d {};
+    return weights > EPSILON ? (sum + (_skyLight * skySum)) * (1.0 / weights) : color_d {};
 }
 
 void lighting::rebuild_blocking(map const& map)
@@ -321,6 +329,78 @@ void lighting::rebuild_glow(map const& map)
     }
 
     if (!any) { _glow.clear(); } // glow_at has nothing to do then
+}
+
+////////////////////////////////////////////////////////////
+
+static constexpr f64 SKY_LIGHT_RANGE {4.0}; // how far the light of the open sky reaches in under a roof, in cells
+
+// The sky exposure: open cells whose ceiling is the sky are fully exposed. They spread it over the open cells around them that they can see,
+// with a smooth falloff. Only the edge of the sky does, the cells further in have nothing to give that the edge does not. The sky light of
+// the current time is applied by `glow_at`, so the exposure only changes with the level.
+void lighting::rebuild_sky_exposure(map const& map)
+{
+    usize const cellCount {static_cast<usize>(MAP_WIDTH) * MAP_HEIGHT};
+
+    std::vector<u8> underSky(cellCount, 0);
+    bool            any {false};
+    for (i32 cy {0}; cy < MAP_HEIGHT; ++cy) {
+        for (i32 cx {0}; cx < MAP_WIDTH; ++cx) {
+            usize const index {PixelIndex(MAP_WIDTH, cx, cy)};
+            if (_blocked[index] == 0 && map.surface_at({cx, cy}).CeilingTexture == SKY_TEXTURE) {
+                underSky[index] = 1;
+                any             = true;
+            }
+        }
+    }
+
+    if (!any) { // glow_at has nothing to do then
+        _skyExposure.clear();
+        return;
+    }
+
+    _skyExposure.assign(cellCount, 0.0);
+    for (usize i {0}; i < cellCount; ++i) {
+        if (underSky[i] != 0) { _skyExposure[i] = 1.0; }
+    }
+
+    auto const covered {[&](point_i cell) {
+        if (!map_grid::Size.contains(cell)) { return false; }
+
+        usize const index {PixelIndex(MAP_WIDTH, cell.X, cell.Y)};
+        return _blocked[index] == 0 && underSky[index] == 0;
+    }};
+
+    f64 const rangeSq {SKY_LIGHT_RANGE * SKY_LIGHT_RANGE};
+    i32 const reach {static_cast<i32>(std::ceil(SKY_LIGHT_RANGE))};
+
+    for (i32 cy {0}; cy < MAP_HEIGHT; ++cy) {
+        for (i32 cx {0}; cx < MAP_WIDTH; ++cx) {
+            if (underSky[PixelIndex(MAP_WIDTH, cx, cy)] == 0) { continue; }
+
+            bool edge {false};
+            for (i32 dy {-1}; dy <= 1; ++dy) {
+                for (i32 dx {-1}; dx <= 1; ++dx) { edge = edge || covered({cx + dx, cy + dy}); }
+            }
+            if (!edge) { continue; }
+
+            for (i32 dy {-reach}; dy <= reach; ++dy) {
+                for (i32 dx {-reach}; dx <= reach; ++dx) {
+                    point_i const cell {cx + dx, cy + dy};
+                    if (!covered(cell)) { continue; }
+
+                    f64 const distSq {static_cast<f64>((dx * dx) + (dy * dy))};
+                    if (distSq >= rangeSq) { continue; }
+                    if (!map.has_line_of_sight(point_d {cx + 0.5, cy + 0.5}, point_d {cell.X + 0.5, cell.Y + 0.5})) { continue; }
+
+                    f64 const falloff {1.0 - (distSq / rangeSq)};
+                    f64 const given {falloff * falloff};
+                    f64&      exposure {_skyExposure[PixelIndex(MAP_WIDTH, cell.X, cell.Y)]};
+                    exposure += given - (exposure * given); // several edge cells add up without ever passing 1
+                }
+            }
+        }
+    }
 }
 
 ////////////////////////////////////////////////////////////

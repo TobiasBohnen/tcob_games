@@ -48,12 +48,18 @@ void sky::update(milliseconds time)
     _frame.Zenith  = sky.NightZenith.lerp(sky.DayZenith, _frame.Day);
     _frame.Horizon = sky.NightHorizon.lerp(sky.DayHorizon, _frame.Day);
 
+    auto const average {_frame.Horizon.lerp(_frame.Zenith, 0.5)};
+    f64 const  brightness {std::min((0.2126 * average.R) + (0.7152 * average.G) + (0.0722 * average.B), 1.0)};
+    _frame.Light = average * (brightness * sky.LightStrength);
+
     _frame.Bodies.clear();
     for (auto const& body : sky.Bodies) {
         auto const dir {direction(body.Azimuth + (body.OrbitSpeed * t), body.Elevation)};
         _frame.Bodies.push_back({.Dir = dir, .CosR = body.Radius.cos(), .SinR = body.Radius.sin(), .SunDot = dir.dot(_frame.Sun)});
     }
 }
+
+auto sky::light() const -> color_d { return _frame.Light; }
 
 auto sky::pixel(sky_context const& ctx, i32 skyY, point_d const& rayDir) const -> u32
 {

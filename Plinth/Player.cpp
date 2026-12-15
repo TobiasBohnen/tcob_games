@@ -162,7 +162,9 @@ void player::fire(level& level, bool alt)
             floor_cell fc;
             fc.Surface.CeilingTexture = 1;
             fc.Surface.FloorTexture   = 2;
-            lvl.map().set_cell(ev.By.Cell, fc);
+            if (map_grid::Size.contains(ev.By.Cell)) {
+                lvl.map().set_cell(ev.By.Cell, fc);
+            }
         };
     }
 }
