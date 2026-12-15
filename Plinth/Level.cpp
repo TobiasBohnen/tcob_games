@@ -49,7 +49,6 @@ void level::update(milliseconds deltaTime, i32 lightLosSamples, i32 maxLights, p
     if (!occupancies.empty()) { Occupancies(occupancies); }
 
     _map.update(dt);
-    if (_map.light_changed()) { _lighting.invalidate(); }
 
     for (auto& obj : _objects) {
         std::visit([&](auto& x) {
@@ -63,6 +62,9 @@ void level::update(milliseconds deltaTime, i32 lightLosSamples, i32 maxLights, p
     for (auto const& action : std::exchange(_deferred, {})) { action(*this); }
 
     std::erase_if(_objects, [](level_object const& go) { return base_of(go).dead(); });
+
+    _map.prepare_slopes();
+    if (_map.light_changed()) { _lighting.invalidate(); }
 
     std::vector<light_source> fixedLights;
     std::vector<light_source> movingLights;

@@ -160,7 +160,7 @@ void player::fire(level& level, bool alt)
         };
         ray.OnCollision = [](auto& lvl, auto const& ev) {
             floor_cell fc;
-            fc.Surface.CeilingTexture = 1;
+            fc.Surface.CeilingTexture = SKY_TEXTURE;
             fc.Surface.FloorTexture   = 2;
             if (map_grid::Size.contains(ev.By.Cell)) {
                 lvl.map().set_cell(ev.By.Cell, fc);

@@ -57,6 +57,7 @@ public:
     void update(f64 dt);
 
     auto light_changed() -> bool;
+    void prepare_slopes();
 
     auto get_cell(point_i pos) const -> cell const&;
     auto is_normal_wall(point_i pos) const -> bool;
@@ -80,7 +81,6 @@ public:
     void reveal_map();
 
 private:
-    void prepare_slopes();
     auto line_of_sight(point_d from, point_d to, std::optional<std::pair<f64, f64>> heights) const -> bool;
 
     map_grid                                            _cells;
