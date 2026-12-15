@@ -123,6 +123,7 @@ struct raycaster::column_hit {
     wall_hit Hit;
     point_i  Cell;                  // cell that was hit
     point_i  ToOpen;                // offset from Cell to the open cell the ray came from; zero when the hit is in the player's own cell
+    bool     Void {false};          // the ray left the map: Hit is the map edge, not a wall
     f64      WallBase {};           // world z of the bottom of the wall
     f64      WallTop {};            // world z of the top of the wall
     i32      Top {};                // rows [Top, Bottom) are still undrawn; the spans shrink this window, the wall fills what is left
@@ -238,9 +239,10 @@ void raycaster::draw_columns(frame const& frame, i32 columnStart, i32 columnEnd)
             if (!map_grid::Size.contains(walk.cell())) { break; }
         }
 
-        if (!hitResult) {
-            _wallDepthBuffer[x] = INFINITE_DIST;
-            continue;
+        bool const leftMap {!hitResult};
+        if (leftMap) {
+            hitResult           = wall_hit {};
+            hitResult->Distance = walk.entry();
         }
 
         _wallDepthBuffer[x] = hitResult->Distance;
@@ -248,7 +250,7 @@ void raycaster::draw_columns(frame const& frame, i32 columnStart, i32 columnEnd)
         bool const hitInPlayerCell {crossed.size() == 1};
         auto const prevCell {hitInPlayerCell ? walk.cell() : crossed[crossed.size() - 2].Cell}; // open cell the ray came from
         bool const recessed {hitInPlayerCell || ((hitResult->Distance - crossed.back().Dist) > EPSILON)};
-        auto const baseCell {recessed ? walk.cell() : prevCell};
+        auto const baseCell {leftMap ? crossed.back().Cell : (recessed ? walk.cell() : prevCell)};
         auto const baseSlope {map.slopes_at(baseCell)};
         auto const hitPoint {player.Position + (rayDir * hitResult->Distance)};
 
@@ -256,8 +258,9 @@ void raycaster::draw_columns(frame const& frame, i32 columnStart, i32 columnEnd)
                         .Origin   = player.Position,
                         .RayDir   = rayDir,
                         .Hit      = *hitResult,
-                        .Cell     = walk.cell(),
+                        .Cell     = leftMap ? crossed.back().Cell : walk.cell(),
                         .ToOpen   = walk.dir_to_previous(),
+                        .Void     = leftMap,
                         .WallBase = HeightAt(baseSlope.Floor, baseCell, hitPoint),
                         .WallTop  = HeightAt(baseSlope.Ceiling, baseCell, hitPoint),
                         .Top      = 0,
@@ -400,7 +403,7 @@ void raycaster::draw_flat_surface(frame const& frame, column_hit& col, bool isFl
 
     bool const selfLit {isFloor && IsSelfLit(surface)};
     auto const glowColor {ToColorD(surface.FloorGlowColor)};
-    u8 const*  wallTexPtr {isFloor && surface.FloorReflectivity > 0.0 ? _cache.texture(col.Hit.Texture, 0) : nullptr};
+    u8 const*  wallTexPtr {isFloor && !col.Void && surface.FloorReflectivity > 0.0 ? _cache.texture(col.Hit.Texture, 0) : nullptr};
 
     light_ramp ramp {from, to - 1, LIGHT_ROW_STEP};
     for (i32 y {from}; y < to; ++y) {
@@ -532,7 +535,7 @@ void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
     }
 
     auto const litPos {col.lit_point_at(col.Hit.Distance)};
-    if (col.Top < col.Bottom && IsVisiblyLit(accumulate_light(frame, litPos, (col.WallBase + col.WallTop) * 0.5, WorldToCell(litPos)))) {
+    if (!col.Void && col.Top < col.Bottom && IsVisiblyLit(accumulate_light(frame, litPos, (col.WallBase + col.WallTop) * 0.5, WorldToCell(litPos)))) {
         map.mark_visible(col.Cell);
     }
 }
@@ -543,13 +546,24 @@ void raycaster::draw_wall_column(frame const& frame, column_hit const& col)
     constexpr static f64 CORNER_STRENGTH {0.6};
 
     auto const& hit {col.Hit};
+
+    if (col.Top >= col.Bottom) { return; }
+
+    if (col.Void) {
+        u32 const voidPixel {PackABGR(0, 0, 0)};
+        for (i32 y {col.Top}; y < col.Bottom; ++y) {
+            usize const idx {PixelIndex(_screenSize.Width, col.X, y)};
+            _screen[idx]            = voidPixel;
+            _objectDepthBuffer[idx] = hit.Distance;
+        }
+        return;
+    }
+
     auto const* tex {_cache.texture(hit.Texture, 0)};
     if (tex == nullptr) { return; }
 
     auto&       map {frame.Level.map()};
     auto const& camera {frame.Camera};
-
-    if (col.Top >= col.Bottom) { return; }
 
     f64 const dist {std::max(hit.Distance, MIN_RAY_DIST)};
     f64 const rowsPerUnit {_projPlaneDist / dist};
