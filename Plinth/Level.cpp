@@ -63,7 +63,6 @@ void level::update(milliseconds deltaTime, i32 lightLosSamples, i32 maxLights, p
 
     std::erase_if(_objects, [](level_object const& go) { return base_of(go).dead(); });
 
-    _map.prepare_slopes();
     if (_map.light_changed()) { _lighting.invalidate(); }
 
     std::vector<light_source> fixedLights;

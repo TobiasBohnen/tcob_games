@@ -73,12 +73,13 @@ static auto SegmentHitsSolid(cell const& c, point_i pos, point_d a, point_d b) -
 map::map()
 {
     _cellSlopes.resize(static_cast<usize>(MAP_WIDTH) * MAP_HEIGHT);
+    for (i32 y {0}; y < MAP_HEIGHT; ++y) {
+        for (i32 x {0}; x < MAP_WIDTH; ++x) { update_slopes({x, y}); }
+    }
 }
 
 void map::update(f64 dt)
 {
-    prepare_slopes();
-
     // fade vision
     for (auto& s : _seen) {
         if (s == tile_visibility::Visible) { s = tile_visibility::Explored; }
@@ -144,8 +145,9 @@ auto map::is_normal_wall(point_i pos) const -> bool { return map_grid::Size.cont
 void map::set_cell(point_i pos, cell const& c)
 {
     assert(map_grid::Size.contains(pos));
-    _cells[pos]  = c;
-    _slopesDirty = true;
+    _cells[pos]   = c;
+    _lightChanged = true;
+    refresh_slopes(pos);
 }
 
 auto map::surface_at(point_i pos) const -> cell_surface
@@ -171,8 +173,8 @@ auto map::set_heights(point_i pos, f64 floorZ, f64 ceilingZ) -> bool
             if (c.Surface.FloorZ != floorZ || c.Surface.CeilingZ != ceilingZ) {
                 c.Surface.FloorZ   = floorZ;
                 c.Surface.CeilingZ = ceilingZ;
-                _slopesDirty       = true;
                 _lightChanged      = true;
+                refresh_slopes(pos);
             }
             return true;
         } else {
@@ -188,41 +190,46 @@ auto map::slopes_at(point_i pos) const -> slopes
     return _cellSlopes[PixelIndex(MAP_WIDTH, pos.X, pos.Y)];
 }
 
-void map::prepare_slopes()
+// height of a vertex as seen from cells of one level: the largest absolute value wins, walls and other levels don't count
+auto map::vertex_height(i32 vx, i32 vy, bool isFloor, u8 cellLevel) const -> f64
 {
-    if (!_slopesDirty) { return; }
-    _slopesDirty = false;
+    f64  extremeZ {0.0};
+    bool found {false};
+    for (i32 cy : {vy - 1, vy}) {
+        for (i32 cx : {vx - 1, vx}) {
+            point_i const c {cx, cy};
+            if (is_normal_wall(c)) { continue; }
 
-    // height of a vertex as seen from cells of one level: the largest absolute value wins, walls and other levels don't count
-    auto const vertex_height {[&](i32 vx, i32 vy, bool isFloor, u8 cellLevel) -> f64 {
-        f64  extremeZ {0.0};
-        bool found {false};
-        for (i32 cy : {vy - 1, vy}) {
-            for (i32 cx : {vx - 1, vx}) {
-                point_i const c {cx, cy};
-                if (is_normal_wall(c)) { continue; }
+            auto const surface {surface_at(c)};
+            if (surface.Level != cellLevel) { continue; }
 
-                auto const surface {surface_at(c)};
-                if (surface.Level != cellLevel) { continue; }
-
-                f64 const z {isFloor ? surface.FloorZ : surface.CeilingZ};
-                if (!found || std::abs(z) > std::abs(extremeZ) || (std::abs(z) == std::abs(extremeZ) && z > extremeZ)) {
-                    extremeZ = z;
-                    found    = true;
-                }
+            f64 const z {isFloor ? surface.FloorZ : surface.CeilingZ};
+            if (!found || std::abs(z) > std::abs(extremeZ) || (std::abs(z) == std::abs(extremeZ) && z > extremeZ)) {
+                extremeZ = z;
+                found    = true;
             }
         }
-        return extremeZ;
-    }};
+    }
+    return extremeZ;
+}
 
-    for (i32 y {0}; y < MAP_HEIGHT; ++y) {
-        for (i32 x {0}; x < MAP_WIDTH; ++x) {
-            point_i const c {x, y};
-            if (is_normal_wall(c)) { continue; } // no floor, no ceiling
+void map::update_slopes(point_i pos)
+{
+    if (is_normal_wall(pos)) { return; } // no floor, no ceiling
 
-            u8 const lvl {surface_at(c).Level};
-            _cellSlopes[PixelIndex(MAP_WIDTH, x, y)] = {.Ceiling = {.TL = vertex_height(x, y, false, lvl), .TR = vertex_height(x + 1, y, false, lvl), .BL = vertex_height(x, y + 1, false, lvl), .BR = vertex_height(x + 1, y + 1, false, lvl)},
-                                                        .Floor   = {.TL = vertex_height(x, y, true, lvl), .TR = vertex_height(x + 1, y, true, lvl), .BL = vertex_height(x, y + 1, true, lvl), .BR = vertex_height(x + 1, y + 1, true, lvl)}};
+    i32 const x {pos.X};
+    i32 const y {pos.Y};
+    u8 const  lvl {surface_at(pos).Level};
+    _cellSlopes[PixelIndex(MAP_WIDTH, x, y)] = {.Ceiling = {.TL = vertex_height(x, y, false, lvl), .TR = vertex_height(x + 1, y, false, lvl), .BL = vertex_height(x, y + 1, false, lvl), .BR = vertex_height(x + 1, y + 1, false, lvl)},
+                                                .Floor   = {.TL = vertex_height(x, y, true, lvl), .TR = vertex_height(x + 1, y, true, lvl), .BL = vertex_height(x, y + 1, true, lvl), .BR = vertex_height(x + 1, y + 1, true, lvl)}};
+}
+
+// a cell changes the vertices at its corners, so only the cells around it can have new slopes
+void map::refresh_slopes(point_i pos)
+{
+    for (i32 y {pos.Y - 1}; y <= pos.Y + 1; ++y) {
+        for (i32 x {pos.X - 1}; x <= pos.X + 1; ++x) {
+            if (map_grid::Size.contains({x, y})) { update_slopes({x, y}); }
         }
     }
 }

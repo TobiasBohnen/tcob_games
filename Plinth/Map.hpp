@@ -57,7 +57,6 @@ public:
     void update(f64 dt);
 
     auto light_changed() -> bool;
-    void prepare_slopes();
 
     auto get_cell(point_i pos) const -> cell const&;
     auto is_normal_wall(point_i pos) const -> bool;
@@ -81,12 +80,14 @@ public:
     void reveal_map();
 
 private:
+    auto vertex_height(i32 vx, i32 vy, bool isFloor, u8 cellLevel) const -> f64;
+    void update_slopes(point_i pos);
+    void refresh_slopes(point_i pos);
     auto line_of_sight(point_d from, point_d to, std::optional<std::pair<f64, f64>> heights) const -> bool;
 
     map_grid                                            _cells;
     static_grid<tile_visibility, MAP_WIDTH, MAP_HEIGHT> _seen;
 
     std::vector<slopes> _cellSlopes;
-    bool                _slopesDirty {false};
     bool                _lightChanged {false};
 };
