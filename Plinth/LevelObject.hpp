@@ -237,7 +237,7 @@ public:
     projectile(uid id, object_desc const& desc, f64 radius, point_d direction, uid owner);
 
     uid                         Owner {};
-    std::optional<light_effect> Effect; // changes the light
+    std::optional<light_effect> Effect;
 
     static constexpr auto flying() -> bool { return true; }
 
@@ -255,7 +255,6 @@ public:
     void update(level&, milliseconds delta) { age(delta); }
 };
 
-// a plain thing in the world: prop, decoration, torch
 class object final : public object_base, public solid, public emitter {
 public:
     object(uid id, object_desc const& desc, f64 radius);

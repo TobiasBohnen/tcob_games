@@ -32,7 +32,7 @@ class motes {
 public:
     auto at(u8 idx) const -> mote_settings const&
     {
-        return _presets[idx < _presets.size() ? idx : 0]; // out-of-range indices fall back to preset 0
+        return _presets[idx < _presets.size() ? idx : 0];
     }
 
     void set(u8 idx, mote_settings const& preset)

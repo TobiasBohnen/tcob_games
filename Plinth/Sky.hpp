@@ -82,7 +82,6 @@ struct sky_settings {
     std::vector<sky_body> Bodies {};
 };
 
-// The sky: sun, moons, stars and clouds for the current time of day. `update` turns the settings into the frame the renderer draws.
 class sky {
 public:
     void set(sky_settings const& settings);
