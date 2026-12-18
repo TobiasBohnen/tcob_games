@@ -17,6 +17,7 @@
 #include "Lighting.hpp"
 #include "Map.hpp"
 #include "Motes.hpp"
+#include "Particles.hpp"
 #include "Sky.hpp"
 
 struct blocker {
@@ -28,7 +29,7 @@ struct blocker {
 struct collision_event {
     uid     Id {}; // the object that was stopped
     blocker By {};
-    point_d At {}; // where it stopped
+    point3_d At {}; // where it stopped; Z is the absolute height
 };
 
 struct occupancy_event {
@@ -70,16 +71,20 @@ public:
     auto motes_at(point_i pos) const -> mote_settings const&;
     auto motes() -> ::motes&;
 
+    auto particles() -> ::particles&;
+    auto particles() const -> ::particles const&;
+
     auto sky() -> ::sky&;
     auto sky() const -> ::sky const&;
 
 private:
     void set_floor_height(level_object& o) const;
 
-    ::map      _map;
-    ::motes    _motes;
-    ::sky      _sky;
-    ::lighting _lighting;
+    ::map       _map;
+    ::motes     _motes;
+    ::particles _particles;
+    ::sky       _sky;
+    ::lighting  _lighting;
 
     std::vector<level_object>                _objects;
     uid                                      _nextId {0};

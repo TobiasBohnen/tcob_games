@@ -28,7 +28,7 @@ return {
             width                = MAP_WIDTH,
             height               = MAP_HEIGHT,
             generator            = "prefab",
-            default_wall_texture = 1,
+            default_wall_texture = 3,
         }
 
         local width = defaults.width

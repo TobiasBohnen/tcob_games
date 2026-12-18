@@ -52,12 +52,13 @@ auto light_effect::color_of(color own) const -> color
 
 auto light_effect::intensity_of(f64 own) const -> f64
 {
-    if (Flicker <= 0.0) { return own; }
+    f64 const fade {Decay > 0.0 ? std::max(1.0 - (Time / Decay), 0.0) : 1.0};
+    if (Flicker <= 0.0) { return own * fade; }
 
     // two waves that do not line up, so the flickering does not look regular
     f64 const phase {Time * FlickerRate * TAU};
     f64 const wave {(0.6 * std::sin(phase)) + (0.4 * std::sin((phase * 1.73) + 1.7))}; // -1..1
-    return own * (1.0 - (Flicker * (0.5 + (0.5 * wave))));
+    return own * fade * (1.0 - (Flicker * (0.5 + (0.5 * wave))));
 }
 
 ////////////////////////////////////////////////////////////
@@ -247,6 +248,23 @@ object::object(uid id, object_desc const& desc, f64 radius)
 {
 }
 
+void particle_source::emit_stream(level& lvl, object_base const& self, point3_d const& velocity, f64 dt)
+{
+    if (!Stream) { return; }
+
+    _carry += Stream->Rate * dt;
+    u32 const count {static_cast<u32>(_carry)};
+    if (count == 0) { return; }
+    _carry -= count;
+
+    point3_d const dir {Stream->Direction == point3_d {} ? velocity * -1.0 : Stream->Direction};
+    point3_d const end {self.world_position() + Stream->Offset};
+    point3_d const start {end - (velocity * dt)};
+    for (u32 i {1}; i <= count; ++i) {
+        lvl.particles().emit(Stream->Style, start + ((end - start) * (static_cast<f64>(i) / count)), dir);
+    }
+}
+
 void collider::enter(level& lvl, point_i cell)
 {
     if (cell == _lastCell) { return; }
@@ -287,7 +305,7 @@ static auto MoveObject(level& lvl, object_base& base, solid const& body, movable
     if (mover.Blocked) { return std::nullopt; }
 
     mover.Blocked = true;
-    return collision_event {.Id = base.id(), .By = *hit, .At = oldPos};
+    return collision_event {.Id = base.id(), .By = *hit, .At = point3_d::Lift(oldPos, base.center_z())};
 }
 
 static auto Seconds(milliseconds delta) -> f64 { return delta.count() / 1000; }
@@ -309,6 +327,7 @@ void projectile::update(level& lvl, milliseconds delta)
     f64 const dt {Seconds(delta)};
     if (Effect) { Effect->Time += dt; }
     if (auto const event {MoveObject(lvl, *this, *this, *this, true, dt)}) { collide(lvl, *event); }
+    if (!Blocked) { emit_stream(lvl, *this, {.X = Direction.X, .Y = Direction.Y, .Z = 0.0}, dt); }
     enter(lvl, WorldToCell(position().xy()));
 }
 
@@ -351,7 +370,7 @@ void beam::update(level& lvl, milliseconds delta)
                 }
             }
 
-            collide(lvl, {.Id = id(), .By = *hit, .At = (origin + (dir * free)).xy()});
+            collide(lvl, {.Id = id(), .By = *hit, .At = origin + (dir * free)});
             Head    = free;
             Blocked = true;
         } else {

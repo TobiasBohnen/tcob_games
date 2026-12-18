@@ -66,6 +66,7 @@ private:
     void draw_sprites(frame const& frame);
     void draw_voxel_objects(frame const& frame);
     void draw_motes(frame const& frame);
+    void draw_particles(frame const& frame);
     void draw_beams(frame const& frame);
 
     auto is_hidden(isize column, usize pixel, f64 depth) const -> bool;

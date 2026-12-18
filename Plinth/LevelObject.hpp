@@ -141,12 +141,13 @@ struct light_beam {
     friend auto operator==(light_beam const&, light_beam const&) -> bool = default;
 };
 
-// flickering and color changes of a light or beam over its life, applied by world_light and world_beam
+// flickering, color changes and fading of a light or beam over its life, applied by world_light and world_beam
 struct light_effect {
-    std::vector<color> Colors;             // cycled through, blending from one to the next; empty: the own color stays
+    std::vector<color> Colors {};          // cycled through, blending from one to the next; empty: the own color stays
     f64                ColorRate {2.0};    // colors per second
     f64                Flicker {0.0};      // 0..1: how much of the intensity the flickering takes away at most
     f64                FlickerRate {12.0}; // flickers per second
+    f64                Decay {0.0};        // seconds the light takes to die away, from the start of the effect; 0: it does not
     f64                Time {0.0};         // seconds the effect has run
 
     auto color_of(color own) const -> color;
@@ -195,6 +196,25 @@ private:
     std::optional<point_i> _lastCell;
 };
 
+// a steady flow of particles from an object, e.g. a trail (see particles)
+struct particle_stream {
+    u8       Style {0};
+    f64      Rate {30.0};  // particles per second
+    point3_d Offset {};    // from the object's world position
+    point3_d Direction {}; // the direction they are emitted in; zero: against the movement of the object
+};
+
+class particle_source {
+public:
+    std::optional<particle_stream> Stream;
+
+    // call with the velocity of the object on every update: the particles are spread along the path it covered since the last one
+    void emit_stream(level& lvl, object_base const& self, point3_d const& velocity, f64 dt);
+
+private:
+    f64 _carry {0.0};
+};
+
 ////////////////////////////////////////////////////////////
 // kinds
 
@@ -212,7 +232,7 @@ private:
     bool _flying;
 };
 
-class projectile final : public object_base, public solid, public movable, public emitter, public collider {
+class projectile final : public object_base, public solid, public movable, public emitter, public particle_source, public collider {
 public:
     projectile(uid id, object_desc const& desc, f64 radius, point_d direction, uid owner);
 

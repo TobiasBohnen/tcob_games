@@ -28,6 +28,7 @@
 #include "Lighting.hpp"
 #include "MapRenderer.hpp"
 #include "Motes.hpp"
+#include "Particles.hpp"
 #include "Quality.hpp"
 #include "Raycaster.hpp"
 #include "ScreenEffect.hpp"
@@ -58,6 +59,54 @@
     .Alpha       = 0.7,
     .Emissive    = 0.3,
     .Colors      = {{.R = 0.9, .G = 0.95, .B = 1.0}, {.R = 0.8, .G = 0.9, .B = 1.0}}};
+
+// the trail of the ball: bluish sparks that drift off and fade
+[[maybe_unused]] static particle_style const PARTICLES_BALL_TRAIL {
+    .Life        = 0.45,
+    .LifeJitter  = 0.4,
+    .Speed       = 0.15,
+    .SpeedJitter = 0.5,
+    .Spread      = 0.6,
+    .Drag        = 2.0,
+    .SizeStart   = 0.03,
+    .SizeEnd     = 0.0,
+    .ColorStart  = {.R = 0.6, .G = 0.9, .B = 1.0},
+    .ColorEnd    = {.R = 0.1, .G = 0.2, .B = 1.0},
+    .AlphaStart  = 1.0,
+    .AlphaEnd    = 0.0,
+    .Additive    = true};
+
+// the explosion of the ball: sparks that fly off and fall, and a soft glow that swells and fades
+[[maybe_unused]] static particle_style const PARTICLES_BALL_SPARKS {
+    .Life        = 0.6,
+    .LifeJitter  = 0.5,
+    .Speed       = 3.0,
+    .SpeedJitter = 0.6,
+    .Spread      = 1.4,
+    .Gravity     = {.X = 0.0, .Y = 0.0, .Z = -4.0},
+    .Drag        = 1.5,
+    .SizeStart   = 0.03,
+    .SizeEnd     = 0.0,
+    .ColorStart  = {.R = 0.8, .G = 1.0, .B = 1.0},
+    .ColorEnd    = {.R = 0.1, .G = 0.2, .B = 1.0},
+    .AlphaStart  = 1.0,
+    .AlphaEnd    = 0.0,
+    .Additive    = true};
+
+[[maybe_unused]] static particle_style const PARTICLES_BALL_GLOW {
+    .Life        = 0.35,
+    .LifeJitter  = 0.3,
+    .Speed       = 0.6,
+    .SpeedJitter = 0.5,
+    .Spread      = 1.5,
+    .Drag        = 3.0,
+    .SizeStart   = 0.1,
+    .SizeEnd     = 0.2,
+    .ColorStart  = {.R = 0.3, .G = 0.6, .B = 1.0},
+    .ColorEnd    = {.R = 0.05, .G = 0.1, .B = 0.6},
+    .AlphaStart  = 0.6,
+    .AlphaEnd    = 0.0,
+    .Additive    = true};
 
 [[maybe_unused]] static mote_settings const MOTES_RAIN {
     .Count       = 24,
@@ -182,6 +231,9 @@ Plinth::Plinth(game& game)
     _engine.generate_level(*_level, _player);
     _level->motes().set(0, {});
     _level->motes().set(1, MOTES_RAIN);
+    _level->particles().set_style(0, PARTICLES_BALL_TRAIL);
+    _level->particles().set_style(1, PARTICLES_BALL_SPARKS);
+    _level->particles().set_style(2, PARTICLES_BALL_GLOW);
     _level->sky().set(SKY_NIGHT);
     _player.update(0ms, *_level);
     _level->update(0ms, 0, 0, _player);

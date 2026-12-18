@@ -163,6 +163,7 @@ auto raycaster::draw(level& level, player const& player) -> std::span<u32>
     draw_sprites(frame);
     draw_voxel_objects(frame);
     draw_motes(frame);
+    draw_particles(frame);
     draw_beams(frame);
 
     return _screen;
@@ -1012,6 +1013,41 @@ void raycaster::draw_motes(frame const& frame)
                         screenBuf[idx] = motes.Additive ? AddPixel(screenBuf[idx], moteColor, alpha) : BlendPixel(screenBuf[idx], moteColor, alpha);
                     }
                 }
+            }
+        }
+    }
+}
+
+void raycaster::draw_particles(frame const& frame)
+{
+    constexpr static f64 NEAR_DEPTH {0.05};
+
+    auto const& camera {frame.Camera};
+    auto const& store {frame.Level.particles()};
+    u32*        screenBuf {_screen.data()};
+
+    for (auto const& p : store.all()) {
+        auto const proj {camera.project(p.Position.xy())};
+        f64 const  depth {proj.Depth};
+        if (depth <= NEAR_DEPTH) { continue; }
+
+        auto const& style {store.style(p.Style)};
+        f64 const   t {p.Age / p.Life};
+
+        i32 const sizePx {std::max(1, static_cast<i32>(std::round(std::lerp(style.SizeStart, style.SizeEnd, t) * proj.Scale)))};
+        i32 const left {static_cast<i32>(std::floor(proj.ScreenX)) - (sizePx / 2)};
+        i32 const top {static_cast<i32>(std::floor(camera.screen_y(p.Position.Z, proj))) - (sizePx / 2)};
+        if (left >= _screenSize.Width || left + sizePx <= 0 || top >= _screenSize.Height || top + sizePx <= 0) { continue; }
+
+        f64 const alpha {std::lerp(style.AlphaStart, style.AlphaEnd, t)};
+        u32 const pixelColor {ApplyTint(255, 255, 255, style.ColorStart.lerp(style.ColorEnd, t))};
+
+        for (i32 py {std::max(top, 0)}; py < std::min(top + sizePx, _screenSize.Height); ++py) {
+            for (i32 px {std::max(left, 0)}; px < std::min(left + sizePx, _screenSize.Width); ++px) {
+                usize const idx {PixelIndex(_screenSize.Width, px, py)};
+                if (is_hidden(px, idx, depth)) { continue; }
+
+                screenBuf[idx] = style.Additive ? AddPixel(screenBuf[idx], pixelColor, alpha) : BlendPixel(screenBuf[idx], pixelColor, alpha);
             }
         }
     }

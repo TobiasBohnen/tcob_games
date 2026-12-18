@@ -10,6 +10,7 @@ target_sources(Plinth PRIVATE
     Lighting.cpp
     Map.cpp
     MapRenderer.cpp
+    Particles.cpp
     Player.cpp
     Plinth.cpp
     Raycaster.cpp

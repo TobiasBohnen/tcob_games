@@ -19,6 +19,7 @@
 #include "Lighting.hpp"
 #include "Map.hpp"
 #include "Motes.hpp"
+#include "Particles.hpp"
 #include "Player.hpp"
 #include "Sky.hpp"
 #include "Walls.hpp"
@@ -62,6 +63,8 @@ void level::update(milliseconds deltaTime, i32 lightLosSamples, i32 maxLights, p
     for (auto const& action : std::exchange(_deferred, {})) { action(*this); }
 
     std::erase_if(_objects, [](level_object const& go) { return base_of(go).dead(); });
+
+    _particles.update(dt, _map);
 
     if (_map.light_changed()) { _lighting.invalidate(); }
 
@@ -133,6 +136,9 @@ auto level::map() -> ::map& { return _map; }
 
 auto level::motes_at(point_i pos) const -> mote_settings const& { return _motes.at(_map.surface_at(pos).Motes); }
 auto level::motes() -> ::motes& { return _motes; }
+
+auto level::particles() -> ::particles& { return _particles; }
+auto level::particles() const -> ::particles const& { return _particles; }
 
 auto level::sky() -> ::sky& { return _sky; }
 auto level::sky() const -> ::sky const& { return _sky; }

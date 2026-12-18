@@ -126,6 +126,23 @@ void player::fire(level& level, bool alt)
         auto& ball {level.spawn_object<projectile>(desc, BALL_SIZE * BALL_SIZE, Direction * 10, uid {})};
         ball.Light       = light;
         ball.Effect      = effect;
+        ball.Stream      = particle_stream {.Style = 0, .Rate = 60.0, .Offset = {.Z = BALL_SIZE * 0.5}};
+        ball.OnCollision = [](auto& lvl, auto const& ev) {
+            // away from the thing it hit
+            auto const out {ev.At - point3_d::Lift(point_d {ev.By.Cell.X + 0.5, ev.By.Cell.Y + 0.5}, ev.At.Z)};
+            lvl.particles().emit(1, ev.At, out, 40);
+            lvl.particles().emit(2, ev.At, out, 8);
+
+            // a short flash of light that dies away; as a projectile it counts as a moving light, which is cheap to add and remove
+            constexpr f64 FLASH_TIME {0.125};
+
+            object_desc const flashDesc {.Position = ev.At, .LifeTime = std::chrono::duration_cast<milliseconds>(std::chrono::duration<f64>(FLASH_TIME))};
+            auto&             flash {lvl.template spawn_object<projectile>(flashDesc, 0.0, point_d {}, uid {})};
+            flash.Light  = light_source {.Range = 1.5, .Color = color {204, 255, 255}, .Intensity = 5.5};
+            flash.Effect = light_effect {.Decay = FLASH_TIME};
+
+            if (auto* o {lvl.find_object(ev.Id)}) { base_of(*o).kill(); }
+        };
         ball.OnEnterCell = [](auto& lvl, point_i cell) {
             auto const s {lvl.map().surface_at(cell)};
             lvl.map().set_heights(cell, s.FloorZ + 0.02, s.CeilingZ - 0.02);

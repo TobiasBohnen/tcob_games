@@ -50,8 +50,8 @@ local PREFABS = {
             "##D##",
         },
         wall_texture    = 2,
-        floor_texture   = 2,
-        ceiling_texture = 2,
+        floor_texture   = 10,
+        ceiling_texture = 11,
     },
     { -- cross-shaped room
         rows = {
@@ -81,8 +81,8 @@ local PREFABS = {
             "77777D77777",
         },
         wall_texture    = 2,
-        floor_texture   = 2,
-        ceiling_texture = 2,
+        floor_texture   = 10,
+        ceiling_texture = 11,
     },
     { -- room with a secret push-wall exit (south edge)
         rows = {
@@ -115,8 +115,8 @@ local PREFABS = {
 
 for _, prefab in ipairs(PREFABS) do
     prefab.wall_texture    = prefab.wall_texture or 1
-    prefab.floor_texture   = prefab.floor_texture or 1
-    prefab.ceiling_texture = prefab.ceiling_texture or 1
+    prefab.floor_texture   = prefab.floor_texture or 10
+    prefab.ceiling_texture = prefab.ceiling_texture or 11
 end
 
 ---------------------------------------------------------------------------------------------------
