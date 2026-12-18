@@ -100,7 +100,7 @@ void player::fire(level& level, bool alt)
         // the light sits in the middle of the ball: an offset from the projectile
         light_source const light {.Position  = {.Z = BALL_SIZE * 0.5},
                                   .Range     = 2.5,
-                                  .Color     = colors::Blue,
+                                  .Color     = ToColorD(colors::Blue),
                                   .Intensity = 1.5};
 
         f64 const forwardOffset {0.4};
@@ -118,7 +118,7 @@ void player::fire(level& level, bool alt)
                                 .LifeTime = 5s};
 
         // the light of the ball flickers and shifts between blue and cyan
-        light_effect const effect {.Colors      = {{10, 10, 255}, {10, 255, 255}},
+        light_effect const effect {.Colors      = {{.R = 0.04, .G = 0.04, .B = 1.0}, {.R = 0.04, .G = 1.0, .B = 1.0}},
                                    .ColorRate   = 3.0,
                                    .Flicker     = 0.4,
                                    .FlickerRate = 10.0};
@@ -138,10 +138,10 @@ void player::fire(level& level, bool alt)
 
             object_desc const flashDesc {.Position = ev.At, .LifeTime = std::chrono::duration_cast<milliseconds>(std::chrono::duration<f64>(FLASH_TIME))};
             auto&             flash {lvl.template spawn_object<projectile>(flashDesc, 0.0, point_d {}, uid {})};
-            flash.Light  = light_source {.Range = 1.5, .Color = color {204, 255, 255}, .Intensity = 5.5};
+            flash.Light  = light_source {.Range = 1.5, .Color = {.R = 0.8, .G = 1.0, .B = 1.0}, .Intensity = 5.5};
             flash.Effect = light_effect {.Decay = FLASH_TIME};
 
-            if (auto* o {lvl.find_object(ev.Id)}) { base_of(*o).kill(); }
+            if (auto* obj {lvl.find_object(ev.Id)}) { base_of(*obj).kill(); }
         };
         ball.OnEnterCell = [](auto& lvl, point_i cell) {
             auto const s {lvl.map().surface_at(cell)};
@@ -156,14 +156,14 @@ void player::fire(level& level, bool alt)
         auto const    start {Position + (dir * FORWARD_OFFSET) + (right * RIGHT_OFFSET)};
 
         // a crackling beam that runs through blue, white and violet
-        light_effect const effect {.Colors      = {colors::Blue, colors::White, colors::Violet},
+        light_effect const effect {.Colors      = {ToColorD(colors::Blue), ToColorD(colors::White), ToColorD(colors::Violet)},
                                    .ColorRate   = 8.0,
                                    .Flicker     = 0.6,
                                    .FlickerRate = 18.0};
 
         auto& ray {level.spawn_object<beam>({.Name     = "beam",
                                              .Position = point3_d::Lift(start, EyeZ - 0.15)},
-                                            light_beam {.Radius = 0.02, .Color = colors::Blue, .LightRange = 0.5},
+                                            light_beam {.Radius = 0.02, .Color = ToColorD(colors::Blue), .LightRange = 0.5},
                                             uid {},
                                             beam_motion {.Direction  = point3_d::Lift(dir, 0.0),
                                                          .Length     = 10.5,

@@ -134,6 +134,8 @@ struct color_d {
     f64 G {0.0};
     f64 B {0.0};
 
+    friend auto constexpr operator==(color_d const&, color_d const&) -> bool = default;
+
     auto constexpr lerp(color_d const& other, f64 w) const -> color_d { return {.R = helper::lerp(R, other.R, w), .G = helper::lerp(G, other.G, w), .B = helper::lerp(B, other.B, w)}; }
 
     auto constexpr operator*=(f64 right) -> color_d& { return *this = {.R = R * right, .G = G * right, .B = B * right}; }

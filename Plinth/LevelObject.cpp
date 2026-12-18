@@ -37,17 +37,14 @@ auto sprite_object::screen_size(f64 scale) const -> size_i { return static_cast<
 
 ////////////////////////////////////////////////////////////
 
-auto light_effect::color_of(color own) const -> color
+auto light_effect::color_of(color_d own) const -> color_d
 {
     if (Colors.empty()) { return own; }
 
     f64 const   pos {std::fmod(Time * ColorRate, static_cast<f64>(Colors.size()))};
     usize const from {std::min(static_cast<usize>(pos), Colors.size() - 1)};
     usize const to {(from + 1) % Colors.size()};
-    auto const  mixed {ToColorD(Colors[from]).lerp(ToColorD(Colors[to]), pos - static_cast<f64>(from))};
-
-    auto const toByte {[](f64 v) { return static_cast<u8>(std::clamp(std::round(v * 255.0), 0.0, 255.0)); }};
-    return color {toByte(mixed.R), toByte(mixed.G), toByte(mixed.B)};
+    return Colors[from].lerp(Colors[to], pos - static_cast<f64>(from));
 }
 
 auto light_effect::intensity_of(f64 own) const -> f64

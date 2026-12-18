@@ -653,7 +653,7 @@ void raycaster::draw_sprites(frame const& frame)
         auto const spriteCell {WorldToCell(goXY)};
         auto       spriteTint {accumulate_light(frame, goXY, go.world_z(), spriteCell)};
         if (spr->Glow > 0.0) {
-            if (auto const light {world_light(o)}) { spriteTint = spriteTint.lerp(ToColorD(light->Color), spr->Glow); }
+            if (auto const light {world_light(o)}) { spriteTint = spriteTint.lerp(light->Color, spr->Glow); }
         }
         bool const inLight {IsVisiblyLit(spriteTint)};
 
@@ -1106,7 +1106,7 @@ void raycaster::draw_beams(frame const& frame)
                         .Start        = a,
                         .Segment      = seg,
                         .SegmentLenSq = segLenSq,
-                        .Base         = ToColorD(beam.Color),
+                        .Base         = beam.Color,
                         .NearestDepth = std::min(pa.Depth, pb.Depth),
                         .Pad          = (beam.Radius * std::max(pa.Scale, pb.Scale)) + (2.0 * MIN_PIXEL_RADIUS),
                         .Ax           = pa.ScreenX,

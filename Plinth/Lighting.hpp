@@ -22,7 +22,7 @@ inline constexpr f64 SURFACE_LIGHT_BIAS {0.001}; // lights a surface from the op
 struct light_source {
     point3_d Position {};
     f64      Range {8.0};
-    color    Color {colors::White};
+    color_d  Color {COLOR_WHITE};
     f64      Intensity {1.0};
 
     friend auto operator==(light_source const&, light_source const&) -> bool = default;
@@ -41,11 +41,10 @@ struct light_params {
     f64     B {0.0};
 };
 
-inline auto MakeLightParams(point_d pos, f64 z, f64 range, f64 intensity, color c) -> light_params
+inline auto MakeLightParams(point_d pos, f64 z, f64 range, f64 intensity, color_d c) -> light_params
 {
-    f64 const scale {intensity / 255.0};
     f64 const rangeSq {range * range};
-    return {.Position = pos, .Z = z, .RangeSq = rangeSq, .InvRangeSq = 1.0 / rangeSq, .R = c.R * scale, .G = c.G * scale, .B = c.B * scale};
+    return {.Position = pos, .Z = z, .RangeSq = rangeSq, .InvRangeSq = 1.0 / rangeSq, .R = c.R * intensity, .G = c.G * intensity, .B = c.B * intensity};
 }
 
 ////////////////////////////////////////////////////////////
@@ -68,7 +67,7 @@ struct light_viewer {
 
 inline auto MakeViewer(point_d pos, f64 eyeZ, f64 range, f64 intensity) -> light_viewer
 {
-    return {.Position = pos, .Light = MakeLightParams(pos, eyeZ, range, intensity, color {255, 255, 255})};
+    return {.Position = pos, .Light = MakeLightParams(pos, eyeZ, range, intensity, COLOR_WHITE)};
 }
 
 inline constexpr f64 SEEN_MIN_LIGHT {0.02}; // a surface lit dimmer than this (brightest channel) does not count as seen

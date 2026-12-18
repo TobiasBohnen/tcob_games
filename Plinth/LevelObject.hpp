@@ -134,7 +134,7 @@ struct light_beam {
     point3_d Start {};
     point3_d End {};
     f64      Radius {0.03};    // world units, where the glow has faded out
-    color    Color {colors::White};
+    color_d  Color {COLOR_WHITE};
     f64      Intensity {1.0};
     f64      LightRange {0.0}; // cells: how far its light reaches, see AddBeamLights; 0: it lights nothing around it
 
@@ -143,14 +143,14 @@ struct light_beam {
 
 // flickering, color changes and fading of a light or beam over its life, applied by world_light and world_beam
 struct light_effect {
-    std::vector<color> Colors {};          // cycled through, blending from one to the next; empty: the own color stays
-    f64                ColorRate {2.0};    // colors per second
-    f64                Flicker {0.0};      // 0..1: how much of the intensity the flickering takes away at most
-    f64                FlickerRate {12.0}; // flickers per second
-    f64                Decay {0.0};        // seconds the light takes to die away, from the start of the effect; 0: it does not
-    f64                Time {0.0};         // seconds the effect has run
+    std::vector<color_d> Colors {};          // cycled through, blending from one to the next; empty: the own color stays
+    f64                  ColorRate {2.0};    // colors per second
+    f64                  Flicker {0.0};      // 0..1: how much of the intensity the flickering takes away at most
+    f64                  FlickerRate {12.0}; // flickers per second
+    f64                  Decay {0.0};        // seconds the light takes to die away, from the start of the effect; 0: it does not
+    f64                  Time {0.0};         // seconds the effect has run
 
-    auto color_of(color own) const -> color;
+    auto color_of(color_d own) const -> color_d;
     auto intensity_of(f64 own) const -> f64;
 };
 
