@@ -27,6 +27,7 @@ private:
 
     void draw_target(std::span<screen_target const> targets) const;
     void draw_weapon(player const& player) const;
+    void draw_crosshair() const;
     void draw_compass(player const& player) const;
     void draw_message() const;
 

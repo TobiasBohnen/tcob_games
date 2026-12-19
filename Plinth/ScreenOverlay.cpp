@@ -111,6 +111,7 @@ auto screen_overlay::draw(player const& player, std::span<screen_target const> t
 
     draw_target(targets);
     draw_weapon(player);
+    draw_crosshair();
 
     draw_screen_effect();
 
@@ -150,7 +151,7 @@ void screen_overlay::draw_target(std::span<screen_target const> targets) const
         i32 const right {bounds.Right};
         i32 const bottom {bounds.Bottom};
 
-        //   assert(left >= 0 && left < _screenSize.Width && right >= 0 && right <= _screenSize.Width && top >= 0 && top < _screenSize.Height && bottom >= 0 && bottom <= _screenSize.Height);
+        assert(left >= 0 && left < _screenSize.Width && right > 0 && right <= _screenSize.Width && top >= 0 && top < _screenSize.Height && bottom > 0 && bottom <= _screenSize.Height);
 
         i32 const w {right - left};
         i32 const h {bottom - top};
@@ -266,6 +267,32 @@ void screen_overlay::draw_weapon(player const& player) const
                 .TexPitch = texSize.Width,
                 .Src      = {0, 0, texSize.Width, texSize.Height},
                 .Dst      = {drawX, drawY, drawSize.Width, drawSize.Height}});
+}
+
+void screen_overlay::draw_crosshair() const
+{
+    constexpr u32 COLOR {0xFFE6E6E6u};
+    constexpr i32 GAP {2};
+    constexpr i32 ARM {4};
+
+    i32 const scale {UIScale(_screenSize)};
+    i32 const centerX {_screenSize.Width / 2};
+    i32 const centerY {_screenSize.Height / 2};
+    i32 const inner {GAP * scale};
+    i32 const length {ARM * scale};
+    i32 const half {scale / 2};
+
+    auto const fill {[&](i32 x, i32 y, i32 w, i32 h) {
+        for (i32 py {y}; py < y + h; ++py) {
+            for (i32 px {x}; px < x + w; ++px) { _screen[PixelIndex(_screenSize.Width, px, py)] = COLOR; }
+        }
+    }};
+
+    // four arms around an empty middle
+    fill(centerX - inner - length, centerY - half, length, scale);
+    fill(centerX + inner, centerY - half, length, scale);
+    fill(centerX - half, centerY - inner - length, scale, length);
+    fill(centerX - half, centerY + inner, scale, length);
 }
 
 void screen_overlay::draw_compass(player const& player) const

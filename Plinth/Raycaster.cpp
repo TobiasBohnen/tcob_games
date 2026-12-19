@@ -174,7 +174,11 @@ auto raycaster::draw(level& level, player const& player) -> std::span<u32>
     if (_pitchSin == 0.0) { return {_screen.data(), static_cast<usize>(_outputSize.area())}; }
 
     apply_pitch();
-    for (auto& target : _targets) { target.Bounds = to_output(target.Bounds); }
+    std::erase_if(_targets, [&](screen_target& target) {
+        auto const bounds {to_output(target.Bounds)};
+        if (bounds) { target.Bounds = *bounds; }
+        return !bounds;
+    });
     return _output;
 }
 
@@ -253,7 +257,7 @@ void raycaster::apply_pitch()
 }
 
 // where a rectangle of the drawing lands on the picture
-auto raycaster::to_output(screen_bounds const& bounds) const -> screen_bounds
+auto raycaster::to_output(screen_bounds const& bounds) const -> std::optional<screen_bounds>
 {
     f64 const f {_projPlaneDist};
 
@@ -279,6 +283,9 @@ auto raycaster::to_output(screen_bounds const& bounds) const -> screen_bounds
     result.Right  = std::clamp(static_cast<i32>(std::ceil(right)), 0, _outputSize.Width);
     result.Top    = std::clamp(static_cast<i32>(std::floor(top)), 0, _outputSize.Height);
     result.Bottom = std::clamp(static_cast<i32>(std::ceil(bottom)), 0, _outputSize.Height);
+
+    if (result.Right <= result.Left || result.Bottom <= result.Top) { return std::nullopt; } // only in the part of the drawing that the picture does not show
+
     return result;
 }
 

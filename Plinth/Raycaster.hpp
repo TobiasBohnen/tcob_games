@@ -73,7 +73,7 @@ private:
 
     void update_view(f64 pitch);
     void apply_pitch();
-    auto to_output(screen_bounds const& bounds) const -> screen_bounds;
+    auto to_output(screen_bounds const& bounds) const -> std::optional<screen_bounds>;
 
     std::vector<u32> _screen; // what is drawn: the view without pitch, in a buffer that is larger than the output while the player looks up or down
     std::vector<u32> _output; // the picture, when the player looks up or down
