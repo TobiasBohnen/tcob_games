@@ -192,12 +192,6 @@ void raycaster::set_quality(quality_settings const& quality, f64 projPlaneDist)
     _objectDepthBuffer.assign(static_cast<usize>(_screenSize.area()), 0.0);
 }
 
-// Looking up or down turns the camera around the line from left to right, which moves no point of the view.
-// So the view is drawn without pitch and then laid onto the picture: a point (x, y) on the plane at distance 1
-// in front of the pitched camera is at (x, y * cos + sin) / (cos - y * sin) on the same plane without pitch.
-// A row of the picture therefore comes from one row of the drawing, stretched sideways by an amount of its own.
-// The drawing has to reach as far as the edges of the picture do, which is further when the player looks up or down.
-// It only has that size while the player does.
 void raycaster::update_view(f64 pitch)
 {
     _pitchCos = std::cos(pitch);
