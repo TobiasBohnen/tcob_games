@@ -9,7 +9,7 @@
 
 struct player_settings {
     f64 MoveSpeed {4.0};
-    f64 MaxPitch {0.45};
+    f64 MaxPitch {0.35}; // radians, how far up and down the player can look
 
     f64 BobHeight {0};
 
@@ -25,12 +25,14 @@ public:
     f64     EyeZ {0.0};
     point_d Direction {};
     point_d Plane {};
-    f64     Pitch {0.0};
+    f64     Pitch {0.0}; // radians, positive looks up
 
     bool Cheater {false};
 
     void move(level const& lvl, f64 forwardAmount, f64 strafeAmount, f64 rotateAmount);
-    void look(f64 amount);
+    void look(f64 amount); // up for positive amounts, in radians
+
+    auto look_direction() const -> point3_d; // unit vector, where the player is looking
     void update(milliseconds deltaTime, level const& lvl);
 
     auto bob_amount() const -> f64;

@@ -88,6 +88,8 @@ auto player::bob_amount() const -> f64
     return _bobAmount;
 }
 
+auto player::look_direction() const -> point3_d { return point3_d::Lift(Direction * std::cos(Pitch), std::sin(Pitch)); }
+
 void player::fire(level& level, bool alt)
 {
     if (_fireCooldown > 0s) { return; }
@@ -109,14 +111,11 @@ void player::fire(level& level, bool alt)
         f64 const forwardOffset {0.4};
         f64 const rightOffset {0.2};
 
-        f64 const fwdX {Direction.X};
-        f64 const fwdY {Direction.Y};
-        f64 const rightX {-fwdY};
-        f64 const rightY {fwdX};
-        f64 const spawnX {Position.X + (forwardOffset * fwdX) + (rightOffset * rightX)};
-        f64 const spawnY {Position.Y + (forwardOffset * fwdY) + (rightOffset * rightY)};
+        point3_d const look {look_direction()};
+        point_d const  right {-Direction.Y, Direction.X};
+        point_d const  spawn {Position + (look.xy() * forwardOffset) + (right * rightOffset)};
 
-        object_desc const desc {.Position = {.X = spawnX, .Y = spawnY, .Z = EyeZ - 0.15},
+        object_desc const desc {.Position = {.X = spawn.X, .Y = spawn.Y, .Z = EyeZ - 0.15 + (look.Z * forwardOffset)},
                                 .Visual   = sprite,
                                 .LifeTime = 5s};
 
@@ -126,7 +125,7 @@ void player::fire(level& level, bool alt)
                                    .Flicker     = 0.4,
                                    .FlickerRate = 10.0};
 
-        auto& ball {level.spawn_object<projectile>(desc, BALL_SIZE * BALL_SIZE, Direction * 10, uid {})};
+        auto& ball {level.spawn_object<projectile>(desc, BALL_SIZE * BALL_SIZE, look * 10, uid {})};
         ball.Light       = light;
         ball.Effect      = effect;
         ball.Stream      = particle_stream {.Style = 0, .Rate = 60.0, .Offset = {.Z = BALL_SIZE * 0.5}};
@@ -143,9 +142,9 @@ void player::fire(level& level, bool alt)
                         voxel->Effect = voxel_effect {.Tint        = {.R = 1.0, .G = 0.15, .B = 0.15},
                                                       .TintAmount  = 1.0,
                                                       .TintGlow    = 0.6,
-                                                      .BlinkRate   = 0.0,
+                                                      .BlinkRate   = 12.0,
                                                       .ShakeAmount = 0.04,
-                                                      .Decay       = 3.0};
+                                                      .Decay       = 0.3};
                     }
                 }
             }
@@ -154,23 +153,23 @@ void player::fire(level& level, bool alt)
             constexpr f64 FLASH_TIME {0.125};
 
             object_desc const flashDesc {.Position = ev.At, .LifeTime = std::chrono::duration_cast<milliseconds>(std::chrono::duration<f64>(FLASH_TIME))};
-            auto&             flash {lvl.template spawn_object<projectile>(flashDesc, 0.0, point_d {}, uid {})};
+            auto&             flash {lvl.template spawn_object<projectile>(flashDesc, 0.0, point3_d {}, uid {})};
             flash.Light  = light_source {.Range = 1.5, .Color = {.R = 0.8, .G = 1.0, .B = 1.0}, .Intensity = 5.5};
             flash.Effect = light_effect {.Decay = FLASH_TIME};
 
             if (auto* obj {lvl.find_object(ev.Id)}) { base_of(*obj).kill(); }
         };
         ball.OnEnterCell = [](auto& lvl, point_i cell) {
-            auto const s {lvl.map().surface_at(cell)};
-            lvl.map().set_heights(cell, s.FloorZ + 0.02, s.CeilingZ - 0.02);
+            //    auto const s {lvl.map().surface_at(cell)};
+            //    lvl.map().set_heights(cell, s.FloorZ + 0.02, s.CeilingZ - 0.02);
         };
     } else {
         constexpr f64 FORWARD_OFFSET {0.4};
         constexpr f64 RIGHT_OFFSET {0.2};
 
-        auto const    dir {Direction};
-        point_d const right {-dir.Y, dir.X};
-        auto const    start {Position + (dir * FORWARD_OFFSET) + (right * RIGHT_OFFSET)};
+        point3_d const look {look_direction()};
+        point_d const  right {-Direction.Y, Direction.X};
+        point_d const  start {Position + (look.xy() * FORWARD_OFFSET) + (right * RIGHT_OFFSET)};
 
         // a crackling beam that runs through blue, white and violet
         light_effect const effect {.Colors      = {ToColorD(colors::Blue), ToColorD(colors::White), ToColorD(colors::Violet)},
@@ -179,10 +178,10 @@ void player::fire(level& level, bool alt)
                                    .FlickerRate = 18.0};
 
         auto& ray {level.spawn_object<beam>({.Name     = "beam",
-                                             .Position = point3_d::Lift(start, EyeZ - 0.15)},
+                                             .Position = point3_d::Lift(start, EyeZ - 0.15 + (look.Z * FORWARD_OFFSET))},
                                             light_beam {.Radius = 0.02, .Color = ToColorD(colors::Blue), .LightRange = 0.5},
                                             uid {},
-                                            beam_motion {.Direction  = point3_d::Lift(dir, 0.0),
+                                            beam_motion {.Direction  = look,
                                                          .Length     = 10.5,
                                                          .Speed      = 20.0,
                                                          .ForkChance = 3.0,

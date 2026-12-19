@@ -236,7 +236,7 @@ auto object_base::voxel() -> voxel_object* { return std::get_if<voxel_object>(&_
 
 ////////////////////////////////////////////////////////////
 
-enemy::enemy(uid id, object_desc const& desc, f64 radius, bool flying, i32 health, point_d direction)
+enemy::enemy(uid id, object_desc const& desc, f64 radius, bool flying, i32 health, point3_d direction)
     : object_base {id, desc}
     , solid {.Radius = radius}
     , movable {.Direction = direction}
@@ -245,7 +245,7 @@ enemy::enemy(uid id, object_desc const& desc, f64 radius, bool flying, i32 healt
 {
 }
 
-projectile::projectile(uid id, object_desc const& desc, f64 radius, point_d direction, uid owner)
+projectile::projectile(uid id, object_desc const& desc, f64 radius, point3_d direction, uid owner)
     : object_base {id, desc}
     , solid {.Radius = radius}
     , movable {.Direction = direction}
@@ -315,14 +315,18 @@ void collider::collide(level& lvl, collision_event const& event) const
 // one step of an object that moves by itself; it returns the first thing it runs into, once
 static auto MoveObject(level& lvl, object_base& base, solid const& body, movable& mover, bool flying, f64 dt) -> std::optional<collision_event>
 {
-    auto const oldPos {base.position().xy()};
-    auto const newPos {oldPos + (mover.Direction * dt)};
-    if (newPos == oldPos) { return std::nullopt; }
+    auto step {mover.Direction * dt};
+    if (!flying) { step.Z = 0.0; } // a walker stays on the floor
+    if (step == point3_d {}) { return std::nullopt; }
 
-    auto const hit {lvl.find_blocker(oldPos, newPos, body.Radius, body.Height, base.center_z(), flying, base.id())};
+    auto const oldPos {base.position().xy()};
+    auto const newPos {oldPos + step.xy()};
+    f64 const  oldZ {base.center_z()};
+
+    auto const hit {lvl.find_blocker(oldPos, newPos, body.Radius, body.Height, oldZ + step.Z, flying, base.id())};
     if (!hit) {
         mover.Blocked = false;
-        base.set_xy(newPos);
+        base.set_position(base.position() + step);
         base.set_floor_z(flying ? 0.0 : lvl.floor_z_at(newPos));
         return std::nullopt;
     }
@@ -331,7 +335,7 @@ static auto MoveObject(level& lvl, object_base& base, solid const& body, movable
     if (mover.Blocked) { return std::nullopt; }
 
     mover.Blocked = true;
-    return collision_event {.Id = base.id(), .By = *hit, .At = point3_d::Lift(oldPos, base.center_z())};
+    return collision_event {.Id = base.id(), .By = *hit, .At = point3_d::Lift(oldPos, oldZ)};
 }
 
 static auto Seconds(milliseconds delta) -> f64 { return delta.count() / 1000; }
@@ -353,7 +357,7 @@ void projectile::update(level& lvl, milliseconds delta)
     f64 const dt {Seconds(delta)};
     if (Effect) { Effect->Time += dt; }
     if (auto const event {MoveObject(lvl, *this, *this, *this, true, dt)}) { collide(lvl, *event); }
-    if (!Blocked) { emit_stream(lvl, *this, {.X = Direction.X, .Y = Direction.Y, .Z = 0.0}, dt); }
+    if (!Blocked) { emit_stream(lvl, *this, Direction, dt); }
     enter(lvl, WorldToCell(position().xy()));
 }
 

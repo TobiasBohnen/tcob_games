@@ -252,9 +252,9 @@ Plinth::Plinth(game& game)
         return point_d {static_cast<f64>(x) + 0.5f, static_cast<f64>(y) + 0.5f};
     }};
 
-    static voxel_grid const testVoxelGrid {*LoadVoxels("res/ball1.vox")};
+    static voxel_grid const testVoxelGrid {*LoadVoxels("res/castle.vox")};
 
-    for (i32 i {0}; i < 20; ++i) {
+    for (i32 i {0}; i < 50; ++i) {
         f64 const scale {rng(0.3, 1.0)};
         f64 const maxDim {static_cast<f64>(std::max({testVoxelGrid.Size.X, testVoxelGrid.Size.Y, testVoxelGrid.Size.Z}))};
 
@@ -269,7 +269,7 @@ Plinth::Plinth(game& game)
 
         f64 const radius {(std::max(testVoxelGrid.Size.X, testVoxelGrid.Size.Y) / 2.0) * scale / maxDim};
 
-        _level->spawn_object<enemy>(desc, radius, false, 1, point_d {0.1, 0});
+        _level->spawn_object<enemy>(desc, radius, false, 1, point3_d {.X = 0.1});
     }
 
     degree_d const angle {180};

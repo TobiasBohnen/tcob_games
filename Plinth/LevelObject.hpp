@@ -184,8 +184,8 @@ public:
 // moves by itself
 class movable {
 public:
-    point_d Direction {};
-    bool    Blocked {false}; // set when it ran into something, so the collision is reported once
+    point3_d Direction {};    // units per second; Z only moves flying objects
+    bool     Blocked {false}; // set when it ran into something, so the collision is reported once
 };
 
 // carries a light; the light's Position is an offset from the owner's world position (see world_light)
@@ -239,7 +239,7 @@ private:
 
 class enemy final : public object_base, public solid, public movable, public collider {
 public:
-    enemy(uid id, object_desc const& desc, f64 radius, bool flying, i32 health, point_d direction = {});
+    enemy(uid id, object_desc const& desc, f64 radius, bool flying, i32 health, point3_d direction = {});
 
     i32 Health {1};
 
@@ -253,7 +253,7 @@ private:
 
 class projectile final : public object_base, public solid, public movable, public emitter, public particle_source, public collider {
 public:
-    projectile(uid id, object_desc const& desc, f64 radius, point_d direction, uid owner);
+    projectile(uid id, object_desc const& desc, f64 radius, point3_d direction, uid owner);
 
     uid                         Owner {};
     std::optional<light_effect> Effect; // changes the light
