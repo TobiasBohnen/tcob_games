@@ -60,6 +60,30 @@ auto light_effect::intensity_of(f64 own) const -> f64
 
 ////////////////////////////////////////////////////////////
 
+auto voxel_effect::fade() const -> f64 { return Decay > 0.0 ? std::max(1.0 - (Time / Decay), 0.0) : 1.0; }
+
+auto voxel_effect::finished() const -> bool { return Decay > 0.0 && Time >= Decay; }
+
+auto voxel_effect::tint_strength() const -> f64
+{
+    f64 const blink {BlinkRate > 0.0 && std::fmod(Time * BlinkRate, 1.0) >= 0.5 ? 1.0 - BlinkDepth : 1.0};
+    return TintAmount * fade() * blink;
+}
+
+auto voxel_effect::shake_offset() const -> point3_d
+{
+    if (ShakeAmount <= 0.0) { return {}; }
+
+    // waves that do not line up, so the shaking does not look regular; mostly sideways
+    f64 const amount {ShakeAmount * fade()};
+    f64 const phase {Time * ShakeRate * TAU};
+    return {.X = amount * ((0.6 * std::sin(phase)) + (0.4 * std::sin((phase * 1.73) + 1.7))),
+            .Y = amount * ((0.6 * std::sin((phase * 1.31) + 0.9)) + (0.4 * std::sin((phase * 2.17) + 4.1))),
+            .Z = amount * 0.33 * ((0.6 * std::sin((phase * 1.57) + 2.3)) + (0.4 * std::sin((phase * 2.53) + 0.4)))};
+}
+
+////////////////////////////////////////////////////////////
+
 // A part turns around its own pivot (voxel_transform turns around Pivot), then the whole object turns around the
 // object's Pivot: the part's own orientation is applied first, the object's second.
 auto voxel_object::make_transform(point3_d worldPos, voxel_part const& part) const -> voxel_transform
@@ -76,7 +100,7 @@ auto voxel_object::make_transform(point3_d worldPos, voxel_part const& part) con
                           .Y = part.Offset.Y + ((pivot.Y - gridCenter.Y) * part.Scale),
                           .Z = part.Offset.Z + (pivot.Z * part.Scale)};
 
-    auto const world {worldPos + ((Pivot + Mat3Rotate(objectRot, joint - Pivot)) * Scale)};
+    auto const world {worldPos + (Effect ? Effect->shake_offset() : point3_d {}) + ((Pivot + Mat3Rotate(objectRot, joint - Pivot)) * Scale)};
 
     return {.Rotation = rot,
             .Position = world.xy(),
@@ -194,6 +218,11 @@ auto object_base::life_time() const -> std::optional<milliseconds> { return _lif
 
 void object_base::age(milliseconds dt)
 {
+    if (auto* v {voxel()}; v && v->Effect) {
+        v->Effect->Time += dt.count() / 1000.0;
+        if (v->Effect->finished()) { v->Effect.reset(); }
+    }
+
     if (!_lifeTime) { return; }
 
     *_lifeTime -= dt;

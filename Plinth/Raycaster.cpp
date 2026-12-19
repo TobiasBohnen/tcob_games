@@ -99,6 +99,14 @@ static auto AddPixel(u32 px, u32 add, f64 t) -> u32
     return PackABGR(static_cast<u8>(r), static_cast<u8>(g), static_cast<u8>(b));
 }
 
+// a voxel color with the tint of an effect: the tint times the brightness of the color, blended in by `amount`, then lit
+static auto EffectPixel(color const& surface, color_d tint, f64 amount, color_d light) -> u32
+{
+    auto const own {ToColorD(surface)};
+    f64 const  gray {(0.299 * own.R) + (0.587 * own.G) + (0.114 * own.B)};
+    return ApplyTint(255, 255, 255, own.lerp(tint * gray, amount) * light);
+}
+
 // whether a floor shows in its own glow color, whatever the light
 static auto IsSelfLit(cell_surface const& surface) -> bool { return surface.FloorSelfGlow && surface.FloorEmissive > 0.0; }
 
@@ -789,6 +797,11 @@ void raycaster::draw_voxel_objects(frame const& frame)
         auto const& bounds {screenBounds[oi]};
         if (!bounds) { continue; }
 
+        // what the effect of the object does to its colors
+        f64 const  fxStrength {vo->Effect ? vo->Effect->tint_strength() : 0.0};
+        f64 const  fxGlow {vo->Effect ? fxStrength * vo->Effect->TintGlow : 0.0};
+        auto const fxTint {vo->Effect ? vo->Effect->Tint : COLOR_WHITE};
+
         auto const [left, right, top, bottom, nearest, maxWallDist] {*bounds};
 
         auto const edge_len_sq {[&](i32 col) { return ComputeCameraRayDir(col, _screenSize.Width, player).length_squared(); }};
@@ -893,7 +906,7 @@ void raycaster::draw_voxel_objects(frame const& frame)
                     auto const     normal {Mat3Rotate(nearestView->Xf.Rotation, localNormal)};
 
                     auto const tint {light_at(litPosXY, litPos.Z, normal) * aoFactor};
-                    u32 const  pixelColor {ApplyTint(nearestHit.Color.R, nearestHit.Color.G, nearestHit.Color.B, tint)};
+                    u32 const  pixelColor {fxStrength > 0.0 ? EffectPixel(nearestHit.Color, fxTint, fxStrength, tint.lerp(COLOR_WHITE, fxGlow)) : ApplyTint(nearestHit.Color.R, nearestHit.Color.G, nearestHit.Color.B, tint)};
                     bool const lit {IsVisiblyLit(tint)};
 
                     i32 const yBlockEnd {std::min(y + stride, bottom)};

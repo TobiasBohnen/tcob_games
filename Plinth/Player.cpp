@@ -14,6 +14,7 @@
 #include "Level.hpp"
 #include "LevelObject.hpp"
 #include "Lighting.hpp"
+#include "Map.hpp"
 #include "TextureCache.hpp"
 #include "Walls.hpp"
 
@@ -132,6 +133,20 @@ void player::fire(level& level, bool alt)
             auto const out {ev.At - point3_d::Lift(point_d {ev.By.Cell.X + 0.5, ev.By.Cell.Y + 0.5}, ev.At.Z)};
             lvl.particles().emit(1, ev.At, out, 40);
             lvl.particles().emit(2, ev.At, out, 8);
+
+            // what it hit flashes red and shakes
+            if (ev.By.Kind == block_kind::Object && ev.By.Object) {
+                if (auto* target {lvl.find_object(*ev.By.Object)}) {
+                    if (auto* voxel {base_of(*target).voxel()}) {
+                        voxel->Effect = voxel_effect {.Tint        = {.R = 1.0, .G = 0.15, .B = 0.15},
+                                                      .TintAmount  = 1.0,
+                                                      .TintGlow    = 0.6,
+                                                      .BlinkRate   = 0.0,
+                                                      .ShakeAmount = 0.04,
+                                                      .Decay       = 3.0};
+                    }
+                }
+            }
 
             // a short flash of light that dies away; as a projectile it counts as a moving light, which is cheap to add and remove
             constexpr f64 FLASH_TIME {0.125};

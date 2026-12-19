@@ -44,6 +44,24 @@ struct voxel_part {
     f64                     Scale {1.0}; // on top of the object's scale
 };
 
+// tint, blinking and shaking of a voxel object over its life; its time runs with the object (see object_base::age)
+struct voxel_effect {
+    color_d Tint {COLOR_WHITE}; // the surface turns into this color times its own brightness
+    f64     TintAmount {0.0};   // 0..1: how far the surface goes toward the tinted color
+    f64     TintGlow {0.0};     // 0..1: how much of the tinted color ignores the light, 1: full bright
+    f64     BlinkRate {0.0};    // blinks per second; 0: steady
+    f64     BlinkDepth {1.0};   // 0..1: how much of the tint the dark half of a blink takes away
+    f64     ShakeAmount {0.0};  // world units, how far the object is moved at most
+    f64     ShakeRate {25.0};   // shakes per second
+    f64     Decay {0.0};        // seconds the tint and the shaking take to die away, from the start of the effect; 0: they do not
+    f64     Time {0.0};         // seconds the effect has run
+
+    auto fade() const -> f64;          // 1 at the start, 0 when the effect has decayed
+    auto finished() const -> bool;     // it has decayed, the object looks as if it had no effect
+    auto tint_strength() const -> f64; // TintAmount, faded and blinked
+    auto shake_offset() const -> point3_d;
+};
+
 class voxel_object {
 public:
     f64 Scale {1.0};   // the whole object: scale, pivot and orientation apply to every part
@@ -53,7 +71,8 @@ public:
     radian_d Pitch {0.0};
     radian_d Roll {0.0};
 
-    std::vector<voxel_part> Parts;
+    std::vector<voxel_part>     Parts;
+    std::optional<voxel_effect> Effect {};
 
     // worldPos: x/y of the object and the absolute height of its bottom
     auto make_transform(point3_d worldPos, voxel_part const& part) const -> voxel_transform;
@@ -111,7 +130,7 @@ public:
 protected:
     object_base(uid id, object_desc const& desc);
 
-    void age(milliseconds dt); // counts the life time down and kills the object when it runs out
+    void age(milliseconds dt); // counts the life time down and kills the object when it runs out; runs the effect of a voxel visual
 
 private:
     uid           _id;
@@ -237,7 +256,7 @@ public:
     projectile(uid id, object_desc const& desc, f64 radius, point_d direction, uid owner);
 
     uid                         Owner {};
-    std::optional<light_effect> Effect;
+    std::optional<light_effect> Effect; // changes the light
 
     static constexpr auto flying() -> bool { return true; }
 
@@ -255,6 +274,7 @@ public:
     void update(level&, milliseconds delta) { age(delta); }
 };
 
+// a plain thing in the world: prop, decoration, torch
 class object final : public object_base, public solid, public emitter {
 public:
     object(uid id, object_desc const& desc, f64 radius);
