@@ -114,6 +114,8 @@ auto player::look_direction() const -> point3_d { return point3_d::Lift(Directio
 
 void player::fire(level& level, bool alt)
 {
+    constexpr static f64 FLASH_TIME {0.125};
+
     if (_fireCooldown > 0s) { return; }
     _fireCooldown = 200ms;
 
@@ -159,7 +161,6 @@ void player::fire(level& level, bool alt)
             lvl.particles().emit(1, ev.At, out, 40);
             lvl.particles().emit(2, ev.At, out, 8);
 
-            // what it hit flashes red and shakes
             if (ev.By.Kind == block_kind::Object && ev.By.Object) {
                 if (auto* target {lvl.find_object(*ev.By.Object)}) {
                     if (auto* voxel {base_of(*target).voxel()}) {
@@ -168,24 +169,22 @@ void player::fire(level& level, bool alt)
                                                       .TintGlow    = 0.6,
                                                       .BlinkRate   = 12.0,
                                                       .ShakeAmount = 0.04,
-                                                      .Decay       = 0.3};
+                                                      .LifeTime    = 2.3,
+                                                      .Dissolve    = true};
                     }
                 }
             }
 
-            // a short flash of light that dies away; as a projectile it counts as a moving light, which is cheap to add and remove
-            constexpr f64 FLASH_TIME {0.125};
-
             object_desc const flashDesc {.Position = ev.At, .LifeTime = std::chrono::duration_cast<milliseconds>(std::chrono::duration<f64>(FLASH_TIME))};
             auto&             flash {lvl.template spawn_object<projectile>(flashDesc, 0.0, point3_d {}, uid {})};
             flash.Light  = light_source {.Range = 1.5, .Color = {.R = 0.8, .G = 1.0, .B = 1.0}, .Intensity = 5.5};
-            flash.Effect = light_effect {.Decay = FLASH_TIME};
+            flash.Effect = light_effect {.LifeTime = FLASH_TIME};
 
             if (auto* obj {lvl.find_object(ev.Id)}) { base_of(*obj).kill(); }
         };
         ball.OnEnterCell = [](auto& lvl, point_i cell) {
             auto const s {lvl.map().surface_at(cell)};
-            lvl.map().set_heights(cell, s.FloorZ + 0.02, s.CeilingZ - 0.02);
+            //  lvl.map().set_heights(cell, s.FloorZ + 0.02, s.CeilingZ - 0.02);
         };
     } else {
         constexpr f64 FORWARD_OFFSET {0.4};
@@ -221,8 +220,26 @@ void player::fire(level& level, bool alt)
             fc.Surface.CeilingTexture = SKY_TEXTURE;
             fc.Surface.FloorTexture   = 2;
             if (map_grid::Size.contains(ev.By.Cell)) {
-                lvl.map().set_cell(ev.By.Cell, fc);
+                //    lvl.map().set_cell(ev.By.Cell, fc);
             }
+
+            if (ev.By.Kind == block_kind::Object && ev.By.Object) {
+                if (auto* target {lvl.find_object(*ev.By.Object)}) {
+                    if (auto* voxel {base_of(*target).voxel()}) {
+                        voxel->Effect = voxel_effect {.Tint        = {.R = 1.0, .G = 0.85, .B = 0.15},
+                                                      .TintAmount  = 1.0,
+                                                      .TintGlow    = 0.6,
+                                                      .BlinkRate   = 12.0,
+                                                      .ShakeAmount = 0.04,
+                                                      .LifeTime    = 0.3};
+                    }
+                }
+            }
+
+            object_desc const flashDesc {.Position = ev.At, .LifeTime = std::chrono::duration_cast<milliseconds>(std::chrono::duration<f64>(FLASH_TIME))};
+            auto&             flash {lvl.template spawn_object<projectile>(flashDesc, 0.0, point3_d {}, uid {})};
+            flash.Light  = light_source {.Range = 1.5, .Color = {.R = 1.0, .G = 0.2, .B = 1.0}, .Intensity = 5.5};
+            flash.Effect = light_effect {.LifeTime = FLASH_TIME};
         };
     }
 }

@@ -901,6 +901,7 @@ void raycaster::draw_voxel_objects(frame const& frame)
         f64 const  fxStrength {vo->Effect ? vo->Effect->tint_strength() : 0.0};
         f64 const  fxGlow {vo->Effect ? fxStrength * vo->Effect->TintGlow : 0.0};
         auto const fxTint {vo->Effect ? vo->Effect->Tint : COLOR_WHITE};
+        f64 const  fxDissolved {vo->Effect ? vo->Effect->dissolved() : 0.0};
 
         auto const [left, right, top, bottom, nearest, maxWallDist] {*bounds};
 
@@ -974,7 +975,7 @@ void raycaster::draw_voxel_objects(frame const& frame)
                     for (auto const& v : views) {
                         auto const localDir {v.Xf.dir_to_local(rayDir3D)};
 
-                        auto const hit {v.Part->Grid->raycast(v.LocalOrigin, localDir, v.MaxT)};
+                        auto const hit {v.Part->Grid->raycast(v.LocalOrigin, localDir, v.MaxT, fxDissolved)};
                         if (!hit.Hit) { continue; }
 
                         auto const localHitPos {v.LocalOrigin + (localDir * hit.T)};

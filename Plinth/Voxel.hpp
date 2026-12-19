@@ -54,7 +54,7 @@ public:
 
     auto face_ao(voxel_ray_hit const& hit, point3_d const& localHitPos) const -> f64; // 0..1, 1 = unoccluded
 
-    auto raycast(point3_d const& origin, point3_d const& dir, f64 maxT) const -> voxel_ray_hit;
+    auto raycast(point3_d const& origin, point3_d const& dir, f64 maxT, f64 dissolved = 0.0) const -> voxel_ray_hit;
 
     auto corners() const -> std::array<point3_d, 8>;
     auto pivot() const -> point3_d;
@@ -72,5 +72,7 @@ private:
 };
 
 auto LoadVoxels(string const& path) -> std::optional<voxel_grid>;
+
+auto IsDissolved(vec3_i cell, f64 amount) -> bool;
 
 ////////////////////////////////////////////////////////////

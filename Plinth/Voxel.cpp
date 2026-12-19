@@ -55,7 +55,18 @@ auto voxel_grid::color_at(i32 x, i32 y, i32 z) const -> color
     return _cells[static_cast<usize>(flat_index(x, y, z))];
 }
 
-auto voxel_grid::raycast(point3_d const& origin, point3_d const& dir, f64 maxT) const -> voxel_ray_hit
+auto IsDissolved(vec3_i cell, f64 amount) -> bool
+{
+    if (amount <= 0.0) { return false; }
+
+    u32 hash {(static_cast<u32>(cell.X) * 73856093u) ^ (static_cast<u32>(cell.Y) * 19349663u) ^ (static_cast<u32>(cell.Z) * 83492791u)};
+    hash ^= hash >> 13;
+    hash *= 0x5bd1e995u;
+    hash ^= hash >> 15;
+    return static_cast<f64>(hash & 0xFFFFFFu) / 16777216.0 < amount;
+}
+
+auto voxel_grid::raycast(point3_d const& origin, point3_d const& dir, f64 maxT, f64 dissolved) const -> voxel_ray_hit
 {
     voxel_ray_hit result {};
     if (Size.X <= 0 || Size.Y <= 0 || Size.Z <= 0) { return result; }
@@ -115,13 +126,14 @@ auto voxel_grid::raycast(point3_d const& origin, point3_d const& dir, f64 maxT) 
     i32 currentSign {entrySign};
 
     for (;;) {
-        if (occupied(voxelPos[0], voxelPos[1], voxelPos[2])) {
+        vec3_i const cell {.X = voxelPos[0], .Y = voxelPos[1], .Z = voxelPos[2]};
+        if (occupied(cell.X, cell.Y, cell.Z) && !IsDissolved(cell, dissolved)) {
             result.Hit      = true;
             result.T        = currentT;
             result.Color    = color_at(voxelPos[0], voxelPos[1], voxelPos[2]);
             result.FaceAxis = currentAxis;
             result.FaceSign = currentSign;
-            result.Cell     = vec3_i {.X = voxelPos[0], .Y = voxelPos[1], .Z = voxelPos[2]};
+            result.Cell     = cell;
             return result;
         }
 

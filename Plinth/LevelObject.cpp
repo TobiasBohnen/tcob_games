@@ -49,7 +49,7 @@ auto light_effect::color_of(color_d own) const -> color_d
 
 auto light_effect::intensity_of(f64 own) const -> f64
 {
-    f64 const fade {Decay > 0.0 ? std::max(1.0 - (Time / Decay), 0.0) : 1.0};
+    f64 const fade {LifeTime > 0.0 ? std::max(1.0 - (Time / LifeTime), 0.0) : 1.0};
     if (Flicker <= 0.0) { return own * fade; }
 
     // two waves that do not line up, so the flickering does not look regular
@@ -60,9 +60,11 @@ auto light_effect::intensity_of(f64 own) const -> f64
 
 ////////////////////////////////////////////////////////////
 
-auto voxel_effect::fade() const -> f64 { return Decay > 0.0 ? std::max(1.0 - (Time / Decay), 0.0) : 1.0; }
+auto voxel_effect::fade() const -> f64 { return LifeTime > 0.0 ? std::max(1.0 - (Time / LifeTime), 0.0) : 1.0; }
 
-auto voxel_effect::finished() const -> bool { return Decay > 0.0 && Time >= Decay; }
+auto voxel_effect::finished() const -> bool { return LifeTime > 0.0 && Time >= LifeTime; }
+
+auto voxel_effect::dissolved() const -> f64 { return Dissolve && LifeTime > 0.0 ? std::min(Time / LifeTime, 1.0) : 0.0; }
 
 auto voxel_effect::tint_strength() const -> f64
 {
@@ -122,6 +124,8 @@ auto voxel_object::height() const -> f64
 
 auto voxel_object::segment_hits(point3_d worldPos, point_d from, point_d to, f64 z, f64 radius) const -> bool
 {
+    f64 const dissolved {Effect ? Effect->dissolved() : 0.0};
+
     auto const part_hits {[&](voxel_transform const& t, voxel_grid const& grid, f64 scale) -> bool {
         f64 const r {radius / scale};
         f64 const r2 {r * r};
@@ -147,7 +151,7 @@ auto voxel_object::segment_hits(point3_d worldPos, point_d from, point_d to, f64
             for (i32 vz {minZ}; vz <= maxZ; ++vz) {
                 for (i32 vy {minY}; vy <= maxY; ++vy) {
                     for (i32 vx {minX}; vx <= maxX; ++vx) {
-                        if (!grid.occupied(vx, vy, vz)) { continue; }
+                        if (!grid.occupied(vx, vy, vz) || IsDissolved({.X = vx, .Y = vy, .Z = vz}, dissolved)) { continue; }
 
                         if (axis_gap(c.X, vx) + axis_gap(c.Y, vy) + axis_gap(c.Z, vz) < r2) { return true; }
                     }
@@ -164,13 +168,14 @@ auto voxel_object::segment_hits(point3_d worldPos, point_d from, point_d to, f64
 
 auto voxel_object::filled_at(point3_d worldPos, point_d pos, f64 z) const -> bool
 {
+    f64 const dissolved {Effect ? Effect->dissolved() : 0.0};
+
     return std::ranges::any_of(Parts, [&](voxel_part const& part) {
         if (!part.Grid) { return false; }
 
-        auto const l {make_transform(worldPos, part).to_local({.X = pos.X, .Y = pos.Y, .Z = z})};
-        return part.Grid->occupied(static_cast<i32>(std::floor(l.X)),
-                                   static_cast<i32>(std::floor(l.Y)),
-                                   static_cast<i32>(std::floor(l.Z)));
+        auto const  l {make_transform(worldPos, part).to_local({.X = pos.X, .Y = pos.Y, .Z = z})};
+        vec3_i const cell {.X = static_cast<i32>(std::floor(l.X)), .Y = static_cast<i32>(std::floor(l.Y)), .Z = static_cast<i32>(std::floor(l.Z))};
+        return part.Grid->occupied(cell.X, cell.Y, cell.Z) && !IsDissolved(cell, dissolved);
     });
 }
 
@@ -220,7 +225,13 @@ void object_base::age(milliseconds dt)
 {
     if (auto* v {voxel()}; v && v->Effect) {
         v->Effect->Time += dt.count() / 1000.0;
-        if (v->Effect->finished()) { v->Effect.reset(); }
+        if (v->Effect->finished()) {
+            if (v->Effect->Dissolve) {
+                kill();
+            } else {
+                v->Effect.reset();
+            }
+        }
     }
 
     if (!_lifeTime) { return; }
