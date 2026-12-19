@@ -381,6 +381,7 @@ void Plinth::on_update(milliseconds deltaTime)
 void Plinth::move_player(milliseconds deltaTime)
 {
     constexpr f64 keyboardRotateSpeed {3.0};   // radians/second
+    constexpr f64 keyboardLookSpeed {1.5};     // radians/second
     constexpr f64 mouseSensitivity {0.002};    // radians/pixel
     constexpr f64 controllerRotateSpeed {3.0}; // radians/second
     constexpr f64 controllerDeadzone {5000.0};
@@ -394,6 +395,7 @@ void Plinth::move_player(milliseconds deltaTime)
     f64 forwardAmount {0.0};
     f64 strafeAmount {0.0};
     f64 rotateAmount {0.0};
+    f64 lookAmount {0.0};
 
     if (input.InputMode == input::mode::KeyboardMouse) {
         auto const& keyboard {input.keyboard()};
@@ -412,7 +414,11 @@ void Plinth::move_player(milliseconds deltaTime)
         if (isDown(game_action::RotateRight)) { rotateAmount += dt * keyboardRotateSpeed; }
         if (isDown(game_action::RotateLeft)) { rotateAmount -= dt * keyboardRotateSpeed; }
 
+        if (isDown(game_action::LookUp)) { lookAmount += dt * keyboardLookSpeed; }
+        if (isDown(game_action::LookDown)) { lookAmount -= dt * keyboardLookSpeed; }
+
         rotateAmount += static_cast<f64>(_mouseX) * mouseSensitivity;
+        lookAmount -= static_cast<f64>(_mouseY) * mouseSensitivity;
     } else {
         static auto const normalizeAxis {[](auto value) -> f64 {
             f64 const axis {static_cast<f64>(value)};
@@ -435,6 +441,7 @@ void Plinth::move_player(milliseconds deltaTime)
         forwardAmount -= normalizeAxis(controller.get_axis_value(input::controller::axis::LeftY)) * moveSpeed;
         strafeAmount -= normalizeAxis(controller.get_axis_value(input::controller::axis::LeftX)) * moveSpeed;
         rotateAmount += normalizeAxis(controller.get_axis_value(input::controller::axis::RightX)) * dt * controllerRotateSpeed;
+        lookAmount -= normalizeAxis(controller.get_axis_value(input::controller::axis::RightY)) * dt * controllerRotateSpeed;
     }
 
     if (f64 const movementLength {std::hypot(forwardAmount, strafeAmount)};
@@ -445,7 +452,9 @@ void Plinth::move_player(milliseconds deltaTime)
     }
 
     _mouseX = 0;
+    _mouseY = 0;
     _player.move(*_level, forwardAmount, strafeAmount, rotateAmount);
+    _player.look(lookAmount);
 }
 
 void Plinth::action_toggle_wall()
@@ -594,6 +603,7 @@ void Plinth::on_controller_button_down(input::controller::button_event const& ev
 void Plinth::on_mouse_motion(input::mouse::motion_event const& ev)
 {
     _mouseX += ev.RelativeMotion.X;
+    _mouseY += ev.RelativeMotion.Y;
 }
 
 void Plinth::on_mouse_button_down(input::mouse::button_event const& /* ev */)

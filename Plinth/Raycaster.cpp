@@ -63,10 +63,6 @@ static auto WallTexelY(f64 height) -> i32 { return (WALL_SIZE.Height - 1) - (sta
 // screen row of a world height seen at a depth, rounded and kept to just outside the screen
 static auto ClampedRow(camera const& camera, f64 worldZ, f64 depth, i32 screenHeight) -> i32 { return static_cast<i32>(std::clamp(std::round(camera.row_at(worldZ, std::max(depth, MIN_RAY_DIST))), -1.0, static_cast<f64>(screenHeight) + 1.0)); }
 
-// Computes ray direction vector using the camera plane for screen column x:
-// Dir = player.Direction + player.Plane * ((2 * x / width) - 1)
-static auto ComputeCameraRayDir(isize x, i32 screenWidth, player const& player) -> point_d { return player.Direction + (player.Plane * ((2.0 * (static_cast<f64>(x) + 0.5) / screenWidth) - 1.0)); }
-
 static auto DitherTint(color_d tint, isize x, isize y) -> color_d
 {
     constexpr static f64 DITHERING_LIGHT_BANDS {8};
@@ -154,13 +150,14 @@ raycaster::raycaster(texture_cache& cache)
 
 auto raycaster::draw(level& level, player const& player) -> std::span<u32>
 {
-    std::ranges::fill(_objectDepthBuffer, INFINITE_DIST);
+    update_view(player.Pitch);
+    std::fill_n(_objectDepthBuffer.begin(), _screenSize.area(), INFINITE_DIST);
 
-    i32 const screenCenterY {(_screenSize.Height / 2) + static_cast<i32>(player.bob_amount())};
+    i32 const screenCenterY {_axisY + static_cast<i32>(player.bob_amount())};
 
     frame frame {.Level  = level,
                  .Player = player,
-                 .Camera = {player, _screenSize.Width, _projPlaneDist, screenCenterY},
+                 .Camera = {player, _screenSize.Width, _outputSize.Width, _projPlaneDist, screenCenterY},
                  .Viewer = MakeViewer(player.Position, player.EyeZ, player.Settings.LightRange, player.Settings.LightIntensity)};
 
     _taskManager.run_parallel([&](par_task const& ctx) {
@@ -174,19 +171,121 @@ auto raycaster::draw(level& level, player const& player) -> std::span<u32>
     draw_particles(frame);
     draw_beams(frame);
 
-    return _screen;
+    if (_pitchSin == 0.0) { return {_screen.data(), static_cast<usize>(_outputSize.area())}; }
+
+    apply_pitch();
+    for (auto& target : _targets) { target.Bounds = to_output(target.Bounds); }
+    return _output;
 }
 
 void raycaster::set_quality(quality_settings const& quality, f64 projPlaneDist)
 {
     _quality = quality;
 
-    _screenSize    = _quality.Resolution;
+    _outputSize    = _quality.Resolution;
+    _screenSize    = _outputSize;
     _projPlaneDist = projPlaneDist;
 
     _screen.assign(static_cast<usize>(_screenSize.area()), 0);
+    _output.assign(static_cast<usize>(_outputSize.area()), 0);
     _wallDepthBuffer.assign(static_cast<usize>(_screenSize.Width), 0.0);
     _objectDepthBuffer.assign(static_cast<usize>(_screenSize.area()), 0.0);
+}
+
+// Looking up or down turns the camera around the line from left to right, which moves no point of the view.
+// So the view is drawn without pitch and then laid onto the picture: a point (x, y) on the plane at distance 1
+// in front of the pitched camera is at (x, y * cos + sin) / (cos - y * sin) on the same plane without pitch.
+// A row of the picture therefore comes from one row of the drawing, stretched sideways by an amount of its own.
+// The drawing has to reach as far as the edges of the picture do, which is further when the player looks up or down.
+// It only has that size while the player does.
+void raycaster::update_view(f64 pitch)
+{
+    _pitchCos = std::cos(pitch);
+    _pitchSin = pitch == 0.0 ? 0.0 : std::sin(pitch);
+
+    f64 const f {_projPlaneDist};
+    f64 const edge {(_outputSize.Height / 2.0) / f};
+
+    auto const height {[&](f64 y) { return ((y * _pitchCos) + _pitchSin) / (_pitchCos - (y * _pitchSin)); }};
+    auto const stretch {[&](f64 y) { return 1.0 / (_pitchCos - (y * _pitchSin)); }};
+
+    f64 const above {f * std::max(height(edge), height(-edge))};
+    f64 const below {f * -std::min(height(edge), height(-edge))};
+    f64 const reach {(_outputSize.Width / 2.0) * std::max(stretch(edge), stretch(-edge))};
+
+    constexpr f64 ROUNDING {1e-6}; // keeps exact sizes from growing by a row
+    _axisY = static_cast<i32>(std::ceil(above - ROUNDING));
+
+    _screenSize.Width  = 2 * static_cast<i32>(std::ceil(reach - ROUNDING));
+    _screenSize.Height = _axisY + std::max(static_cast<i32>(std::ceil(below - ROUNDING)), 0);
+
+    usize const area {static_cast<usize>(_screenSize.area())};
+    if (_screen.size() < area) {
+        _screen.resize(area);
+        _objectDepthBuffer.resize(area);
+    }
+    if (_wallDepthBuffer.size() < static_cast<usize>(_screenSize.Width)) { _wallDepthBuffer.resize(static_cast<usize>(_screenSize.Width)); }
+}
+
+void raycaster::apply_pitch()
+{
+    f64 const f {_projPlaneDist};
+    f64 const halfOutW {_outputSize.Width / 2.0};
+    f64 const halfOutH {_outputSize.Height / 2.0};
+    f64 const halfDrawW {_screenSize.Width / 2.0};
+    i32 const lastRow {_screenSize.Height - 1};
+    i32 const lastCol {_screenSize.Width - 1};
+
+    u32 const* screenBuf {_screen.data()};
+    u32*       outputBuf {_output.data()};
+
+    _taskManager.run_parallel([&](par_task const& ctx) {
+        for (isize v {ctx.Start}; v < ctx.End; ++v) {
+            f64 const y {(halfOutH - (static_cast<f64>(v) + 0.5)) / f};
+            f64 const stretch {1.0 / std::max(_pitchCos - (y * _pitchSin), EPSILON)};
+            f64 const row {static_cast<f64>(_axisY) - (f * (((y * _pitchCos) + _pitchSin) * stretch))};
+
+            i32 const  srcRow {std::clamp(static_cast<i32>(std::floor(row)), 0, lastRow)};
+            u32 const* src {screenBuf + PixelIndex(_screenSize.Width, 0, srcRow)};
+            u32*       dst {outputBuf + PixelIndex(_outputSize.Width, 0, v)};
+
+            for (i32 u {0}; u < _outputSize.Width; ++u) {
+                f64 const col {halfDrawW + ((u + 0.5 - halfOutW) * stretch)};
+                dst[u] = src[std::clamp(static_cast<i32>(std::floor(col)), 0, lastCol)];
+            }
+        }
+    },
+                              _outputSize.Height);
+}
+
+// where a rectangle of the drawing lands on the picture
+auto raycaster::to_output(screen_bounds const& bounds) const -> screen_bounds
+{
+    f64 const f {_projPlaneDist};
+
+    f64 left {INFINITE_DIST};
+    f64 right {-INFINITE_DIST};
+    f64 top {INFINITE_DIST};
+    f64 bottom {-INFINITE_DIST};
+    for (auto const& [px, py] : {std::pair {bounds.Left, bounds.Top}, std::pair {bounds.Right, bounds.Top}, std::pair {bounds.Left, bounds.Bottom}, std::pair {bounds.Right, bounds.Bottom}}) {
+        f64 const side {(px - (_screenSize.Width / 2.0)) / f};
+        f64 const rise {(_axisY - py) / f};
+        f64 const depth {std::max(_pitchCos + (rise * _pitchSin), EPSILON)};
+
+        f64 const x {(_outputSize.Width / 2.0) + (f * side / depth)};
+        f64 const y {(_outputSize.Height / 2.0) - (f * ((rise * _pitchCos) - _pitchSin) / depth)};
+        left   = std::min(left, x);
+        right  = std::max(right, x);
+        top    = std::min(top, y);
+        bottom = std::max(bottom, y);
+    }
+
+    screen_bounds result {bounds};
+    result.Left   = std::clamp(static_cast<i32>(std::floor(left)), 0, _outputSize.Width);
+    result.Right  = std::clamp(static_cast<i32>(std::ceil(right)), 0, _outputSize.Width);
+    result.Top    = std::clamp(static_cast<i32>(std::floor(top)), 0, _outputSize.Height);
+    result.Bottom = std::clamp(static_cast<i32>(std::ceil(bottom)), 0, _outputSize.Height);
+    return result;
 }
 
 auto raycaster::accumulate_light(frame const& frame, point_d const& surfacePos, f64 surfaceZ, point_i cell, std::optional<point3_d> const& normal) const -> color_d
@@ -228,7 +327,7 @@ void raycaster::draw_columns(frame const& frame, i32 columnStart, i32 columnEnd)
     std::vector<cell_cache> cells(static_cast<usize>(MAP_WIDTH) * MAP_HEIGHT);
 
     for (isize x {columnStart}; x < columnEnd; x++) {
-        auto const rayDir {ComputeCameraRayDir(x, _screenSize.Width, player)};
+        auto const rayDir {frame.Camera.ray_dir(x)};
 
         // Walk the cells in order. The first one is the player's own: the ray starts inside it, so its
         // "entry" is distance 0. For every other cell it is where the ray came in.
@@ -353,7 +452,7 @@ void raycaster::draw_flat_surface(frame const& frame, column_hit& col, bool isFl
     if (!isFloor && surface.CeilingTexture == SKY_TEXTURE) {
         sky_context const ctx {.Noise         = &_noise,
                                .ProjPlaneDist = _projPlaneDist,
-                               .ScreenHeight  = _screenSize.Height};
+                               .HorizonY      = static_cast<f64>(_axisY)};
         for (i32 y {from}; y < to; ++y) {
             screenBuf[PixelIndex(_screenSize.Width, col.X, y)] = frame.Level.sky().pixel(ctx, y, col.RayDir);
         }
@@ -804,7 +903,7 @@ void raycaster::draw_voxel_objects(frame const& frame)
 
         auto const [left, right, top, bottom, nearest, maxWallDist] {*bounds};
 
-        auto const edge_len_sq {[&](i32 col) { return ComputeCameraRayDir(col, _screenSize.Width, player).length_squared(); }};
+        auto const edge_len_sq {[&](i32 col) { return camera.ray_dir(col).length_squared(); }};
         f64 const  maxLenSq {std::max(edge_len_sq(bounds->Left), edge_len_sq(right - 1))};
         f64 const  maxSlope {std::max(std::abs(camera.slope_at(top)), std::abs(camera.slope_at(bottom)))};
         f64 const  maxReach {maxWallDist * std::sqrt(maxLenSq + (maxSlope * maxSlope))};
@@ -855,7 +954,7 @@ void raycaster::draw_voxel_objects(frame const& frame)
                 for (i32 bx {x}; bx < xBlockEnd; ++bx) { blockWall = std::max(blockWall, _wallDepthBuffer[bx]); }
                 if (nearest >= blockWall) { continue; }
 
-                auto const rayDir2D {ComputeCameraRayDir(x + ((stride - 1) / 2), _screenSize.Width, player)};
+                auto const rayDir2D {camera.ray_dir(x + ((stride - 1) / 2))};
 
                 for (i32 y {top}; y < bottom; y += stride) {
                     // already covered by something nearer than the whole object
@@ -963,7 +1062,7 @@ void raycaster::draw_motes(frame const& frame)
             {
                 auto const c {camera.project({cx + 0.5, cy + 0.5})};
                 f64 const  slack {(0.7072 + motes.Drift + motes.Size) * camera.max_shift_per_unit()}; // cell half-diagonal, drift and mote size
-                if (c.Depth < -slack || std::abs(c.Lateral) > c.Depth + (2.0 * slack)) { continue; }
+                if (c.Depth < -slack || std::abs(c.Lateral) > (c.Depth * camera.lateral_limit()) + (2.0 * slack)) { continue; }
             }
 
             auto const slopes {map.slopes_at(cell)};
@@ -1140,7 +1239,7 @@ void raycaster::draw_beams(frame const& frame)
 
     _taskManager.run_parallel([&](par_task const& ctx) {
         for (i32 x {left + static_cast<i32>(ctx.Start)}; x < left + static_cast<i32>(ctx.End); ++x) {
-            auto const rayDir2D {ComputeCameraRayDir(x, _screenSize.Width, player)};
+            auto const rayDir2D {camera.ray_dir(x)};
 
             for (auto const& v : views) {
                 if (x < v.Left || x >= v.Right) { continue; }

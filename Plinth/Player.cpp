@@ -58,6 +58,8 @@ void player::move(level const& lvl, f64 forwardAmount, f64 strafeAmount, f64 rot
     }
 }
 
+void player::look(f64 amount) { Pitch = std::clamp(Pitch + amount, -Settings.MaxPitch, Settings.MaxPitch); }
+
 void player::update(milliseconds deltaTime, level const& lvl)
 {
     constexpr static f64 EYE_HEIGHT {0.5}; // eye height above the floor under the player

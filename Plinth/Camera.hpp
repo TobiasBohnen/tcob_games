@@ -22,9 +22,13 @@ public:
         f64 ScreenX {};
     };
 
-    camera(player const& pl, i32 screenWidth, f64 projPlaneDist, i32 screenCenterY);
+    // screenWidth: columns of the buffer that is drawn; viewWidth: columns that the field of view of the player spans, which is
+    // fewer when the buffer is wider than the view (see raycaster::update_view)
+    camera(player const& pl, i32 screenWidth, i32 viewWidth, f64 projPlaneDist, i32 screenCenterY);
 
     auto project(point_d const& world) const -> projected;
+    auto ray_dir(isize x) const -> point_d;          // the direction of the ray through the center of screen column x
+    auto lateral_limit() const -> f64;               // how far from the view direction, per unit of depth, in plane units, the buffer reaches
 
     auto screen_y(f64 worldZ, projected const& p) const -> f64;
 
@@ -39,7 +43,8 @@ private:
     point_d _plane {};
     f64     _eyeZ {};
     f64     _invDet {};
-    f64     _halfWidth {};
+    f64     _halfScreen {};
+    f64     _halfView {};
     f64     _projPlaneDist {};
     i32     _centerY {};
 };

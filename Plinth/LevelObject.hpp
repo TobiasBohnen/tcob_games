@@ -46,15 +46,15 @@ struct voxel_part {
 
 // tint, blinking and shaking of a voxel object over its life; its time runs with the object (see object_base::age)
 struct voxel_effect {
-    color_d Tint {COLOR_WHITE}; // the surface turns into this color times its own brightness
-    f64     TintAmount {0.0};   // 0..1: how far the surface goes toward the tinted color
-    f64     TintGlow {0.0};     // 0..1: how much of the tinted color ignores the light, 1: full bright
-    f64     BlinkRate {0.0};    // blinks per second; 0: steady
-    f64     BlinkDepth {1.0};   // 0..1: how much of the tint the dark half of a blink takes away
-    f64     ShakeAmount {0.0};  // world units, how far the object is moved at most
-    f64     ShakeRate {25.0};   // shakes per second
-    f64     Decay {0.0};        // seconds the tint and the shaking take to die away, from the start of the effect; 0: they do not
-    f64     Time {0.0};         // seconds the effect has run
+    color_d Tint {COLOR_WHITE};        // the surface turns into this color times its own brightness
+    f64     TintAmount {0.0};          // 0..1: how far the surface goes toward the tinted color
+    f64     TintGlow {0.0};            // 0..1: how much of the tinted color ignores the light, 1: full bright
+    f64     BlinkRate {0.0};           // blinks per second; 0: steady
+    f64     BlinkDepth {1.0};          // 0..1: how much of the tint the dark half of a blink takes away
+    f64     ShakeAmount {0.0};         // world units, how far the object is moved at most
+    f64     ShakeRate {25.0};          // shakes per second
+    f64     Decay {0.0};               // seconds the tint and the shaking take to die away, from the start of the effect; 0: they do not
+    f64     Time {0.0};                // seconds the effect has run
 
     auto fade() const -> f64;          // 1 at the start, 0 when the effect has decayed
     auto finished() const -> bool;     // it has decayed, the object looks as if it had no effect

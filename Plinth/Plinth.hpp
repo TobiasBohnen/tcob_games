@@ -28,6 +28,8 @@ enum class game_action : u8 {
     StrafeRight,
     RotateLeft,
     RotateRight,
+    LookUp,
+    LookDown,
     Fire,
     AltFire,
     ToggleWall,
@@ -42,6 +44,8 @@ struct input_mapping {
         {game_action::StrafeRight, input::scan_code::D},
         {game_action::RotateLeft, input::scan_code::LEFT},
         {game_action::RotateRight, input::scan_code::RIGHT},
+        {game_action::LookUp, input::scan_code::UP},
+        {game_action::LookDown, input::scan_code::DOWN},
         {game_action::Fire, input::scan_code::F},
         {game_action::ToggleWall, input::scan_code::SPACE},
         {game_action::ToggleMap, input::scan_code::TAB}};
@@ -91,6 +95,7 @@ private:
 
     bool _drawMap {false};
     i32  _mouseX {0};
+    i32  _mouseY {0};
     bool _controllerFireDown {false};
 
     utf8_string _keyCache;

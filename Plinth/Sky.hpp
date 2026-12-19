@@ -13,7 +13,7 @@ struct sky_context {
     procgen::value_noise const* Noise {nullptr};
 
     f64 ProjPlaneDist {1.0};
-    i32 ScreenHeight {0};
+    f64 HorizonY {0.0}; // the screen row of the horizon
 };
 
 // what `update` derives from the settings for the current time; `pixel` reads the rest from the settings
@@ -82,6 +82,7 @@ struct sky_settings {
     std::vector<sky_body> Bodies {};
 };
 
+// The sky: sun, moons, stars and clouds for the current time of day. `update` turns the settings into the frame the renderer draws.
 class sky {
 public:
     void set(sky_settings const& settings);

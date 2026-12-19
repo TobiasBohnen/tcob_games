@@ -71,7 +71,12 @@ private:
 
     auto is_hidden(isize column, usize pixel, f64 depth) const -> bool;
 
-    std::vector<u32> _screen;
+    void update_view(f64 pitch);
+    void apply_pitch();
+    auto to_output(screen_bounds const& bounds) const -> screen_bounds;
+
+    std::vector<u32> _screen; // what is drawn: the view without pitch, in a buffer that is larger than the output while the player looks up or down
+    std::vector<u32> _output; // the picture, when the player looks up or down
 
     std::vector<f64>                          _wallDepthBuffer;
     std::vector<f64>                          _objectDepthBuffer;
@@ -80,8 +85,12 @@ private:
 
     texture_cache&   _cache;
     quality_settings _quality;
-    size_i           _screenSize;
+    size_i           _screenSize; // of the buffer that is drawn this frame
+    size_i           _outputSize; // of the picture
     f64              _projPlaneDist {0};
+    f64              _pitchCos {1.0};
+    f64              _pitchSin {0.0};
+    i32              _axisY {0};  // the row of the buffer that the view direction goes through
 
     task_manager& _taskManager;
 

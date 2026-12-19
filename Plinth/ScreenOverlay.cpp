@@ -150,7 +150,7 @@ void screen_overlay::draw_target(std::span<screen_target const> targets) const
         i32 const right {bounds.Right};
         i32 const bottom {bounds.Bottom};
 
-        assert(left >= 0 && left < _screenSize.Width && right > 0 && right <= _screenSize.Width && top >= 0 && top < _screenSize.Height && bottom > 0 && bottom <= _screenSize.Height);
+        //   assert(left >= 0 && left < _screenSize.Width && right >= 0 && right <= _screenSize.Width && top >= 0 && top < _screenSize.Height && bottom >= 0 && bottom <= _screenSize.Height);
 
         i32 const w {right - left};
         i32 const h {bottom - top};

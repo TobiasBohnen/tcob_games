@@ -73,7 +73,7 @@ auto sky::pixel(sky_context const& ctx, i32 skyY, point_d const& rayDir) const -
     auto const& cfg {_settings};
 
     // view direction; the horizon is the unbobbed screen center
-    f64 const  zRow {((ctx.ScreenHeight / 2.0) - skyY) / ctx.ProjPlaneDist};
+    f64 const  zRow {(ctx.HorizonY - skyY) / ctx.ProjPlaneDist};
     auto const dir {point3_d::Lift(rayDir, zRow).normalized()};
 
     // gradient
