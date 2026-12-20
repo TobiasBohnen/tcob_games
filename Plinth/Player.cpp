@@ -91,17 +91,34 @@ auto player::bob_amount() const -> f64
     return _bobAmount;
 }
 
+void player::switch_hand()
+{
+    switch (_hands) {
+    case weapon_hand::Right: _hands = weapon_hand::Left; break;
+    case weapon_hand::Left:  _hands = weapon_hand::Both; break;
+    case weapon_hand::Both:  _hands = weapon_hand::Right; break;
+    }
+}
+
+auto player::hands() const -> weapon_hand { return _hands; }
+
 auto player::look_direction() const -> point3_d { return point3_d::Lift(Direction * std::cos(Pitch), std::sin(Pitch)); }
 
-auto player::shot_origin() const -> point3_d
+auto player::hand_origin(f64 side) const -> point3_d
 {
     constexpr f64 FORWARD_OFFSET {0.4};
-    constexpr f64 RIGHT_OFFSET {0.2};
+    constexpr f64 SIDE_OFFSET {0.2};
     constexpr f64 DROP {0.15};
 
     point3_d const look {look_direction()};
     point_d const  right {-Direction.Y, Direction.X};
-    return point3_d::Lift(Position + (look.xy() * FORWARD_OFFSET) + (right * RIGHT_OFFSET), EyeZ - DROP + (look.Z * FORWARD_OFFSET));
+    return point3_d::Lift(Position + (look.xy() * FORWARD_OFFSET) + (right * (side * SIDE_OFFSET)), EyeZ - DROP + (look.Z * FORWARD_OFFSET));
+}
+
+auto player::shot_origin() const -> point3_d
+{
+    f64 const side {_hands == weapon_hand::Right ? 1.0 : (_hands == weapon_hand::Left ? -1.0 : 0.0)};
+    return hand_origin(side);
 }
 
 auto player::shot_direction(level const& lvl) const -> point3_d

@@ -33,7 +33,8 @@ enum class game_action : u8 {
     Fire,
     AltFire,
     ToggleWall,
-    ToggleMap
+    ToggleMap,
+    SwitchHand
 };
 
 struct input_mapping {
@@ -48,7 +49,8 @@ struct input_mapping {
         {game_action::LookDown, input::scan_code::DOWN},
         {game_action::Fire, input::scan_code::F},
         {game_action::ToggleWall, input::scan_code::SPACE},
-        {game_action::ToggleMap, input::scan_code::TAB}};
+        {game_action::ToggleMap, input::scan_code::TAB},
+        {game_action::SwitchHand, input::scan_code::E}};
 };
 
 class Plinth final : public scene {

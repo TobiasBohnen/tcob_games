@@ -28,6 +28,7 @@ struct blit_params {
     rect_i    Src;
     rect_i    Dst;
     u32       Tint {0}; // 0 = use texture color, otherwise draw every opaque texel in this color
+    bool      Mirror {false};
 };
 
 static void BlitMasked(u32* dst, size_i _screenSize, blit_params const& p)
@@ -48,7 +49,8 @@ static void BlitMasked(u32* dst, size_i _screenSize, blit_params const& p)
         u32* const row {dst + PixelIndex(_screenSize.Width, dstPos.X + xStart, y + dstPos.Y)};
 
         for (i32 x {xStart}; x < xEnd; ++x) {
-            i32 const texX {srcOrigin.X + (x * srcSize.Width / drawSize.Width)};
+            i32 const column {p.Mirror ? drawSize.Width - 1 - x : x};
+            i32 const texX {srcOrigin.X + (column * srcSize.Width / drawSize.Width)};
             i32 const texOffset {(texX + (texY * p.TexPitch)) * TEXTURE_BPP};
             if (IsMagenta(p.Tex, texOffset)) { continue; }
 
@@ -259,14 +261,24 @@ void screen_overlay::draw_weapon(player const& player) const
     size_i const drawSize {static_cast<i32>(std::round(texSize.Width * scale)),
                            static_cast<i32>(std::round(texSize.Height * scale))};
     i32 const    bobOffsetY {static_cast<i32>(player.bob_amount() * BOB_MULTIPLIER)};
-    i32 const    drawX {static_cast<i32>((_screenSize.Width - drawSize.Width) * 0.75)};
     i32 const    drawY {static_cast<i32>(_screenSize.Height - (drawSize.Height * 0.75)) + bobOffsetY};
 
-    BlitMasked(_screen.data(), _screenSize,
-               {.Tex      = tex,
-                .TexPitch = texSize.Width,
-                .Src      = {0, 0, texSize.Width, texSize.Height},
-                .Dst      = {drawX, drawY, drawSize.Width, drawSize.Height}});
+    // the right hand as it is, the left one mirrored
+    auto const draw_hand {[&](f64 position, bool mirror) {
+        i32 const drawX {static_cast<i32>((_screenSize.Width - drawSize.Width) * position)};
+        BlitMasked(_screen.data(), _screenSize,
+                   {.Tex      = tex,
+                    .TexPitch = texSize.Width,
+                    .Src      = {0, 0, texSize.Width, texSize.Height},
+                    .Dst      = {drawX, drawY, drawSize.Width, drawSize.Height},
+                    .Mirror   = mirror});
+    }};
+
+    // how far a hand is from the middle, as a part of the width that is free: closer together when there are two
+    auto const hands {player.hands()};
+    f64 const  spread {hands == weapon_hand::Both ? 0.15 : 0.25};
+    if (hands != weapon_hand::Left) { draw_hand(0.5 + spread, false); }
+    if (hands != weapon_hand::Right) { draw_hand(0.5 - spread, true); }
 }
 
 void screen_overlay::draw_crosshair() const
