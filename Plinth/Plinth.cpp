@@ -454,7 +454,7 @@ void Plinth::move_player(milliseconds deltaTime)
     _mouseX = 0;
     _mouseY = 0;
     _player.move(*_level, forwardAmount, strafeAmount, rotateAmount);
-    _player.look(lookAmount);
+    _player.tilt(lookAmount);
 }
 
 void Plinth::action_toggle_wall()

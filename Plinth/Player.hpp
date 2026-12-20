@@ -30,9 +30,8 @@ public:
     bool Cheater {false};
 
     void move(level const& lvl, f64 forwardAmount, f64 strafeAmount, f64 rotateAmount);
-    void look(f64 amount); // up for positive amounts, in radians
+    void tilt(f64 amount); // up for positive amounts, in radians
 
-    auto look_direction() const -> point3_d; // unit vector, where the player is looking
     void update(milliseconds deltaTime, level const& lvl);
 
     auto bob_amount() const -> f64;
@@ -43,6 +42,10 @@ public:
     static constexpr f64 Height {0.6};
 
 private:
+    auto look_direction() const -> point3_d;                 // unit vector, where the player is looking
+    auto shot_origin() const -> point3_d;                    // where what the player fires starts: beside the weapon, not at the eye
+    auto shot_direction(level const& lvl) const -> point3_d; // unit vector from there to the point that the player is looking at
+
     bool _doBob {false};
     f64  _bobPhase {0.0};
     f64  _bobAmount {0.0};

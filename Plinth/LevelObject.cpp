@@ -345,8 +345,20 @@ static auto MoveObject(level& lvl, object_base& base, solid const& body, movable
     // once, when the object runs into something; it stays put until it moves again or the game removes it
     if (mover.Blocked) { return std::nullopt; }
 
+    // where the move ends: the furthest point of it that is still free
+    f64 reach {0.0};
+    f64 limit {1.0};
+    for (i32 i {0}; i < 8; ++i) {
+        f64 const mid {(reach + limit) * 0.5};
+        if (lvl.find_blocker(oldPos, oldPos + (step.xy() * mid), body.Radius, body.Height, oldZ + (step.Z * mid), flying, base.id())) {
+            limit = mid;
+        } else {
+            reach = mid;
+        }
+    }
+
     mover.Blocked = true;
-    return collision_event {.Id = base.id(), .By = *hit, .At = point3_d::Lift(oldPos, oldZ)};
+    return collision_event {.Id = base.id(), .By = *hit, .At = point3_d::Lift(oldPos + (step.xy() * reach), oldZ + (step.Z * reach))};
 }
 
 static auto Seconds(milliseconds delta) -> f64 { return delta.count() / 1000; }

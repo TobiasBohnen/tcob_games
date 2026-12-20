@@ -18,6 +18,9 @@
 #include "TextureCache.hpp"
 #include "Walls.hpp"
 
+// what a shot is stopped by: the ball and the beam are this thick, and so is the line of sight that they are aimed along
+constexpr f64 SHOT_RADIUS {0.02};
+
 void player::move(level const& lvl, f64 forwardAmount, f64 strafeAmount, f64 rotateAmount)
 {
     // a position is reachable if the step up is climbable and nothing blocks it
@@ -58,7 +61,7 @@ void player::move(level const& lvl, f64 forwardAmount, f64 strafeAmount, f64 rot
     }
 }
 
-void player::look(f64 amount) { Pitch = std::clamp(Pitch + amount, -Settings.MaxPitch, Settings.MaxPitch); }
+void player::tilt(f64 amount) { Pitch = std::clamp(Pitch + amount, -Settings.MaxPitch, Settings.MaxPitch); }
 
 void player::update(milliseconds deltaTime, level const& lvl)
 {
@@ -88,29 +91,55 @@ auto player::bob_amount() const -> f64
     return _bobAmount;
 }
 
-// the direction from `from` to the point that the crosshair is on, so that what is fired from `from` lands in the middle of it
-static auto AimAt(level const& lvl, player const& player, point3_d from) -> point3_d
+auto player::look_direction() const -> point3_d { return point3_d::Lift(Direction * std::cos(Pitch), std::sin(Pitch)); }
+
+auto player::shot_origin() const -> point3_d
 {
-    constexpr f64 MAX_DISTANCE {30.0};
-    constexpr f64 MIN_DISTANCE {1.0}; // a target closer than this would be behind where the shot starts
-    constexpr f64 STEP {0.1};
-    constexpr f64 RADIUS {0.02};
+    constexpr f64 FORWARD_OFFSET {0.4};
+    constexpr f64 RIGHT_OFFSET {0.2};
+    constexpr f64 DROP {0.15};
 
-    point3_d const eye {point3_d::Lift(player.Position, player.EyeZ)};
-    point3_d const look {player.look_direction()};
-
-    f64 distance {MAX_DISTANCE};
-    for (f64 d {0.0}; d < MAX_DISTANCE; d += STEP) {
-        if (lvl.find_blocker((eye + (look * d)).xy(), (eye + (look * (d + STEP))).xy(), RADIUS, 0.0, eye.Z + (look.Z * (d + STEP)), true, uid {})) {
-            distance = d;
-            break;
-        }
-    }
-
-    return ((eye + (look * std::max(distance, MIN_DISTANCE))) - from).normalized();
+    point3_d const look {look_direction()};
+    point_d const  right {-Direction.Y, Direction.X};
+    return point3_d::Lift(Position + (look.xy() * FORWARD_OFFSET) + (right * RIGHT_OFFSET), EyeZ - DROP + (look.Z * FORWARD_OFFSET));
 }
 
-auto player::look_direction() const -> point3_d { return point3_d::Lift(Direction * std::cos(Pitch), std::sin(Pitch)); }
+auto player::shot_direction(level const& lvl) const -> point3_d
+{
+    constexpr f64 MAX_DISTANCE {30.0};
+    constexpr f64 MIN_DISTANCE {1.0}; // a point closer than this would be behind where the shot starts
+    constexpr f64 STEP {0.1};
+
+    point3_d const eye {point3_d::Lift(Position, EyeZ)};
+    point3_d const look {look_direction()};
+
+    auto const blocked {[&](f64 start, f64 end) -> bool {
+        auto const a {eye + (look * start)};
+        auto const b {eye + (look * end)};
+        return lvl.find_blocker(a.xy(), b.xy(), SHOT_RADIUS, 0.0, b.Z, true, uid {}).has_value();
+    }};
+
+    // the first thing on the line of sight, found in steps and then narrowed down
+    f64 distance {MAX_DISTANCE};
+    for (f64 d {0.0}; d < MAX_DISTANCE; d += STEP) {
+        if (!blocked(d, d + STEP)) { continue; }
+
+        f64 lo {d};
+        f64 hi {d + STEP};
+        for (i32 i {0}; i < 8; ++i) {
+            f64 const mid {(lo + hi) * 0.5};
+            if (blocked(lo, mid)) {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        distance = hi;
+        break;
+    }
+
+    return ((eye + (look * std::max(distance, MIN_DISTANCE))) - shot_origin()).normalized();
+}
 
 void player::fire(level& level, bool alt)
 {
@@ -132,16 +161,8 @@ void player::fire(level& level, bool alt)
                                   .Color     = ToColorD(colors::Blue),
                                   .Intensity = 1.5};
 
-        f64 const forwardOffset {0.4};
-        f64 const rightOffset {0.2};
-
-        point3_d const look {look_direction()};
-        point_d const  right {-Direction.Y, Direction.X};
-        point_d const  spawn {Position + (look.xy() * forwardOffset) + (right * rightOffset)};
-
-        point3_d const origin {point3_d::Lift(spawn, EyeZ - 0.15 + (look.Z * forwardOffset))};
-
-        object_desc const desc {.Position = origin,
+        // the center of the ball is on the path of the shot
+        object_desc const desc {.Position = shot_origin() - point3_d {.Z = BALL_SIZE * 0.5},
                                 .Visual   = sprite,
                                 .LifeTime = 5s};
 
@@ -151,7 +172,7 @@ void player::fire(level& level, bool alt)
                                    .Flicker     = 0.4,
                                    .FlickerRate = 10.0};
 
-        auto& ball {level.spawn_object<projectile>(desc, BALL_SIZE * BALL_SIZE, AimAt(level, *this, origin) * 10, uid {})};
+        auto& ball {level.spawn_object<projectile>(desc, SHOT_RADIUS, shot_direction(level) * 10, uid {})};
         ball.Light       = light;
         ball.Effect      = effect;
         ball.Stream      = particle_stream {.Style = 0, .Rate = 60.0, .Offset = {.Z = BALL_SIZE * 0.5}};
@@ -187,14 +208,6 @@ void player::fire(level& level, bool alt)
             //  lvl.map().set_heights(cell, s.FloorZ + 0.02, s.CeilingZ - 0.02);
         };
     } else {
-        constexpr f64 FORWARD_OFFSET {0.4};
-        constexpr f64 RIGHT_OFFSET {0.2};
-
-        point3_d const look {look_direction()};
-        point_d const  right {-Direction.Y, Direction.X};
-        point_d const  start {Position + (look.xy() * FORWARD_OFFSET) + (right * RIGHT_OFFSET)};
-        point3_d const origin {point3_d::Lift(start, EyeZ - 0.15 + (look.Z * FORWARD_OFFSET))};
-
         // a crackling beam that runs through blue, white and violet
         light_effect const effect {.Colors      = {ToColorD(colors::Blue), ToColorD(colors::White), ToColorD(colors::Violet)},
                                    .ColorRate   = 8.0,
@@ -202,10 +215,10 @@ void player::fire(level& level, bool alt)
                                    .FlickerRate = 18.0};
 
         auto& ray {level.spawn_object<beam>({.Name     = "beam",
-                                             .Position = origin},
+                                             .Position = shot_origin()},
                                             light_beam {.Radius = 0.02, .Color = ToColorD(colors::Blue), .LightRange = 0.5},
                                             uid {},
-                                            beam_motion {.Direction  = AimAt(level, *this, origin),
+                                            beam_motion {.Direction  = shot_direction(level),
                                                          .Length     = 10.5,
                                                          .Speed      = 20.0,
                                                          .ForkChance = 3.0,
