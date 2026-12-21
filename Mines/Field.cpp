@@ -5,10 +5,16 @@
 
 #include "Field.hpp"
 
+#include "../_common/Common.hpp"
+
+#include <algorithm>
+#include <array>
+#include <optional>
+
 namespace Mines {
 
 // clang-format off
-std::array<point_i, 8> neighbours { { 
+std::array<vec_i, 8> neighbours { { 
     { -1, -1 }, { 0,  1 }, { 1, -1 },
     { -1,  0 },            { 1,  0 },
     { -1,  1 }, { 0, -1 }, { 1,  1 } 

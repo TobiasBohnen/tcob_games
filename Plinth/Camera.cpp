@@ -35,7 +35,7 @@ auto camera::project(point_d const& world) const -> projected
     }
     return p;
 }
-auto camera::ray_dir(isize x) const -> point_d { return _direction + (_plane * ((static_cast<f64>(x) + 0.5 - _halfScreen) / _halfView)); }
+auto camera::ray_dir(isize x) const -> vec_d { return _direction + (_plane * ((static_cast<f64>(x) + 0.5 - _halfScreen) / _halfView)); }
 auto camera::lateral_limit() const -> f64 { return _halfScreen / _halfView; }
 auto camera::screen_y(f64 worldZ, projected const& p) const -> f64 { return row_at(worldZ, p.Depth); }
 auto camera::row_at(f64 worldZ, f64 depth) const -> f64 { return _centerY - (((worldZ - _eyeZ) / depth) * _projPlaneDist); }

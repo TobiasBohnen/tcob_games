@@ -56,6 +56,7 @@ struct point3_d {
 
     auto constexpr xy() const -> point_d { return {X, Y}; }
     static constexpr auto Lift(point_d const& p, f64 z) -> point3_d { return {.X = p.X, .Y = p.Y, .Z = z}; }
+    static constexpr auto Lift(vec_d const& p, f64 z) -> point3_d { return {.X = p.X, .Y = p.Y, .Z = z}; }
 
     constexpr auto with_z(f64 z) const -> point3_d { return {.X = X, .Y = Y, .Z = z}; }
     constexpr auto with_xy(point_d const& p) const -> point3_d { return {.X = p.X, .Y = p.Y, .Z = Z}; }

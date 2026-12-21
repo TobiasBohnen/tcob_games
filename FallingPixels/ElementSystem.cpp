@@ -4,6 +4,14 @@
 // https://opensource.org/licenses/MIT
 
 #include "ElementSystem.hpp"
+#include "Common.hpp"
+
+#include <algorithm>
+#include <array>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
 
 template <typename T>
 auto comp(comp_op op, T a, T b) -> bool
@@ -19,7 +27,7 @@ auto comp(comp_op op, T a, T b) -> bool
     return false;
 }
 
-static constexpr std::array<point_i, 8> NEIGHBORS {
+static constexpr std::array<vec_i, 8> NEIGHBORS {
     {{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-1, -1}, {1, 1}, {1, -1}, {-1, 1}}};
 
 element_system::element_system(std::vector<element_def> const& elements)
@@ -204,12 +212,12 @@ void element_system::process_gravity(point_i i, element_type elementType)
     if (_grid.touched(i)) { return; }
 
     i8 const      gravity {_grid.gravity(i)};
-    point_i const down {i + point_i {0, gravity}};
-    point_i const downRight {i + point_i {1, gravity}};
-    point_i const downLeft {i + point_i {-1, gravity}};
+    point_i const down {i + vec_i {0, gravity}};
+    point_i const downRight {i + vec_i {1, gravity}};
+    point_i const downLeft {i + vec_i {-1, gravity}};
 
-    point_i const right {i + point_i {1, 0}};
-    point_i const left {i + point_i {-1, 0}};
+    point_i const right {i + vec_i {1, 0}};
+    point_i const left {i + vec_i {-1, 0}};
 
     f32 const  density {_grid.density(i)};
     auto const canPassThrough {[&](point_i pos) {
@@ -237,12 +245,12 @@ void element_system::process_gravity(point_i i, element_type elementType)
     bool rightFree {true};
     bool leftFree {true};
     for (u8 j {0}; j < disp; ++j) {
-        rightFree = rightFree && canPassThrough(right + point_i {j, 0});
-        leftFree  = leftFree && canPassThrough(left + point_i {-j, 0});
+        rightFree = rightFree && canPassThrough(right + vec_i {j, 0});
+        leftFree  = leftFree && canPassThrough(left + vec_i {-j, 0});
 
-        point_i const dr {downRight + point_i {j, 0}};
+        point_i const dr {downRight + vec_i {j, 0}};
         bool const    downRightCheck {rightFree && canPassThrough(dr)};
-        point_i const dl {downLeft + point_i {-j, 0}};
+        point_i const dl {downLeft + vec_i {-j, 0}};
         bool const    downLeftCheck {leftFree && canPassThrough(dl)};
 
         // Try down-right or down-left if both are less dense

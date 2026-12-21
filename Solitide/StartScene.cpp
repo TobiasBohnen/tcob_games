@@ -5,7 +5,13 @@
 
 #include "StartScene.hpp"
 
+#include "Common.hpp"
 #include "MainScene.hpp"
+#include "games/Cards.hpp"
+
+#include <cmath>
+#include <string>
+#include <string_view>
 
 namespace solitaire {
 
@@ -87,8 +93,8 @@ X  X  X  X  X  X  X  X  X  X  X  X  X  X  X  X
         // suits
         {
             f32 const suitWidth {_windowSize.Width / 15.f};
-            f32 const off {(_windowSize.Width - suitWidth * 7) / 2};
-            point_f   pos {off, _windowSize.Height / 2.f};
+            f32 const off {(_windowSize.Width - (suitWidth * 7)) / 2};
+            vec_f     pos {off, _windowSize.Height / 2.f};
 
             auto const draw {[&](std::string_view path, suit_color sc) {
                 auto ppath {gfx::path2d::Parse(path)};
@@ -113,7 +119,7 @@ X  X  X  X  X  X  X  X  X  X  X  X  X  X  X  X
 
                 _canvas.restore();
 
-                pos += point_f {suitWidth * 2, 0};
+                pos += vec_f {suitWidth * 2, 0};
             }};
 
             draw("m 0.483 0.2 c 0 -0.123 -0.095 -0.2 -0.233 -0.2 -0.138 0 -0.25 0.099 -0.25 0.222 0.001 0.011 0 0.021 0 0.031 0 0.081 0.045 0.16 0.083 0.233 0.04 0.076 0.097 0.142 0.151 0.21 0.083 0.105 0.265 0.303 0.265 0.303 0 0 0.182 -0.198 0.265 -0.303 0.054 -0.068 0.111 -0.134 0.151 -0.21 0.039 -0.074 0.083 -0.152 0.083 -0.233 -0 -0.011 -0 -0.021 0 -0.031 0 -0.123 -0.112 -0.222 -0.25 -0.222 -0.138 0 -0.233 0.077 -0.233 0.2 0 0.022 -0.033 0.022 -0.033 0 z", suit_color::Red);

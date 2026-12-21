@@ -380,9 +380,9 @@ auto map::terrain_blocker(point_d from, point_d to, f64 radius, f64 height, f64 
     auto const fits_vertically {[&](point_d pos, f64 centerZ) -> bool {
         constexpr static f64 DIAG {0.7071067811865476};
 
-        std::array<point_d, 9> const samples {{{0.0, 0.0}, {1.0, 0.0}, {-1.0, 0.0}, {0.0, 1.0}, {0.0, -1.0}, {DIAG, DIAG}, {DIAG, -DIAG}, {-DIAG, DIAG}, {-DIAG, -DIAG}}};
+        std::array<vec_d, 9> const samples {{{0.0, 0.0}, {1.0, 0.0}, {-1.0, 0.0}, {0.0, 1.0}, {0.0, -1.0}, {DIAG, DIAG}, {DIAG, -DIAG}, {-DIAG, DIAG}, {-DIAG, -DIAG}}};
 
-        return std::ranges::all_of(samples, [&](point_d const& offset) {
+        return std::ranges::all_of(samples, [&](vec_d offset) {
             auto const p {pos + (offset * radius)};
             auto const cell {WorldToCell(p)};
             auto const s {slopes_at(cell)};

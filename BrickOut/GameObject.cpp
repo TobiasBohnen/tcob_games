@@ -1,6 +1,24 @@
 #include "GameObject.hpp"
 
+#include "BrickOut.hpp"
 #include "Field.hpp"
+#include "tcob/core/AngleUnits.hpp"
+#include "tcob/core/Point.hpp"
+#include "tcob/core/Rect.hpp"
+#include "tcob/core/Size.hpp"
+#include "tcob/core/Vector.hpp"
+#include "tcob/core/assets/Asset.hpp"
+#include "tcob/core/assets/AssetGroup.hpp"
+#include "tcob/core/random/Random.hpp"
+#include "tcob/gfx/Material.hpp"
+#include "tcob/gfx/drawables/LightingSystem.hpp"
+#include "tcob/gfx/drawables/Shape.hpp"
+#include "tcob/physics/B2DBody.hpp"
+#include "tcob/physics/B2DShape.hpp"
+#include "tcob/physics/Physics.hpp"
+#include <chrono>
+#include <cstdlib>
+#include <string>
 
 namespace BrickOut {
 
@@ -248,7 +266,7 @@ void ball::on_update(milliseconds deltaTime)
     constexpr f32 minSpeedY {5};
     constexpr f32 maxSpeed {50};
 
-    point_f   velocity {*body.LinearVelocity};
+    vec_f     velocity {*body.LinearVelocity};
     f32 const speedY {std::abs(velocity.Y)};
     if (speedY < minSpeedY) {
         velocity.Y = (velocity.Y > 0) ? minSpeedY : -minSpeedY;

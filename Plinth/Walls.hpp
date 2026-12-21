@@ -36,7 +36,7 @@ struct wall_hit {
 struct cell_intersect {
     point_i Cell;
     point_d RayOrigin;
-    point_d RayDir;
+    vec_d   RayDir;
     bool    Side {false};
     f64     Distance {0};
 };

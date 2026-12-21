@@ -173,7 +173,7 @@ auto voxel_object::filled_at(point3_d worldPos, point_d pos, f64 z) const -> boo
     return std::ranges::any_of(Parts, [&](voxel_part const& part) {
         if (!part.Grid) { return false; }
 
-        auto const  l {make_transform(worldPos, part).to_local({.X = pos.X, .Y = pos.Y, .Z = z})};
+        auto const   l {make_transform(worldPos, part).to_local({.X = pos.X, .Y = pos.Y, .Z = z})};
         vec3_i const cell {.X = static_cast<i32>(std::floor(l.X)), .Y = static_cast<i32>(std::floor(l.Y)), .Z = static_cast<i32>(std::floor(l.Z))};
         return part.Grid->occupied(cell.X, cell.Y, cell.Z) && !IsDissolved(cell, dissolved);
     });
@@ -331,7 +331,7 @@ static auto MoveObject(level& lvl, object_base& base, solid const& body, movable
     if (step == point3_d {}) { return std::nullopt; }
 
     auto const oldPos {base.position().xy()};
-    auto const newPos {oldPos + step.xy()};
+    auto const newPos {oldPos + (step.xy() - point_f::Zero)};
     f64 const  oldZ {base.center_z()};
 
     auto const hit {lvl.find_blocker(oldPos, newPos, body.Radius, body.Height, oldZ + step.Z, flying, base.id())};
@@ -350,7 +350,7 @@ static auto MoveObject(level& lvl, object_base& base, solid const& body, movable
     f64 limit {1.0};
     for (i32 i {0}; i < 8; ++i) {
         f64 const mid {(reach + limit) * 0.5};
-        if (lvl.find_blocker(oldPos, oldPos + (step.xy() * mid), body.Radius, body.Height, oldZ + (step.Z * mid), flying, base.id())) {
+        if (lvl.find_blocker(oldPos, oldPos + ((step.xy() - point_f::Zero) * mid), body.Radius, body.Height, oldZ + (step.Z * mid), flying, base.id())) {
             limit = mid;
         } else {
             reach = mid;
@@ -358,7 +358,7 @@ static auto MoveObject(level& lvl, object_base& base, solid const& body, movable
     }
 
     mover.Blocked = true;
-    return collision_event {.Id = base.id(), .By = *hit, .At = point3_d::Lift(oldPos + (step.xy() * reach), oldZ + (step.Z * reach))};
+    return collision_event {.Id = base.id(), .By = *hit, .At = point3_d::Lift(oldPos + ((step.xy() - point_f::Zero) * reach), oldZ + (step.Z * reach))};
 }
 
 static auto Seconds(milliseconds delta) -> f64 { return delta.count() / 1000; }

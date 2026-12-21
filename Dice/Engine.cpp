@@ -385,7 +385,7 @@ void engine::define_texture(u32 id, rect_i const& uv)
 
     for (i32 y {0}; y < uv.height(); ++y) {
         for (i32 x {0}; x < uv.width(); ++x) {
-            color const col {_init.SpriteMgr.Sprites->get_pixel(point_i {x, y} + uv.top_left())};
+            color const col {_init.SpriteMgr.Sprites->get_pixel(uv.top_left() + vec_i {x, y})};
             tex.Alpha[x, y] = col.A;
         }
     }

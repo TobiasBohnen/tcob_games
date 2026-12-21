@@ -4,9 +4,21 @@
 // https://opensource.org/licenses/MIT
 
 #include "CardSet.hpp"
+#include "Common.hpp"
+#include "games/Cards.hpp"
 
+#include <chrono>
+#include <future>
+#include <map>
+#include <memory>
+#include <numbers>
 #include <ranges>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
+#include <vector>
 
 namespace solitaire {
 
@@ -146,11 +158,11 @@ void card_set::set_suit_color(gfx::canvas& canvas, suit s)
 
 void card_set::draw_suit(gfx::canvas& canvas, suit s, point_f center, f32 size)
 {
-    center -= point_f {size / 2, size / 2};
+    center -= vec_f {size / 2, size / 2};
 
     auto draw {[&](std::string_view path) {
         canvas.save();
-        canvas.translate(center);
+        canvas.translate(center - point_f::Zero);
         canvas.scale({size, size});
         canvas.begin_path();
 
@@ -615,10 +627,10 @@ void mini_cardset::draw_card(gfx::canvas& canvas, gfx::font* font, suit s, rank 
     canvas.set_font(font);
     if (rect.width() > rect.height()) {
         canvas.draw_text({cardRect.Position, {width / 2, height}}, get_rank_symbol(r));
-        draw_suit(canvas, s, {cardRect.Position + point_f {width * 0.75f, height / 2}}, width / 2.25f);
+        draw_suit(canvas, s, {cardRect.Position + vec_f {width * 0.75f, height / 2}}, width / 2.25f);
     } else {
         canvas.draw_text({cardRect.Position, {width, height / 2}}, get_rank_symbol(r));
-        draw_suit(canvas, s, {cardRect.Position + point_f {width / 2, height * 0.75f}}, width / 2.25f);
+        draw_suit(canvas, s, {cardRect.Position + vec_f {width / 2, height * 0.75f}}, width / 2.25f);
     }
 
     canvas.restore();

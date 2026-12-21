@@ -123,10 +123,10 @@ struct raycaster::column_hit {
 
     isize    X {};
     point_d  Origin;                // where the ray starts: the player's position
-    point_d  RayDir;
+    vec_d    RayDir;
     wall_hit Hit;
     point_i  Cell;                  // cell that was hit
-    point_i  ToOpen;                // offset from Cell to the open cell the ray came from; zero when the hit is in the player's own cell
+    vec_i    ToOpen;                // offset from Cell to the open cell the ray came from; zero when the hit is in the player's own cell
     bool     Void {false};          // the ray left the map: Hit is the map edge, not a wall
     f64      WallBase {};           // world z of the bottom of the wall
     f64      WallTop {};            // world z of the top of the wall
@@ -689,12 +689,12 @@ void raycaster::draw_wall_column(frame const& frame, column_hit const& col)
 
     // darken near inside corners of normal walls: where the neighbouring cell along the wall is solid
     f64 cornerShade {1.0};
-    if (_quality.ContactShadows && col.ToOpen != point_i::Zero && map.is_normal_wall(col.Cell)) {
+    if (_quality.ContactShadows && col.ToOpen != vec_i::Zero && map.is_normal_wall(col.Cell)) {
         bool const xFace {col.ToOpen.X != 0};
         auto const hitPoint {col.point_at(hit.Distance)};
         f64 const  frac {std::clamp((xFace ? hitPoint.Y - col.Cell.Y : hitPoint.X - col.Cell.X), 0.0, 1.0)};
         auto const open {col.Cell + col.ToOpen};
-        auto const lowStep {xFace ? point_i {0, -1} : point_i {-1, 0}};
+        auto const lowStep {xFace ? vec_i {0, -1} : vec_i {-1, 0}};
 
         for (i32 sign : {1, -1}) {
             f64 const edgeDist {sign == 1 ? frac : 1.0 - frac};

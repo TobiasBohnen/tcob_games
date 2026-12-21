@@ -300,7 +300,7 @@ void tex_proxy::blit(rect_i const& rect, string const& data, blit_settings setti
 
     if (newWidth <= 0 || newHeight <= 0) { return; }
 
-    auto const map_dst {[&](i32 sx, i32 sy) -> point_i {
+    auto const map_dst {[&](i32 sx, i32 sy) -> vec_i {
         i32 const fx {settings.FlipH ? sr - sx : sx};
         i32 const fy {settings.FlipV ? sb - sy : sy};
         switch (settings.Rotation) {

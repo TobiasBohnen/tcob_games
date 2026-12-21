@@ -5,8 +5,15 @@
 
 #include "Canvases.hpp"
 
+#include "Common.hpp"
+
 #include "CardTable.hpp"
+#include "games/GameInfo.hpp"
 #include "games/Games.hpp"
+
+#include <chrono>
+#include <cmath>
+#include <iterator>
 
 namespace solitaire {
 
@@ -170,7 +177,7 @@ void foreground_canvas::draw_state()
 
     auto const& pBounds {_parent.Bounds};
     f32 const   size {pBounds->width() / 5};
-    rect_f      bounds {pBounds->center() - point_f {size / 2, size / 2}, {size, size}};
+    rect_f      bounds {pBounds->center() - vec_f {size / 2, size / 2}, {size, size}};
 
     _canvas.set_fill_style(colors::Silver);
     _canvas.begin_path();
@@ -238,8 +245,8 @@ void background_canvas::draw(gfx::render_target& target)
 
         auto rect {rect_f {_bounds}};
         _canvas.set_fill_style(_canvas.create_linear_gradient(
-            rect.top_left() + point_f {0, _bounds.height() * 0.25f},
-            rect.bottom_left() - point_f {0, _bounds.height() * 0.25f},
+            rect.top_left() + vec_f {0, _bounds.height() * 0.25f},
+            rect.bottom_left() - vec_f {0, _bounds.height() * 0.25f},
             {_colorA, _colorB}));
         _canvas.begin_path();
         _canvas.rect(rect);

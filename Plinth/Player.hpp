@@ -30,8 +30,8 @@ public:
 
     point_d Position {};
     f64     EyeZ {0.0};
-    point_d Direction {};
-    point_d Plane {};
+    vec_d   Direction {};
+    vec_d   Plane {};
     f64     Pitch {0.0}; // radians, positive looks up
 
     bool Cheater {false};

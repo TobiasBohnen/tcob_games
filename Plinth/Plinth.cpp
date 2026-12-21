@@ -274,7 +274,7 @@ Plinth::Plinth(game& game)
 
     degree_d const angle {180};
     radian_d const rad {angle - degree_d {90}};
-    _player.Direction = point_d::FromDirection(angle);
+    _player.Direction = vec_d::FromDirection(angle);
     _player.Plane     = {-rad.sin(), rad.cos()};
 
     set_quality(quality_level::Normal);

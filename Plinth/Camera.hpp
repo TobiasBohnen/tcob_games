@@ -27,8 +27,8 @@ public:
     camera(player const& pl, i32 screenWidth, i32 viewWidth, f64 projPlaneDist, i32 screenCenterY);
 
     auto project(point_d const& world) const -> projected;
-    auto ray_dir(isize x) const -> point_d;          // the direction of the ray through the center of screen column x
-    auto lateral_limit() const -> f64;               // how far from the view direction, per unit of depth, in plane units, the buffer reaches
+    auto ray_dir(isize x) const -> vec_d; // the direction of the ray through the center of screen column x
+    auto lateral_limit() const -> f64;    // how far from the view direction, per unit of depth, in plane units, the buffer reaches
 
     auto screen_y(f64 worldZ, projected const& p) const -> f64;
 
@@ -39,8 +39,8 @@ public:
 
 private:
     point_d _position {};
-    point_d _direction {};
-    point_d _plane {};
+    vec_d   _direction {};
+    vec_d   _plane {};
     f64     _eyeZ {};
     f64     _invDet {};
     f64     _halfScreen {};

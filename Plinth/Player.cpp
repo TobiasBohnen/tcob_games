@@ -111,8 +111,8 @@ auto player::hand_origin(f64 side) const -> point3_d
     constexpr f64 DROP {0.15};
 
     point3_d const look {look_direction()};
-    point_d const  right {-Direction.Y, Direction.X};
-    return point3_d::Lift(Position + (look.xy() * FORWARD_OFFSET) + (right * (side * SIDE_OFFSET)), EyeZ - DROP + (look.Z * FORWARD_OFFSET));
+    vec_d const    right {-Direction.Y, Direction.X};
+    return point3_d::Lift(Position + ((look.xy() - point_f::Zero) * FORWARD_OFFSET) + (right * (side * SIDE_OFFSET)), EyeZ - DROP + (look.Z * FORWARD_OFFSET));
 }
 
 auto player::shot_origin() const -> point3_d

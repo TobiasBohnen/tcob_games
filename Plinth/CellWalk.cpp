@@ -11,7 +11,7 @@
 
 #include "Common.hpp"
 
-cell_walk::cell_walk(point_d origin, point_d dir)
+cell_walk::cell_walk(point_d origin, vec_d dir)
     : _cell {WorldToCell(origin)}
     , _step {dir.X < 0 ? -1 : 1, dir.Y < 0 ? -1 : 1}
     , _delta {(dir.X == 0) ? INFINITE_DIST : std::abs(1 / dir.X), (dir.Y == 0) ? INFINITE_DIST : std::abs(1 / dir.Y)}
@@ -25,10 +25,10 @@ auto cell_walk::entry() const -> f64 { return _entry; }
 auto cell_walk::exit() const -> f64 { return std::min(_sideDist.X, _sideDist.Y); }
 auto cell_walk::side() const -> bool { return _side; }
 
-auto cell_walk::dir_to_previous() const -> point_i
+auto cell_walk::dir_to_previous() const -> vec_i
 {
-    if (_first) { return point_i::Zero; }
-    return _side ? point_i {0, -_step.Y} : point_i {-_step.X, 0};
+    if (_first) { return vec_i::Zero; }
+    return _side ? vec_i {0, -_step.Y} : vec_i {-_step.X, 0};
 }
 
 void cell_walk::advance()

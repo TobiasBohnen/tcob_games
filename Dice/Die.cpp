@@ -167,7 +167,7 @@ void dice::on_drag(point_f mousePos, rect_f const& winBounds)
         newPos.Y = winBounds.bottom() - halfSize;
     }
 
-    rect_f const newBounds {newPos - point_f {halfSize, halfSize}, _hoverDie->_shape->Bounds->Size};
+    rect_f const newBounds {newPos - vec_f {halfSize, halfSize}, _hoverDie->_shape->Bounds->Size};
 
     _batch.bring_to_front(*_hoverDie->shape());
     _hoverDie->shape()->Bounds = newBounds;

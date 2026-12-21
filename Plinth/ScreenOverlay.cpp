@@ -329,10 +329,10 @@ void screen_overlay::draw_compass(player const& player) const
     i32 const drawX {(_screenSize.Width - drawWidth) / 2};
     i32 const drawY {COMPASS_TOP_MARGIN * scale};
 
-    point_d const worldNorth {0.0, -1.0};
-    f64 const     forwardDot {player.Direction.dot(worldNorth)};
-    f64 const     rightDot {player.Direction.as_perpendicular().dot(worldNorth)};
-    f64 const     relativeAngle {-std::atan2(rightDot, forwardDot)};
+    vec_d const worldNorth {0.0, -1.0};
+    f64 const   forwardDot {player.Direction.dot(worldNorth)};
+    f64 const   rightDot {player.Direction.as_perpendicular().dot(worldNorth)};
+    f64 const   relativeAngle {-std::atan2(rightDot, forwardDot)};
 
     i32 const center {static_cast<i32>(std::lround((COMPASS_NORTH_POS + (relativeAngle / TAU)) * texWidth))};
 

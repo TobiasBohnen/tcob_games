@@ -88,7 +88,7 @@ public:
     void set(sky_settings const& settings);
     void update(milliseconds time);
 
-    auto pixel(sky_context const& ctx, i32 skyY, point_d const& rayDir) const -> u32;
+    auto pixel(sky_context const& ctx, i32 skyY, vec_d rayDir) const -> u32;
     auto light() const -> color_d;
 
 private:

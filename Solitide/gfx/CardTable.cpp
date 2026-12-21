@@ -5,8 +5,23 @@
 
 #include "CardTable.hpp"
 
+#include "Common.hpp"
+#include "Sources.hpp"
 #include "games/Cards.hpp"
+#include "games/GameInfo.hpp"
 #include "games/Games.hpp"
+#include "games/Piles.hpp"
+#include "gfx/CardSet.hpp"
+#include "ui/Themes.hpp"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <iterator>
+#include <memory>
+#include <optional>
+#include <ranges>
+#include <vector>
 
 namespace solitaire {
 
@@ -176,7 +191,7 @@ void card_table::move_camera(rect_f const& cardBounds)
 
     f32 const     hDiff {static_cast<f32>(winSize.Height - Bounds->height())};
     f32 const     zoom {std::min(winSize.Width / cardBounds.width(), (winSize.Height - hDiff) / cardBounds.height())};
-    point_f const pos {cardBounds.center() + point_f {0, (Bounds->top() / zoom) / 2}};
+    point_f const pos {cardBounds.center() + vec_f {0, (Bounds->top() / zoom) / 2}};
 
     if (_camInstant) {
         _camera.look_at(pos);
@@ -323,8 +338,8 @@ void card_table::drag_cards(input::mouse::motion_event const& ev)
         return;
     }
 
-    auto const&   zoom {*_camera.Zoom};
-    point_f const off {ev.RelativeMotion.X / zoom.Width, ev.RelativeMotion.Y / zoom.Height};
+    auto const& zoom {*_camera.Zoom};
+    vec_f const off {ev.RelativeMotion.X / zoom.Width, ev.RelativeMotion.Y / zoom.Height};
     for (isize i {_hovered.Index}; i < std::ssize(cards); ++i) {
         cards[i].Bounds.move_by(off);
     }

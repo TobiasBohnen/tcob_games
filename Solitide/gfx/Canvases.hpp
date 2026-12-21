@@ -7,6 +7,7 @@
 
 #include "Common.hpp"      // IWYU pragma: keep
 
+#include "games/GameInfo.hpp"
 #include "games/Games.hpp" // IWYU pragma: keep
 
 namespace solitaire {

@@ -11,21 +11,21 @@ inline constexpr f64 INFINITE_DIST {1e30};
 
 class cell_walk {
 public:
-    cell_walk(point_d origin, point_d dir);
+    cell_walk(point_d origin, vec_d dir);
 
     auto cell() const -> point_i;
     auto entry() const -> f64;
     auto exit() const -> f64;
     auto side() const -> bool;
 
-    auto dir_to_previous() const -> point_i;
+    auto dir_to_previous() const -> vec_i;
     void advance();
 
 private:
     point_i _cell;
     point_i _step;
-    point_d _delta;
-    point_d _sideDist;
+    vec_d   _delta;
+    vec_d   _sideDist;
     bool    _side;
     f64     _entry {0.0};
     bool    _first {true};

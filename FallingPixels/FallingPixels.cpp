@@ -4,9 +4,20 @@
 // https://opensource.org/licenses/MIT
 
 #include "FallingPixels.hpp"
+#include "Common.hpp"
+#include "ElementSystem.hpp"
+#include "UI.hpp"
 
+#include <algorithm>
+#include <array>
+#include <functional>
 #include <iomanip>
 #include <iostream>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <tuple>
+#include <vector>
 
 using namespace std::chrono_literals;
 using namespace tcob::literals;
@@ -211,7 +222,7 @@ void main_scene::on_mouse_motion(input::mouse::motion_event const& ev)
     if (_mouseDown == input::mouse::button::Right) {
         auto&       camera {window().camera()};
         auto const& zoom {*camera.Zoom};
-        camera.move_by(-(point_f {ev.RelativeMotion} / point_f {zoom.Width, zoom.Height}));
+        camera.move_by(-(vec_f {ev.RelativeMotion} / vec_f {zoom.Width, zoom.Height}));
     }
 }
 

@@ -61,7 +61,7 @@ void sky::update(milliseconds time)
 
 auto sky::light() const -> color_d { return _frame.Light; }
 
-auto sky::pixel(sky_context const& ctx, i32 skyY, point_d const& rayDir) const -> u32
+auto sky::pixel(sky_context const& ctx, i32 skyY, vec_d rayDir) const -> u32
 {
     static constexpr point3_d WorldUp {.Z = 1.0};
 
