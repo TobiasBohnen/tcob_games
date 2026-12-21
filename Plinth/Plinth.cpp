@@ -269,7 +269,7 @@ Plinth::Plinth(game& game)
 
         f64 const radius {(std::max(testVoxelGrid.Size.X, testVoxelGrid.Size.Y) / 2.0) * scale / maxDim};
 
-        _level->spawn_object<enemy>(desc, radius, false, 1, point3_d {.X = 0.1});
+        _level->spawn_object<enemy>(desc, radius, false, 1, vec3_d {.X = 0.1});
     }
 
     degree_d const angle {180};

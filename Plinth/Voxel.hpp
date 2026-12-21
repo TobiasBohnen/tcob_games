@@ -41,7 +41,7 @@ public:
 
     auto to_local(point3_d world) const -> point3_d;
 
-    auto dir_to_local(point3_d worldDir) const -> point3_d;
+    auto dir_to_local(vec3_d worldDir) const -> vec3_d;
 };
 
 ////////////////////////////////////////////////////////////
@@ -54,7 +54,7 @@ public:
 
     auto face_ao(voxel_ray_hit const& hit, point3_d const& localHitPos) const -> f64; // 0..1, 1 = unoccluded
 
-    auto raycast(point3_d const& origin, point3_d const& dir, f64 maxT, f64 dissolved = 0.0) const -> voxel_ray_hit;
+    auto raycast(point3_d const& origin, vec3_d const& dir, f64 maxT, f64 dissolved = 0.0) const -> voxel_ray_hit;
 
     auto corners() const -> std::array<point3_d, 8>;
     auto pivot() const -> point3_d;

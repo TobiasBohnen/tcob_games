@@ -13,14 +13,14 @@
 #include "Walls.hpp"
 
 // a random direction within the cone around `axis`, spread evenly over the cone
-static auto RandomInCone(rng& gen, point3_d const& axis, f64 spread) -> point3_d
+static auto RandomInCone(rng& gen, vec3_d const& axis, f64 spread) -> vec3_d
 {
-    point3_d const n {axis.normalized()};
+    vec3_d const n {axis.normalized()};
     if (spread <= EPSILON) { return n; }
 
-    point3_d const helper {std::abs(n.Z) < 0.9 ? point3_d {.X = 0.0, .Y = 0.0, .Z = 1.0} : point3_d {.X = 1.0, .Y = 0.0, .Z = 0.0}};
-    point3_d const u {n.cross(helper).normalized()};
-    point3_d const v {n.cross(u)};
+    vec3_d const helper {std::abs(n.Z) < 0.9 ? vec3_d {.X = 0.0, .Y = 0.0, .Z = 1.0} : vec3_d {.X = 1.0, .Y = 0.0, .Z = 0.0}};
+    vec3_d const u {n.cross(helper).normalized()};
+    vec3_d const v {n.cross(u)};
 
     f64 const cosT {gen(std::cos(spread), 1.0)};
     f64 const sinT {std::sqrt(std::max(1.0 - (cosT * cosT), 0.0))};
@@ -39,7 +39,7 @@ void particles::set_style(u8 idx, particle_style const& newStyle)
     _styles[idx] = newStyle;
 }
 
-void particles::emit(u8 styleIdx, point3_d const& pos, point3_d const& dir, u32 count)
+void particles::emit(u8 styleIdx, point3_d const& pos, vec3_d const& dir, u32 count)
 {
     static rng gen;
 

@@ -36,36 +36,56 @@ class sprite_object;
 
 ////////////////////////////////////////////////////////////
 
-struct point3_d {
+struct vec3_d {
     f64 X {0.0};
     f64 Y {0.0};
     f64 Z {0.0};
 
-    auto dot(point3_d const& b) const -> f64 { return (X * b.X) + (Y * b.Y) + (Z * b.Z); }
+    auto dot(vec3_d const& b) const -> f64 { return (X * b.X) + (Y * b.Y) + (Z * b.Z); }
 
-    auto cross(point3_d const& b) const -> point3_d { return {.X = (Y * b.Z) - (Z * b.Y), .Y = (Z * b.X) - (X * b.Z), .Z = (X * b.Y) - (Y * b.X)}; }
+    auto cross(vec3_d const& b) const -> vec3_d { return {.X = (Y * b.Z) - (Z * b.Y), .Y = (Z * b.X) - (X * b.Z), .Z = (X * b.Y) - (Y * b.X)}; }
 
     auto length() const -> f64 { return std::sqrt(length_squared()); }
     auto length_squared() const -> f64 { return dot(*this); }
 
-    auto normalized() const -> point3_d
+    auto normalized() const -> vec3_d
     {
         f64 const len {std::sqrt(dot(*this))};
-        return len > EPSILON ? *this * (1.0 / len) : point3_d {.X = 0.0, .Y = 0.0, .Z = 1.0};
+        return len > EPSILON ? *this * (1.0 / len) : vec3_d {.X = 0.0, .Y = 0.0, .Z = 1.0};
     }
+
+    auto constexpr xy() const -> vec_d { return {X, Y}; }
+    static constexpr auto Lift(vec_d const& v, f64 z) -> vec3_d { return {.X = v.X, .Y = v.Y, .Z = z}; }
+
+    constexpr auto with_z(f64 z) const -> vec3_d { return {.X = X, .Y = Y, .Z = z}; }
+    constexpr auto with_xy(vec_d const& v) const -> vec3_d { return {.X = v.X, .Y = v.Y, .Z = Z}; }
+
+    friend auto operator==(vec3_d const&, vec3_d const&) -> bool = default;
+    friend auto operator+(vec3_d const& a, vec3_d const& b) -> vec3_d { return {.X = a.X + b.X, .Y = a.Y + b.Y, .Z = a.Z + b.Z}; }
+    friend auto operator-(vec3_d const& a, vec3_d const& b) -> vec3_d { return {.X = a.X - b.X, .Y = a.Y - b.Y, .Z = a.Z - b.Z}; }
+    friend auto operator*(vec3_d const& a, f64 s) -> vec3_d { return {.X = a.X * s, .Y = a.Y * s, .Z = a.Z * s}; }
+};
+
+struct point3_d {
+    static const point3_d Zero;
+
+    f64 X {0.0};
+    f64 Y {0.0};
+    f64 Z {0.0};
 
     auto constexpr xy() const -> point_d { return {X, Y}; }
     static constexpr auto Lift(point_d const& p, f64 z) -> point3_d { return {.X = p.X, .Y = p.Y, .Z = z}; }
-    static constexpr auto Lift(vec_d const& p, f64 z) -> point3_d { return {.X = p.X, .Y = p.Y, .Z = z}; }
 
     constexpr auto with_z(f64 z) const -> point3_d { return {.X = X, .Y = Y, .Z = z}; }
     constexpr auto with_xy(point_d const& p) const -> point3_d { return {.X = p.X, .Y = p.Y, .Z = Z}; }
 
     friend auto operator==(point3_d const&, point3_d const&) -> bool = default;
-    friend auto operator+(point3_d const& a, point3_d const& b) -> point3_d { return {.X = a.X + b.X, .Y = a.Y + b.Y, .Z = a.Z + b.Z}; }
-    friend auto operator-(point3_d const& a, point3_d const& b) -> point3_d { return {.X = a.X - b.X, .Y = a.Y - b.Y, .Z = a.Z - b.Z}; }
-    friend auto operator*(point3_d const& a, f64 s) -> point3_d { return {.X = a.X * s, .Y = a.Y * s, .Z = a.Z * s}; }
+    friend auto operator+(point3_d const& a, vec3_d const& b) -> point3_d { return {.X = a.X + b.X, .Y = a.Y + b.Y, .Z = a.Z + b.Z}; }
+    friend auto operator-(point3_d const& a, vec3_d const& b) -> point3_d { return {.X = a.X - b.X, .Y = a.Y - b.Y, .Z = a.Z - b.Z}; }
+    friend auto operator-(point3_d const& a, point3_d const& b) -> vec3_d { return {.X = a.X - b.X, .Y = a.Y - b.Y, .Z = a.Z - b.Z}; }
 };
+
+inline constexpr point3_d point3_d::Zero {};
 
 struct vec3_i {
     i32 X {0};
@@ -115,7 +135,7 @@ inline auto Mat3Multiply(mat3_d const& a, mat3_d const& b) -> mat3_d
     return r;
 }
 
-inline auto Mat3Rotate(mat3_d const& m, point3_d const& v) -> point3_d
+inline auto Mat3Rotate(mat3_d const& m, vec3_d const& v) -> vec3_d
 {
     return {.X = (m[0] * v.X) + (m[1] * v.Y) + (m[2] * v.Z),
             .Y = (m[3] * v.X) + (m[4] * v.Y) + (m[5] * v.Z),
@@ -123,7 +143,7 @@ inline auto Mat3Rotate(mat3_d const& m, point3_d const& v) -> point3_d
 }
 
 // the transpose, which is the inverse of a rotation
-inline auto Mat3RotateInverse(mat3_d const& m, point3_d const& v) -> point3_d
+inline auto Mat3RotateInverse(mat3_d const& m, vec3_d const& v) -> vec3_d
 {
     return {.X = (m[0] * v.X) + (m[3] * v.Y) + (m[6] * v.Z),
             .Y = (m[1] * v.X) + (m[4] * v.Y) + (m[7] * v.Z),

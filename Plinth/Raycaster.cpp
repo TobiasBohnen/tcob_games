@@ -289,7 +289,7 @@ auto raycaster::to_output(screen_bounds const& bounds) const -> std::optional<sc
     return result;
 }
 
-auto raycaster::accumulate_light(frame const& frame, point_d const& surfacePos, f64 surfaceZ, point_i cell, std::optional<point3_d> const& normal) const -> color_d
+auto raycaster::accumulate_light(frame const& frame, point_d const& surfacePos, f64 surfaceZ, point_i cell, std::optional<vec3_d> const& normal) const -> color_d
 {
     return frame.Level.lighting().surface_in_cell(frame.Level.map(), frame.Viewer, cell).at(surfacePos, surfaceZ, normal);
 }
@@ -936,7 +936,7 @@ void raycaster::draw_voxel_objects(frame const& frame)
             // neighbouring pixels mostly share a cell, so its lights are looked up once for all of them
             std::optional<lit_surface> surface;
             point_i                    surfaceCell {};
-            auto const                 light_at {[&](point_d pos, f64 z, point3_d const& normal) {
+            auto const                 light_at {[&](point_d pos, f64 z, vec3_d const& normal) {
                 auto const cell {WorldToCell(pos)};
                 if (!surface || cell != surfaceCell) {
                     surface.emplace(frame.Level.lighting().surface_in_cell(frame.Level.map(), frame.Viewer, cell));
@@ -963,7 +963,7 @@ void raycaster::draw_voxel_objects(frame const& frame)
                     if (stride == 1 && nearest >= _objectDepthBuffer[PixelIndex(_screenSize.Width, x, y)]) { continue; }
 
                     f64 const  rayDirZ {camera.slope_at(y + (0.5 * stride))};
-                    auto const rayDir3D {point3_d::Lift(rayDir2D, rayDirZ).normalized()};
+                    auto const rayDir3D {vec3_d::Lift(rayDir2D, rayDirZ).normalized()};
 
                     // the nearest hit of any part
                     f64              depth {INFINITE_DIST};
@@ -1001,10 +1001,10 @@ void raycaster::draw_voxel_objects(frame const& frame)
                     auto const litPosXY {litPos.xy()};
 
                     // the direction the hit face points, in the world
-                    point3_d const localNormal {.X = nearestHit.FaceAxis == 0 ? static_cast<f64>(nearestHit.FaceSign) : 0.0,
-                                                .Y = nearestHit.FaceAxis == 1 ? static_cast<f64>(nearestHit.FaceSign) : 0.0,
-                                                .Z = nearestHit.FaceAxis == 2 ? static_cast<f64>(nearestHit.FaceSign) : 0.0};
-                    auto const     normal {Mat3Rotate(nearestView->Xf.Rotation, localNormal)};
+                    vec3_d const localNormal {.X = nearestHit.FaceAxis == 0 ? static_cast<f64>(nearestHit.FaceSign) : 0.0,
+                                              .Y = nearestHit.FaceAxis == 1 ? static_cast<f64>(nearestHit.FaceSign) : 0.0,
+                                              .Z = nearestHit.FaceAxis == 2 ? static_cast<f64>(nearestHit.FaceSign) : 0.0};
+                    auto const   normal {Mat3Rotate(nearestView->Xf.Rotation, localNormal)};
 
                     auto const tint {light_at(litPosXY, litPos.Z, normal) * aoFactor};
                     u32 const  pixelColor {fxStrength > 0.0 ? EffectPixel(nearestHit.Color, fxTint, fxStrength, tint.lerp(COLOR_WHITE, fxGlow)) : ApplyTint(nearestHit.Color.R, nearestHit.Color.G, nearestHit.Color.B, tint)};
@@ -1176,7 +1176,7 @@ void raycaster::draw_beams(frame const& frame)
     struct beam_view {
         light_beam Beam;
         point3_d   Start;
-        point3_d   Segment;
+        vec3_d     Segment;
         f64        SegmentLenSq {};
         color_d    Base;
         f64        NearestDepth {};
@@ -1263,7 +1263,7 @@ void raycaster::draw_beams(frame const& frame)
 
                 for (i32 y {top}; y < bottom; ++y) {
                     // the view ray of this pixel: its parameter is the depth, as in the depth buffers
-                    point3_d const dir {.X = rayDir2D.X, .Y = rayDir2D.Y, .Z = camera.slope_at(y + 0.5)};
+                    vec3_d const dir {.X = rayDir2D.X, .Y = rayDir2D.Y, .Z = camera.slope_at(y + 0.5)};
 
                     // the point of the beam nearest to the ray, then the point of the ray nearest to that
                     auto const toEye {eye - v.Start};

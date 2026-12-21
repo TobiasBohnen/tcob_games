@@ -24,7 +24,7 @@ void sky::update(milliseconds time)
 
     f64 const t {static_cast<f64>(time.count()) / 1000.0};
 
-    auto const direction {[](radian_d azimuth, radian_d elevation) -> point3_d {
+    auto const direction {[](radian_d azimuth, radian_d elevation) -> vec3_d {
         return {.X = elevation.cos() * azimuth.cos(), .Y = elevation.cos() * azimuth.sin(), .Z = elevation.sin()};
     }};
 
@@ -63,7 +63,7 @@ auto sky::light() const -> color_d { return _frame.Light; }
 
 auto sky::pixel(sky_context const& ctx, i32 skyY, vec_d rayDir) const -> u32
 {
-    static constexpr point3_d WorldUp {.Z = 1.0};
+    static constexpr vec3_d WorldUp {.Z = 1.0};
 
     // two octaves of noise: the shape octave and a detail octave at twice the frequency
     auto const noise {[&ctx](f64 x, f64 y) -> f64 { return (*ctx.Noise)({static_cast<f32>(x), static_cast<f32>(y)}); }};
@@ -74,7 +74,7 @@ auto sky::pixel(sky_context const& ctx, i32 skyY, vec_d rayDir) const -> u32
 
     // view direction; the horizon is the unbobbed screen center
     f64 const  zRow {(ctx.HorizonY - skyY) / ctx.ProjPlaneDist};
-    auto const dir {point3_d::Lift(rayDir, zRow).normalized()};
+    auto const dir {vec3_d::Lift(rayDir, zRow).normalized()};
 
     // gradient
     f64 const h {std::clamp(dir.Z, 0.0, 1.0)};

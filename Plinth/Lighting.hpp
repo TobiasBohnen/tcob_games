@@ -176,7 +176,7 @@ private:
 class lit_surface {
 public:
     // the light that reaches a point of the surface, at height z; normal: the world direction the surface faces (unit length), if it matters
-    auto at(point_d pos, f64 z, std::optional<point3_d> const& normal = std::nullopt) const -> color_d;
+    auto at(point_d pos, f64 z, std::optional<vec3_d> const& normal = std::nullopt) const -> color_d;
 
 private:
     friend class lighting;

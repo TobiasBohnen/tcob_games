@@ -19,7 +19,7 @@ struct particle_style {
     f64      Speed {0.0};       // units per second along the direction it is emitted in
     f64      SpeedJitter {0.0}; // 0..1: how much slower than Speed a particle is at most
     f64      Spread {0.0};      // radians: half the opening angle of the cone around the direction; pi: any direction
-    point3_d Gravity {};        // units per second squared, a negative Z falls
+    vec3_d   Gravity {};        // units per second squared, a negative Z falls
     f64      Drag {0.0};        // how fast it slows down, per second
     f64      SizeStart {0.03};  // world units, at birth
     f64      SizeEnd {0.0};     // world units, when it dies
@@ -32,7 +32,7 @@ struct particle_style {
 
 struct particle {
     point3_d Position {};
-    point3_d Velocity {};
+    vec3_d   Velocity {};
     f64      Age {0.0};
     f64      Life {1.0};
     u8       Style {0};
@@ -45,7 +45,7 @@ public:
     auto style(u8 idx) const -> particle_style const&;
     void set_style(u8 idx, particle_style const& newStyle);
 
-    void emit(u8 styleIdx, point3_d const& pos, point3_d const& dir, u32 count = 1);
+    void emit(u8 styleIdx, point3_d const& pos, vec3_d const& dir, u32 count = 1);
 
     void update(f64 dt, ::map const& levelMap);
 

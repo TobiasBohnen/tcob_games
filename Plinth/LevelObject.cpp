@@ -9,6 +9,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdlib>
+#include <iterator>
 #include <optional>
 #include <type_traits>
 #include <utility>
@@ -72,7 +73,7 @@ auto voxel_effect::tint_strength() const -> f64
     return TintAmount * fade() * blink;
 }
 
-auto voxel_effect::shake_offset() const -> point3_d
+auto voxel_effect::shake_offset() const -> vec3_d
 {
     if (ShakeAmount <= 0.0) { return {}; }
 
@@ -98,17 +99,105 @@ auto voxel_object::make_transform(point3_d worldPos, voxel_part const& part) con
     auto const pivot {part.Pivot.value_or(gridCenter)};
 
     // where the part's joint sits in the object's space
-    point3_d const joint {.X = part.Offset.X + ((pivot.X - gridCenter.X) * part.Scale),
-                          .Y = part.Offset.Y + ((pivot.Y - gridCenter.Y) * part.Scale),
-                          .Z = part.Offset.Z + (pivot.Z * part.Scale)};
+    vec3_d const joint {.X = part.Offset.X + ((pivot.X - gridCenter.X) * part.Scale),
+                        .Y = part.Offset.Y + ((pivot.Y - gridCenter.Y) * part.Scale),
+                        .Z = part.Offset.Z + (pivot.Z * part.Scale)};
 
-    auto const world {worldPos + (Effect ? Effect->shake_offset() : point3_d {}) + ((Pivot + Mat3Rotate(objectRot, joint - Pivot)) * Scale)};
+    auto const world {worldPos + (Effect ? Effect->shake_offset() : vec3_d {}) + ((Pivot + Mat3Rotate(objectRot, joint - Pivot)) * Scale)};
 
     return {.Rotation = rot,
             .Position = world.xy(),
             .Pivot    = pivot,
             .BaseZ    = world.Z - (pivot.Z * partScale),
             .Scale    = partScale};
+}
+
+auto MakeFlipbook(string const& name, usize part, usize frames, f64 fps) -> voxel_clip
+{
+    part_track track {.Part = part};
+    for (usize i {0}; i < frames; ++i) { track.Frames.push_back({.Time = static_cast<f64>(i) / fps, .Frame = i}); }
+
+    return {.Name = name, .Length = static_cast<f64>(frames) / fps, .Tracks = {track}};
+}
+
+static auto BlendPose(part_pose const& a, part_pose const& b, f64 w) -> part_pose
+{
+    auto const angle {[w](radian_d x, radian_d y) { return radian_d {std::lerp(x.Value, y.Value, w)}; }};
+
+    return {.Offset = a.Offset + ((b.Offset - a.Offset) * w),
+            .Yaw    = angle(a.Yaw, b.Yaw),
+            .Pitch  = angle(a.Pitch, b.Pitch),
+            .Roll   = angle(a.Roll, b.Roll),
+            .Scale  = std::lerp(a.Scale, b.Scale, w)};
+}
+
+static void ApplyTrack(voxel_part& part, part_track const& track, f64 t)
+{
+    if (!track.Poses.empty()) {
+        auto const next {std::ranges::find_if(track.Poses, [t](pose_key const& key) { return key.Time > t; })};
+
+        part_pose pose;
+        if (next == track.Poses.begin()) {
+            pose = next->Pose;
+        } else if (next == track.Poses.end()) {
+            pose = std::prev(next)->Pose;
+        } else {
+            auto const prev {std::prev(next)};
+            pose = BlendPose(prev->Pose, next->Pose, (t - prev->Time) / (next->Time - prev->Time));
+        }
+
+        part.Offset = pose.Offset;
+        part.Yaw    = pose.Yaw;
+        part.Pitch  = pose.Pitch;
+        part.Roll   = pose.Roll;
+        part.Scale  = pose.Scale;
+    }
+
+    for (auto key {track.Frames.rbegin()}; key != track.Frames.rend(); ++key) {
+        if (key->Time > t) { continue; }
+
+        if (key->Frame < part.Frames.size()) { part.Grid = part.Frames[key->Frame]; }
+        break;
+    }
+}
+
+void voxel_object::play(string const& name, f64 speed)
+{
+    auto const it {std::ranges::find(Clips, name, &voxel_clip::Name)};
+    if (it == Clips.end()) { return; }
+
+    usize const clip {static_cast<usize>(std::distance(Clips.begin(), it))};
+    if (Playing && Playing->Clip == clip) {
+        Playing->Speed = speed;
+        return;
+    }
+
+    Playing = voxel_playback {.Clip = clip, .Speed = speed};
+    animate(0.0);
+}
+
+void voxel_object::stop() { Playing.reset(); }
+
+void voxel_object::animate(f64 dt)
+{
+    if (!Playing) { return; }
+
+    voxel_clip const& clip {Clips[Playing->Clip]};
+
+    bool over {false};
+    Playing->Time += dt * Playing->Speed;
+    if (clip.Loop && clip.Length > 0.0) {
+        Playing->Time = std::fmod(Playing->Time, clip.Length);
+    } else if (Playing->Time >= clip.Length) {
+        Playing->Time = clip.Length;
+        over          = true;
+    }
+
+    for (auto const& track : clip.Tracks) {
+        if (track.Part < Parts.size()) { ApplyTrack(Parts[track.Part], track, Playing->Time); }
+    }
+
+    if (over) { Playing.reset(); } // the parts stay in the last pose
 }
 
 auto voxel_object::world_diagonal(voxel_part const& part) const -> f64 { return part.Grid->diagonal() * Scale * part.Scale; }
@@ -223,13 +312,17 @@ auto object_base::life_time() const -> std::optional<milliseconds> { return _lif
 
 void object_base::age(milliseconds dt)
 {
-    if (auto* v {voxel()}; v && v->Effect) {
-        v->Effect->Time += dt.count() / 1000.0;
-        if (v->Effect->finished()) {
-            if (v->Effect->Dissolve) {
-                kill();
-            } else {
-                v->Effect.reset();
+    if (auto* v {voxel()}) {
+        v->animate(dt.count() / 1000.0);
+
+        if (v->Effect) {
+            v->Effect->Time += dt.count() / 1000.0;
+            if (v->Effect->finished()) {
+                if (v->Effect->Dissolve) {
+                    kill();
+                } else {
+                    v->Effect.reset();
+                }
             }
         }
     }
@@ -247,7 +340,7 @@ auto object_base::voxel() -> voxel_object* { return std::get_if<voxel_object>(&_
 
 ////////////////////////////////////////////////////////////
 
-enemy::enemy(uid id, object_desc const& desc, f64 radius, bool flying, i32 health, point3_d direction)
+enemy::enemy(uid id, object_desc const& desc, f64 radius, bool flying, i32 health, vec3_d direction)
     : object_base {id, desc}
     , solid {.Radius = radius}
     , movable {.Direction = direction}
@@ -256,7 +349,7 @@ enemy::enemy(uid id, object_desc const& desc, f64 radius, bool flying, i32 healt
 {
 }
 
-projectile::projectile(uid id, object_desc const& desc, f64 radius, point3_d direction, uid owner)
+projectile::projectile(uid id, object_desc const& desc, f64 radius, vec3_d direction, uid owner)
     : object_base {id, desc}
     , solid {.Radius = radius}
     , movable {.Direction = direction}
@@ -285,7 +378,7 @@ object::object(uid id, object_desc const& desc, f64 radius)
 {
 }
 
-void particle_source::emit_stream(level& lvl, object_base const& self, point3_d const& velocity, f64 dt)
+void particle_source::emit_stream(level& lvl, object_base const& self, vec3_d const& velocity, f64 dt)
 {
     if (!Stream) { return; }
 
@@ -294,7 +387,7 @@ void particle_source::emit_stream(level& lvl, object_base const& self, point3_d 
     if (count == 0) { return; }
     _carry -= count;
 
-    point3_d const dir {Stream->Direction == point3_d {} ? velocity * -1.0 : Stream->Direction};
+    vec3_d const   dir {Stream->Direction == vec3_d {} ? velocity * -1.0 : Stream->Direction};
     point3_d const end {self.world_position() + Stream->Offset};
     point3_d const start {end - (velocity * dt)};
     for (u32 i {1}; i <= count; ++i) {
@@ -328,10 +421,10 @@ static auto MoveObject(level& lvl, object_base& base, solid const& body, movable
 {
     auto step {mover.Direction * dt};
     if (!flying) { step.Z = 0.0; } // a walker stays on the floor
-    if (step == point3_d {}) { return std::nullopt; }
+    if (step == vec3_d {}) { return std::nullopt; }
 
     auto const oldPos {base.position().xy()};
-    auto const newPos {oldPos + (step.xy() - point_f::Zero)};
+    auto const newPos {oldPos + step.xy()};
     f64 const  oldZ {base.center_z()};
 
     auto const hit {lvl.find_blocker(oldPos, newPos, body.Radius, body.Height, oldZ + step.Z, flying, base.id())};
@@ -350,7 +443,7 @@ static auto MoveObject(level& lvl, object_base& base, solid const& body, movable
     f64 limit {1.0};
     for (i32 i {0}; i < 8; ++i) {
         f64 const mid {(reach + limit) * 0.5};
-        if (lvl.find_blocker(oldPos, oldPos + ((step.xy() - point_f::Zero) * mid), body.Radius, body.Height, oldZ + (step.Z * mid), flying, base.id())) {
+        if (lvl.find_blocker(oldPos, oldPos + (step.xy() * mid), body.Radius, body.Height, oldZ + (step.Z * mid), flying, base.id())) {
             limit = mid;
         } else {
             reach = mid;
@@ -358,7 +451,7 @@ static auto MoveObject(level& lvl, object_base& base, solid const& body, movable
     }
 
     mover.Blocked = true;
-    return collision_event {.Id = base.id(), .By = *hit, .At = point3_d::Lift(oldPos + ((step.xy() - point_f::Zero) * reach), oldZ + (step.Z * reach))};
+    return collision_event {.Id = base.id(), .By = *hit, .At = point3_d::Lift(oldPos + (step.xy() * reach), oldZ + (step.Z * reach))};
 }
 
 static auto Seconds(milliseconds delta) -> f64 { return delta.count() / 1000; }
@@ -397,9 +490,9 @@ void beam::update(level& lvl, milliseconds delta)
     if (!Motion) { return; } // static
     auto const& motion {*Motion};
 
-    auto const     origin {world_position()};
-    point3_d const dir {motion.Direction};
-    f64 const      step {motion.Speed * dt};
+    auto const   origin {world_position()};
+    vec3_d const dir {motion.Direction};
+    f64 const    step {motion.Speed * dt};
 
     // what the head runs into on its way from distance `from` to distance `to`
     auto const blocked_between {[&](f64 from, f64 to) {
@@ -442,8 +535,8 @@ void beam::update(level& lvl, milliseconds delta)
 
     // the tail trails the head by Length; once the head is stopped it catches up, and the beam is gone
     Tail       = Blocked ? std::min(Tail + step, Head) : std::max(0.0, Head - motion.Length);
-    Look.Start = dir * Tail;
-    Look.End   = dir * Head;
+    Look.Start = point3_d::Zero + (dir * Tail);
+    Look.End   = point3_d::Zero + (dir * Head);
 
     if (Blocked) {
         if (Tail >= Head) { kill(); }
@@ -458,7 +551,7 @@ void beam::update(level& lvl, milliseconds delta)
 
     object_desc childDesc {};
     childDesc.Name     = "beam fork";
-    childDesc.Position = origin + Look.End;
+    childDesc.Position = origin + (Look.End - point3_d::Zero);
 
     auto childLook {Look};
     childLook.Start = {};
@@ -501,7 +594,7 @@ auto world_light(level_object const& o) -> std::optional<light_source>
             if (!x.Light) { return std::nullopt; }
 
             auto light {*x.Light};
-            light.Position = x.world_position() + light.Position;
+            light.Position = x.world_position() + (light.Position - point3_d::Zero);
             if constexpr (std::same_as<std::remove_cvref_t<decltype(x)>, projectile>) {
                 if (x.Effect) {
                     light.Color     = x.Effect->color_of(light.Color);
@@ -524,8 +617,8 @@ auto world_beam(level_object const& o) -> std::optional<light_beam>
     auto const origin {b->world_position()};
 
     auto world {b->Look};
-    world.Start = origin + b->Look.Start;
-    world.End   = origin + b->Look.End;
+    world.Start = origin + (b->Look.Start - point3_d::Zero);
+    world.End   = origin + (b->Look.End - point3_d::Zero);
     if (b->Effect) {
         world.Color     = b->Effect->color_of(world.Color);
         world.Intensity = b->Effect->intensity_of(world.Intensity);

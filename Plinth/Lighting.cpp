@@ -456,7 +456,7 @@ auto lit_surface::reaches(point_d pos, point_d visibleFrom, cell_light const& en
     return !_inBlocker || (_map.has_line_of_sight(visibleFrom, lt.Position) && _map.has_line_of_sight_from_surface(pos, lt.Position));
 }
 
-auto lit_surface::at(point_d pos, f64 z, std::optional<point3_d> const& normal) const -> color_d
+auto lit_surface::at(point_d pos, f64 z, std::optional<vec3_d> const& normal) const -> color_d
 {
     // Light attenuation: inverse-square distance law with a smooth quartic falloff envelope, (1 - (dist^4 / range^4))^2 / dist^2.
     // Only for distSq < rangeSq, so the envelope stays in 0..1.
@@ -467,7 +467,7 @@ auto lit_surface::at(point_d pos, f64 z, std::optional<point3_d> const& normal) 
     }};
 
     // adds what a light gives a surface to `total`
-    static auto add_light_contribution {[](light_params const& light, point_d const& surPos, f64 surZ, std::optional<point3_d> const& surNormal, color_d& total) {
+    static auto add_light_contribution {[](light_params const& light, point_d const& surPos, f64 surZ, std::optional<vec3_d> const& surNormal, color_d& total) {
         f64 const dz {light.Z - surZ};
         f64 const distSq {(light.Position - surPos).length_squared() + (dz * dz)};
         if (distSq >= light.RangeSq) { return; }

@@ -66,7 +66,7 @@ auto IsDissolved(vec3_i cell, f64 amount) -> bool
     return static_cast<f64>(hash & 0xFFFFFFu) / 16777216.0 < amount;
 }
 
-auto voxel_grid::raycast(point3_d const& origin, point3_d const& dir, f64 maxT, f64 dissolved) const -> voxel_ray_hit
+auto voxel_grid::raycast(point3_d const& origin, vec3_d const& dir, f64 maxT, f64 dissolved) const -> voxel_ray_hit
 {
     voxel_ray_hit result {};
     if (Size.X <= 0 || Size.Y <= 0 || Size.Z <= 0) { return result; }
@@ -225,7 +225,7 @@ auto voxel_transform::to_local(point3_d world) const -> point3_d
     return {.X = (r.X / Scale) + Pivot.X, .Y = (r.Y / Scale) + Pivot.Y, .Z = (r.Z / Scale) + Pivot.Z};
 }
 
-auto voxel_transform::dir_to_local(point3_d worldDir) const -> point3_d // keeps ray parameters in world units
+auto voxel_transform::dir_to_local(vec3_d worldDir) const -> vec3_d // keeps ray parameters in world units
 {
     auto const r {Mat3RotateInverse(Rotation, worldDir)};
     return {.X = r.X / Scale, .Y = r.Y / Scale, .Z = r.Z / Scale};

@@ -102,17 +102,17 @@ void player::switch_hand()
 
 auto player::hands() const -> weapon_hand { return _hands; }
 
-auto player::look_direction() const -> point3_d { return point3_d::Lift(Direction * std::cos(Pitch), std::sin(Pitch)); }
+auto player::look_direction() const -> vec3_d { return vec3_d::Lift(Direction * std::cos(Pitch), std::sin(Pitch)); }
 
 auto player::hand_origin(f64 side) const -> point3_d
 {
-    constexpr f64 FORWARD_OFFSET {0.4};
-    constexpr f64 SIDE_OFFSET {0.2};
-    constexpr f64 DROP {0.15};
+    constexpr f64 FORWARD_OFFSET {0.2};
+    constexpr f64 SIDE_OFFSET {0.1};
+    constexpr f64 DROP {0.075};
 
-    point3_d const look {look_direction()};
-    vec_d const    right {-Direction.Y, Direction.X};
-    return point3_d::Lift(Position + ((look.xy() - point_f::Zero) * FORWARD_OFFSET) + (right * (side * SIDE_OFFSET)), EyeZ - DROP + (look.Z * FORWARD_OFFSET));
+    vec3_d const look {look_direction()};
+    vec_d const  right {-Direction.Y, Direction.X};
+    return point3_d::Lift(Position + (look.xy() * FORWARD_OFFSET) + (right * (side * SIDE_OFFSET)), EyeZ - DROP + (look.Z * FORWARD_OFFSET));
 }
 
 auto player::shot_origin() const -> point3_d
@@ -121,14 +121,14 @@ auto player::shot_origin() const -> point3_d
     return hand_origin(side);
 }
 
-auto player::shot_direction(level const& lvl) const -> point3_d
+auto player::shot_direction(level const& lvl) const -> vec3_d
 {
     constexpr f64 MAX_DISTANCE {30.0};
-    constexpr f64 MIN_DISTANCE {1.0}; // a point closer than this would be behind where the shot starts
+    constexpr f64 MIN_DISTANCE {0.5}; // a point closer than this would be behind where the shot starts
     constexpr f64 STEP {0.1};
 
     point3_d const eye {point3_d::Lift(Position, EyeZ)};
-    point3_d const look {look_direction()};
+    vec3_d const   look {look_direction()};
 
     auto const blocked {[&](f64 start, f64 end) -> bool {
         auto const a {eye + (look * start)};
@@ -179,7 +179,7 @@ void player::fire(level& level, bool alt)
                                   .Intensity = 1.5};
 
         // the center of the ball is on the path of the shot
-        object_desc const desc {.Position = shot_origin() - point3_d {.Z = BALL_SIZE * 0.5},
+        object_desc const desc {.Position = shot_origin() - vec3_d {.Z = BALL_SIZE * 0.5},
                                 .Visual   = sprite,
                                 .LifeTime = 5s};
 
@@ -214,7 +214,7 @@ void player::fire(level& level, bool alt)
             }
 
             object_desc const flashDesc {.Position = ev.At, .LifeTime = std::chrono::duration_cast<milliseconds>(std::chrono::duration<f64>(FLASH_TIME))};
-            auto&             flash {lvl.template spawn_object<projectile>(flashDesc, 0.0, point3_d {}, uid {})};
+            auto&             flash {lvl.template spawn_object<projectile>(flashDesc, 0.0, vec3_d {}, uid {})};
             flash.Light  = light_source {.Range = 1.5, .Color = {.R = 0.8, .G = 1.0, .B = 1.0}, .Intensity = 5.5};
             flash.Effect = light_effect {.LifeTime = FLASH_TIME};
 
@@ -267,7 +267,7 @@ void player::fire(level& level, bool alt)
             }
 
             object_desc const flashDesc {.Position = ev.At, .LifeTime = std::chrono::duration_cast<milliseconds>(std::chrono::duration<f64>(FLASH_TIME))};
-            auto&             flash {lvl.template spawn_object<projectile>(flashDesc, 0.0, point3_d {}, uid {})};
+            auto&             flash {lvl.template spawn_object<projectile>(flashDesc, 0.0, vec3_d {}, uid {})};
             flash.Light  = light_source {.Range = 1.5, .Color = {.R = 1.0, .G = 0.2, .B = 1.0}, .Intensity = 5.5};
             flash.Effect = light_effect {.LifeTime = FLASH_TIME};
         };

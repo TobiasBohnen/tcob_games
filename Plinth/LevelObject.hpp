@@ -34,15 +34,59 @@ public:
 
 // one voxel grid of a voxel object, placed and oriented inside the object
 struct voxel_part {
-    voxel_grid const* Grid {nullptr};
+    voxel_grid const* Grid {nullptr};         // what is drawn now
 
-    point3_d                Offset {}; // bottom centre of the grid in the object's space, before the object's scale and rotation
-    std::optional<point3_d> Pivot {};  // the joint the part turns around, in voxel coordinates of its grid; empty: the centre
+    std::vector<voxel_grid const*> Frames {}; // the grids that a clip switches Grid between, all of the size of Grid
+
+    vec3_d                  Offset {};        // bottom centre of the grid in the object's space, before the object's scale and rotation
+    std::optional<point3_d> Pivot {};         // the joint the part turns around, in voxel coordinates of its grid; empty: the centre
     radian_d                Yaw {0.0};
     radian_d                Pitch {0.0};
     radian_d                Roll {0.0};
     f64                     Scale {1.0}; // on top of the object's scale
 };
+
+// where a part is: the fields of voxel_part that move it
+struct part_pose {
+    vec3_d   Offset {};
+    radian_d Yaw {0.0};
+    radian_d Pitch {0.0};
+    radian_d Roll {0.0};
+    f64      Scale {1.0};
+};
+
+struct pose_key {
+    f64       Time {0.0}; // seconds from the start of the clip
+    part_pose Pose {};
+};
+
+struct frame_key {
+    f64   Time {0.0};
+    usize Frame {0}; // index in voxel_part::Frames
+};
+
+// what happens to one part during a clip
+struct part_track {
+    usize                  Part {0};  // index in voxel_object::Parts
+    std::vector<pose_key>  Poses {};  // the part moves from pose to pose; sorted by time
+    std::vector<frame_key> Frames {}; // the part shows the grid of a key from the time of the key on, until the next key; sorted by time
+};
+
+struct voxel_clip {
+    string                  Name {};
+    f64                     Length {1.0}; // seconds
+    bool                    Loop {true};  // a loop goes from its last key straight to its first: make them the same
+    std::vector<part_track> Tracks {};
+};
+
+struct voxel_playback {
+    usize Clip {0}; // index in voxel_object::Clips
+    f64   Time {0.0};
+    f64   Speed {1.0};
+};
+
+// a clip that shows the frames of one part one after the other, `fps` frames per second
+auto MakeFlipbook(string const& name, usize part, usize frames, f64 fps) -> voxel_clip;
 
 // tint, blinking, shaking and dissolving of a voxel object over its life; its time runs with the object (see object_base::age)
 struct voxel_effect {
@@ -61,20 +105,27 @@ struct voxel_effect {
     auto finished() const -> bool;     // LifeTime is over
     auto dissolved() const -> f64;     // 0..1, how much of the object is gone
     auto tint_strength() const -> f64; // TintAmount, faded and blinked
-    auto shake_offset() const -> point3_d;
+    auto shake_offset() const -> vec3_d;
 };
 
 class voxel_object {
 public:
     f64 Scale {1.0};   // the whole object: scale, pivot and orientation apply to every part
 
-    point3_d Pivot {}; // the point in the object's space that Yaw, Pitch and Roll turn the whole object around
+    vec3_d   Pivot {}; // the point in the object's space that Yaw, Pitch and Roll turn the whole object around
     radian_d Yaw {0.0};
     radian_d Pitch {0.0};
     radian_d Roll {0.0};
 
     std::vector<voxel_part>     Parts;
     std::optional<voxel_effect> Effect {};
+
+    std::vector<voxel_clip>       Clips {};
+    std::optional<voxel_playback> Playing {};
+
+    void play(string const& name, f64 speed = 1.0); // starts the clip, unless it already plays; 1 is the normal speed
+    void stop();                                    // the parts stay as they are
+    void animate(f64 dt);                           // seconds; moves the parts and switches their grids
 
     // worldPos: x/y of the object and the absolute height of its bottom
     auto make_transform(point3_d worldPos, voxel_part const& part) const -> voxel_transform;
@@ -186,7 +237,7 @@ public:
 // moves by itself
 class movable {
 public:
-    point3_d Direction {};    // units per second; Z only moves flying objects
+    vec3_d   Direction {};    // units per second; Z only moves flying objects
     bool     Blocked {false}; // set when it ran into something, so the collision is reported once
 };
 
@@ -221,8 +272,8 @@ private:
 struct particle_stream {
     u8       Style {0};
     f64      Rate {30.0};  // particles per second
-    point3_d Offset {};    // from the object's world position
-    point3_d Direction {}; // the direction they are emitted in; zero: against the movement of the object
+    vec3_d   Offset {};    // from the object's world position
+    vec3_d   Direction {}; // the direction they are emitted in; zero: against the movement of the object
 };
 
 class particle_source {
@@ -230,7 +281,7 @@ public:
     std::optional<particle_stream> Stream;
 
     // call with the velocity of the object on every update: the particles are spread along the path it covered since the last one
-    void emit_stream(level& lvl, object_base const& self, point3_d const& velocity, f64 dt);
+    void emit_stream(level& lvl, object_base const& self, vec3_d const& velocity, f64 dt);
 
 private:
     f64 _carry {0.0};
@@ -241,7 +292,7 @@ private:
 
 class enemy final : public object_base, public solid, public movable, public collider {
 public:
-    enemy(uid id, object_desc const& desc, f64 radius, bool flying, i32 health, point3_d direction = {});
+    enemy(uid id, object_desc const& desc, f64 radius, bool flying, i32 health, vec3_d direction = {});
 
     i32 Health {1};
 
@@ -255,7 +306,7 @@ private:
 
 class projectile final : public object_base, public solid, public movable, public emitter, public particle_source, public collider {
 public:
-    projectile(uid id, object_desc const& desc, f64 radius, point3_d direction, uid owner);
+    projectile(uid id, object_desc const& desc, f64 radius, vec3_d direction, uid owner);
 
     uid                         Owner {};
     std::optional<light_effect> Effect; // changes the light
@@ -288,7 +339,7 @@ public:
 
 // how a beam travels: a segment of fixed Length flies from the object along Direction until it runs into something, then it is gone
 struct beam_motion {
-    point3_d Direction;        // unit vector
+    vec3_d   Direction;        // unit vector
     f64      Length {1.5};     // length of the travelling segment
     f64      Speed {20.0};     // units per second
     f64      ForkChance {0.0}; // forks per second while the head is flying
