@@ -91,12 +91,12 @@ auto player::bob_amount() const -> f64
     return _bobAmount;
 }
 
-void player::switch_hand()
+void player::cycle_hand(bool next)
 {
     switch (_hands) {
-    case weapon_hand::Right: _hands = weapon_hand::Left; break;
-    case weapon_hand::Left:  _hands = weapon_hand::Both; break;
-    case weapon_hand::Both:  _hands = weapon_hand::Right; break;
+    case weapon_hand::Right: _hands = next ? weapon_hand::Left : weapon_hand::Both; break;
+    case weapon_hand::Left:  _hands = next ? weapon_hand::Both : weapon_hand::Right; break;
+    case weapon_hand::Both:  _hands = next ? weapon_hand::Right : weapon_hand::Left; break;
     }
 }
 

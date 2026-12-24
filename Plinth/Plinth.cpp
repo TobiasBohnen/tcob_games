@@ -477,11 +477,11 @@ void Plinth::action_toggle_map()
 void Plinth::handle_action(game_action action)
 {
     switch (action) {
-    case game_action::Fire:       _player.fire(*_level, false); break;
-    case game_action::AltFire:    _player.fire(*_level, true); break;
-    case game_action::ToggleWall: action_toggle_wall(); break;
-    case game_action::ToggleMap:  action_toggle_map(); break;
-    case game_action::SwitchHand: _player.switch_hand(); break;
+    case game_action::Fire:          _player.fire(*_level, false); break;
+    case game_action::AltFire:       _player.fire(*_level, true); break;
+    case game_action::ToggleWall:    action_toggle_wall(); break;
+    case game_action::ToggleMap:     action_toggle_map(); break;
+    case game_action::CycleNextHand: _player.cycle_hand(true); break;
     default:
         break;
     }
@@ -597,7 +597,7 @@ void Plinth::on_controller_button_down(input::controller::button_event const& ev
     case input::controller::button::A:    handle_action(game_action::Fire); break;
     case input::controller::button::X:    handle_action(game_action::ToggleWall); break;
     case input::controller::button::Back: handle_action(game_action::ToggleMap); break;
-    case input::controller::button::Y:    handle_action(game_action::SwitchHand); break;
+    case input::controller::button::Y:    handle_action(game_action::CycleNextHand); break;
     default:                              break;
     }
 }
@@ -610,6 +610,11 @@ void Plinth::on_mouse_motion(input::mouse::motion_event const& ev)
 
 void Plinth::on_mouse_button_down(input::mouse::button_event const& /* ev */)
 {
+}
+
+void Plinth::on_mouse_wheel(input::mouse::wheel_event const& ev)
+{
+    _player.cycle_hand(ev.Scroll.Y < 0);
 }
 
 void Plinth::on_text_input(input::keyboard::text_input_event const& ev)

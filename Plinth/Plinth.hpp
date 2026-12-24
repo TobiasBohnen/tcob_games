@@ -34,7 +34,7 @@ enum class game_action : u8 {
     AltFire,
     ToggleWall,
     ToggleMap,
-    SwitchHand
+    CycleNextHand
 };
 
 struct input_mapping {
@@ -50,7 +50,7 @@ struct input_mapping {
         {game_action::Fire, input::scan_code::F},
         {game_action::ToggleWall, input::scan_code::SPACE},
         {game_action::ToggleMap, input::scan_code::TAB},
-        {game_action::SwitchHand, input::scan_code::E}};
+        {game_action::CycleNextHand, input::scan_code::E}};
 };
 
 class Plinth final : public scene {
@@ -69,6 +69,7 @@ public:
     void on_controller_button_down(input::controller::button_event const& ev) override;
     void on_mouse_motion(input::mouse::motion_event const& ev) override;
     void on_mouse_button_down(input::mouse::button_event const& ev) override;
+    void on_mouse_wheel(input::mouse::wheel_event const& ev) override;
 
     void on_text_input(input::keyboard::text_input_event const& ev) override;
 
