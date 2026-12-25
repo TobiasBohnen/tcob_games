@@ -95,15 +95,15 @@ void engine::create_env()
     env["math"]["random"] = func.get();
     _funcs.push_back(std::move(func));
 
-    env["MAP_WIDTH"]  = MAP_WIDTH;
-    env["MAP_HEIGHT"] = MAP_HEIGHT;
-
     auto& playerWrapper {*_script.create_wrapper<player>("player")};
     playerWrapper["position"] = property {
         [](player* player) -> point_d { return player->Position; },
         [](player* player, point_d pos) { player->Position = pos; }};
 
     auto& levelWrapper {*_script.create_wrapper<level>("level")};
+    levelWrapper["set_size"] = [](level* level, size_i size) {
+        level->map().set_size(size);
+    };
     levelWrapper["set_cell"] = [](level* level, i32 x, i32 y, table const& cellTable) {
         point_i const pos {x, y};
         auto&         map {level->map()};

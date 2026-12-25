@@ -40,8 +40,9 @@ void level::update(milliseconds deltaTime, i32 lightLosSamples, i32 maxLights, p
     }
 
     // a closing door opens again while someone is in its cell
+    auto const mapSize(_map.size());
     for (auto const& ev : occupancies) {
-        if (!map_grid::Size.contains(ev.Cell)) { continue; }
+        if (!mapSize.contains(ev.Cell)) { continue; }
 
         auto const* door {std::get_if<door_wall>(&_map.get_cell(ev.Cell))};
         if (door && door->State == wall_state::Closing) { _map.toggle_wall(ev.Cell); }

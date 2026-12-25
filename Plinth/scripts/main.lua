@@ -4,10 +4,7 @@
 -- https://opensource.org/licenses/MIT
 
 local generators = {
-    prefab   = require("map/prefab_generator"),
-    bsp      = require("map/bsp_generator"),
-    drunkard = require("map/drunkard_generator"),
-    city     = require("map/city_generator"),
+    prefab = require("prefab_generator"),
 }
 
 local function find_player_start(cells, width, height)
@@ -25,8 +22,8 @@ end
 return {
     generate_level = function(level, player)
         local defaults = {
-            width                = MAP_WIDTH,
-            height               = MAP_HEIGHT,
+            width                = 48,
+            height               = 32,
             generator            = "prefab",
             default_wall_texture = 3,
         }
@@ -34,6 +31,7 @@ return {
         local width = defaults.width
         local cells = generators[defaults.generator].generate(defaults)
 
+        level:set_size(defaults)
         for i, cell in ipairs(cells) do
             level:set_cell((i - 1) % width, (i - 1) // width, cell)
         end

@@ -36,7 +36,6 @@
 #include "Sky.hpp"
 #include "TextureCache.hpp"
 #include "Voxel.hpp"
-#include "Walls.hpp"
 
 // PLACEHOLDER START
 
@@ -243,8 +242,8 @@ Plinth::Plinth(game& game)
     auto const                  find_empty {[&]() {
         i32 x {0}, y {0};
         for (;;) {
-            x = rng(0, MAP_WIDTH - 1);
-            y = rng(0, MAP_HEIGHT - 1);
+            x = rng(0, 32);
+            y = rng(0, 32);
             point_d const pos {static_cast<f64>(x), static_cast<f64>(y)};
             if (!used.contains({x, y}) && _level->can_move_to(pos, pos, 1, 0, 0, false, 0)) { break; }
         }
@@ -254,7 +253,7 @@ Plinth::Plinth(game& game)
 
     static voxel_grid const testVoxelGrid {*LoadVoxels("res/ball1.vox")};
 
-    for (i32 i {0}; i < 50; ++i) {
+    for (i32 i {0}; i < 10; ++i) {
         f64 const scale {rng(0.3, 1.0)};
         f64 const maxDim {static_cast<f64>(std::max({testVoxelGrid.Size.X, testVoxelGrid.Size.Y, testVoxelGrid.Size.Z}))};
 
@@ -463,7 +462,7 @@ void Plinth::action_toggle_wall()
 
     auto&     map {_level->map()};
     cell_walk walk {_player.Position, _player.Direction};
-    for (; walk.entry() <= USE_REACH && map_grid::Size.contains(walk.cell()); walk.advance()) {
+    for (; walk.entry() <= USE_REACH; walk.advance()) {
         if (map.toggle_wall(walk.cell())) { break; }       // door or push wall: toggled
         if (map.is_blocking_light(walk.cell())) { break; } // a wall is in the way
     }

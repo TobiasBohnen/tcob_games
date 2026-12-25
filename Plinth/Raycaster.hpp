@@ -32,6 +32,7 @@ public:
 private:
     struct frame {
         level&        Level;
+        size_i        MapSize;
         player const& Player;
         camera        Camera;
         i32           CenterY {};
@@ -90,7 +91,7 @@ private:
     f64              _projPlaneDist {0};
     f64              _pitchCos {1.0};
     f64              _pitchSin {0.0};
-    i32              _axisY {0};  // the row of the buffer that the view direction goes through
+    i32              _axisY {0}; // the row of the buffer that the view direction goes through
 
     task_manager& _taskManager;
 

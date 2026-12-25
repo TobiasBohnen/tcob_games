@@ -189,7 +189,7 @@ void player::fire(level& level, bool alt)
                                    .Flicker     = 0.4,
                                    .FlickerRate = 10.0};
 
-        auto& ball {level.spawn_object<projectile>(desc, SHOT_RADIUS, shot_direction(level) * 10, uid {})};
+        auto& ball {level.spawn_object<projectile>(desc, SHOT_RADIUS, shot_direction(level) * 2, uid {})};
         ball.Light       = light;
         ball.Effect      = effect;
         ball.Stream      = particle_stream {.Style = 0, .Rate = 60.0, .Offset = {.Z = BALL_SIZE * 0.5}};
@@ -220,9 +220,9 @@ void player::fire(level& level, bool alt)
 
             if (auto* obj {lvl.find_object(ev.Id)}) { base_of(*obj).kill(); }
         };
-        ball.OnEnterCell = [](auto& lvl, point_i cell) {
-            auto const s {lvl.map().surface_at(cell)};
-            //  lvl.map().set_heights(cell, s.FloorZ + 0.02, s.CeilingZ - 0.02);
+        ball.OnEnterCell = [](auto& /* lvl */, point_i /* cell */) {
+            //  auto const s {lvl.map().surface_at(cell)};
+            //   lvl.map().set_heights(cell, s.FloorZ + 0.02, s.CeilingZ - 0.02);
         };
     } else {
         // a crackling beam that runs through blue, white and violet
@@ -249,7 +249,7 @@ void player::fire(level& level, bool alt)
             floor_cell fc;
             fc.Surface.CeilingTexture = SKY_TEXTURE;
             fc.Surface.FloorTexture   = 2;
-            if (map_grid::Size.contains(ev.By.Cell)) {
+            if (lvl.map().size().contains(ev.By.Cell)) {
                 //    lvl.map().set_cell(ev.By.Cell, fc);
             }
 

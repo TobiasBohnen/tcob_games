@@ -144,9 +144,9 @@ public:
 private:
     friend class lit_surface;
 
-    auto lights_at(point_i cell) const -> std::span<cell_light const>;
-    auto glow_at(point_d pos) const -> color_d;
-    auto blocks_light(point_i cell) const -> bool;
+    auto lights_at(size_i mapSize, point_i cell) const -> std::span<cell_light const>;
+    auto glow_at(size_i mapSize, point_d pos) const -> color_d;
+    auto blocks_light(size_i mapSize, point_i cell) const -> bool;
 
     void rebuild_blocking(map const& map);
     void rebuild_cells(map const& map, bool moving);
@@ -189,6 +189,8 @@ private:
     // a surface inside a blocking cell (a door) has two sides: what lights it is what the viewer's side sees
     auto seen_from(point_d pos) const -> point_d;
     auto reaches(point_d pos, point_d visibleFrom, cell_light const& entry) const -> bool;
+
+    size_i _mapSize;
 
     lighting const&     _lighting;
     map const&          _map;

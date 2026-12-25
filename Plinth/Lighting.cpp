@@ -154,7 +154,7 @@ static auto IsBrightInCell(map const& map, light_source const& lt, light_params 
 
 void lighting::rebuild_cells(map const& map, bool moving)
 {
-    usize const cellCount {static_cast<usize>(MAP_WIDTH) * MAP_HEIGHT};
+    usize const cellCount {static_cast<usize>(map.size().area())};
     _cellLights.resize(cellCount);
     _staticSizes.resize(cellCount, 0);
 
@@ -173,6 +173,8 @@ void lighting::rebuild_cells(map const& map, bool moving)
 // lists the lights `first` to `last` in the cells they reach
 void lighting::add_lights_to_cells(map const& map, usize first, usize last)
 {
+    auto const mapSize {map.size()};
+
     constexpr static f64 CELL_DIAGONAL_HALF {std::numbers::sqrt2 / 2}; // max distance from a cell's center to its farthest corner
 
     struct light_sweep {                                               // the cells a light can reach; by default none
@@ -183,15 +185,16 @@ void lighting::add_lights_to_cells(map const& map, usize first, usize last)
     };
 
     std::vector<light_sweep> sweeps(last - first);
+
     for (usize li {first}; li < last; ++li) {
         auto const xy {_lights[li].Position.xy()};
-        if (!map_grid::Size.contains(WorldToCell(xy))) { continue; }
+        if (!mapSize.contains(WorldToCell(xy))) { continue; }
 
         f64 const radius {_lights[li].Range + CELL_DIAGONAL_HALF};
-        sweeps[li - first] = {.CxMin = std::clamp(static_cast<i32>(std::floor(xy.X - radius)), 0, MAP_WIDTH - 1),
-                              .CxMax = std::clamp(static_cast<i32>(std::floor(xy.X + radius)), 0, MAP_WIDTH - 1),
-                              .CyMin = std::clamp(static_cast<i32>(std::floor(xy.Y - radius)), 0, MAP_HEIGHT - 1),
-                              .CyMax = std::clamp(static_cast<i32>(std::floor(xy.Y + radius)), 0, MAP_HEIGHT - 1)};
+        sweeps[li - first] = {.CxMin = std::clamp(static_cast<i32>(std::floor(xy.X - radius)), 0, mapSize.Width - 1),
+                              .CxMax = std::clamp(static_cast<i32>(std::floor(xy.X + radius)), 0, mapSize.Width - 1),
+                              .CyMin = std::clamp(static_cast<i32>(std::floor(xy.Y - radius)), 0, mapSize.Height - 1),
+                              .CyMax = std::clamp(static_cast<i32>(std::floor(xy.Y + radius)), 0, mapSize.Height - 1)};
     }
 
     // by rows, so each task owns the cells it writes
@@ -206,24 +209,24 @@ void lighting::add_lights_to_cells(map const& map, usize first, usize last)
                     if (!IsBrightInCell(map, _lights[li], _params[li], cell)) { continue; }
 
                     if (auto const mask {SightMask(map, _losSamples, cell, _lights[li].Position)}) {
-                        _cellLights[PixelIndex(MAP_WIDTH, cx, cy)].push_back({.Light = static_cast<u32>(li), .Seen = *mask});
+                        _cellLights[PixelIndex(mapSize.Width, cx, cy)].push_back({.Light = static_cast<u32>(li), .Seen = *mask});
                     }
                 }
             }
         }
     },
-                              MAP_HEIGHT);
+                              mapSize.Height);
 }
 
-auto lighting::lights_at(point_i cell) const -> std::span<cell_light const>
+auto lighting::lights_at(size_i mapSize, point_i cell) const -> std::span<cell_light const>
 {
-    if (!map_grid::Size.contains(cell) || _cellLights.empty()) { return {}; }
-    return _cellLights[PixelIndex(MAP_WIDTH, cell.X, cell.Y)];
+    if (!mapSize.contains(cell) || _cellLights.empty()) { return {}; }
+    return _cellLights[PixelIndex(mapSize.Width, cell.X, cell.Y)];
 }
 
-auto lighting::blocks_light(point_i cell) const -> bool
+auto lighting::blocks_light(size_i mapSize, point_i cell) const -> bool
 {
-    return map_grid::Size.contains(cell) && !_blocked.empty() && _blocked[PixelIndex(MAP_WIDTH, cell.X, cell.Y)] != 0;
+    return mapSize.contains(cell) && !_blocked.empty() && _blocked[PixelIndex(mapSize.Width, cell.X, cell.Y)] != 0;
 }
 
 auto lighting::surface_in_cell(map const& map, light_viewer const& viewer, point_i cell) const -> lit_surface
@@ -238,7 +241,7 @@ auto lighting::surface_at(map const& map, light_viewer const& viewer, point_d po
 
 static constexpr f64 GLOW_INTENSITY {0.6}; // how strongly an emissive floor lights its surroundings, at the floor itself
 
-auto lighting::glow_at(point_d pos) const -> color_d
+auto lighting::glow_at(size_i mapSize, point_d pos) const -> color_d
 {
     bool const hasGlow {!_glow.empty()};
     bool const hasSky {!_skyExposure.empty()};
@@ -254,7 +257,7 @@ auto lighting::glow_at(point_d pos) const -> color_d
     // blends the four nearest cells, but only the open ones: a wall must neither take glow nor pass it on to the other side.
     // The cell diagonal to the one `pos` is in only counts if both cells next to it are open as well, otherwise its glow would
     // come through the corner where the walls meet
-    auto const open {[&](i32 x, i32 y) { return map_grid::Size.contains({x, y}) && _blocked[PixelIndex(MAP_WIDTH, x, y)] == 0; }};
+    auto const open {[&](i32 x, i32 y) { return mapSize.contains({x, y}) && _blocked[PixelIndex(mapSize.Width, x, y)] == 0; }};
     i32 const  ownX {fx < 0.5 ? x0 : x0 + 1};
     i32 const  ownY {fy < 0.5 ? y0 : y0 + 1};
 
@@ -265,7 +268,7 @@ auto lighting::glow_at(point_d pos) const -> color_d
         if (!open(x, y)) { return; }
         if (x != ownX && y != ownY && !(open(x, ownY) && open(ownX, y))) { return; }
 
-        usize const index {PixelIndex(MAP_WIDTH, x, y)};
+        usize const index {PixelIndex(mapSize.Width, x, y)};
         if (hasGlow) { sum += _glow[index] * weight; }
         if (hasSky) { skySum += _skyExposure[index] * weight; }
         weights += weight;
@@ -280,9 +283,10 @@ auto lighting::glow_at(point_d pos) const -> color_d
 
 void lighting::rebuild_blocking(map const& map)
 {
-    _blocked.assign(static_cast<usize>(MAP_WIDTH) * MAP_HEIGHT, 0);
-    for (i32 cy {0}; cy < MAP_HEIGHT; ++cy) {
-        for (i32 cx {0}; cx < MAP_WIDTH; ++cx) { _blocked[PixelIndex(MAP_WIDTH, cx, cy)] = map.is_blocking_light({cx, cy}) ? 1 : 0; }
+    auto const mapSize {map.size()};
+    _blocked.assign(mapSize.area(), 0);
+    for (i32 cy {0}; cy < mapSize.Height; ++cy) {
+        for (i32 cx {0}; cx < mapSize.Width; ++cx) { _blocked[PixelIndex(mapSize.Width, cx, cy)] = map.is_blocking_light({cx, cy}) ? 1 : 0; }
     }
 }
 
@@ -290,7 +294,8 @@ void lighting::rebuild_blocking(map const& map)
 // with a smooth falloff and only where they can see it.
 void lighting::rebuild_glow(map const& map)
 {
-    _glow.assign(static_cast<usize>(MAP_WIDTH) * MAP_HEIGHT, color_d {});
+    auto const mapSize {map.size()};
+    _glow.assign(static_cast<usize>(mapSize.area()), color_d {});
     bool any {false};
 
     auto const spread {[&](point_i source, color_d const& emitted, f64 range) {
@@ -301,9 +306,9 @@ void lighting::rebuild_glow(map const& map)
         for (i32 dy {-reach}; dy <= reach; ++dy) {
             for (i32 dx {-reach}; dx <= reach; ++dx) {
                 point_i const cell {source.X + dx, source.Y + dy};
-                if (!map_grid::Size.contains(cell)) { continue; }
+                if (!mapSize.contains(cell)) { continue; }
 
-                auto const index {PixelIndex(MAP_WIDTH, cell.X, cell.Y)};
+                auto const index {PixelIndex(mapSize.Width, cell.X, cell.Y)};
                 if (_blocked[index] != 0) { continue; }
 
                 f64 const distSq {static_cast<f64>((dx * dx) + (dy * dy))};
@@ -316,10 +321,10 @@ void lighting::rebuild_glow(map const& map)
         }
     }};
 
-    for (i32 cy {0}; cy < MAP_HEIGHT; ++cy) {
-        for (i32 cx {0}; cx < MAP_WIDTH; ++cx) {
+    for (i32 cy {0}; cy < mapSize.Height; ++cy) {
+        for (i32 cx {0}; cx < mapSize.Width; ++cx) {
             point_i const cell {cx, cy};
-            if (_blocked[PixelIndex(MAP_WIDTH, cx, cy)] != 0) { continue; }
+            if (_blocked[PixelIndex(mapSize.Width, cx, cy)] != 0) { continue; }
 
             auto const floor {map.surface_at(cell)};
             if (floor.FloorEmissive > 0.0 && floor.FloorGlowRange > 0.0) {
@@ -340,13 +345,14 @@ static constexpr f64 SKY_LIGHT_RANGE {4.0}; // how far the light of the open sky
 // the current time is applied by `glow_at`, so the exposure only changes with the level.
 void lighting::rebuild_sky_exposure(map const& map)
 {
-    usize const cellCount {static_cast<usize>(MAP_WIDTH) * MAP_HEIGHT};
+    auto const  mapSize {map.size()};
+    usize const cellCount {static_cast<usize>(mapSize.area())};
 
     std::vector<u8> underSky(cellCount, 0);
     bool            any {false};
-    for (i32 cy {0}; cy < MAP_HEIGHT; ++cy) {
-        for (i32 cx {0}; cx < MAP_WIDTH; ++cx) {
-            usize const index {PixelIndex(MAP_WIDTH, cx, cy)};
+    for (i32 cy {0}; cy < mapSize.Height; ++cy) {
+        for (i32 cx {0}; cx < mapSize.Width; ++cx) {
+            usize const index {PixelIndex(mapSize.Width, cx, cy)};
             if (_blocked[index] == 0 && map.surface_at({cx, cy}).CeilingTexture == SKY_TEXTURE) {
                 underSky[index] = 1;
                 any             = true;
@@ -365,18 +371,18 @@ void lighting::rebuild_sky_exposure(map const& map)
     }
 
     auto const covered {[&](point_i cell) {
-        if (!map_grid::Size.contains(cell)) { return false; }
+        if (!mapSize.contains(cell)) { return false; }
 
-        usize const index {PixelIndex(MAP_WIDTH, cell.X, cell.Y)};
+        usize const index {PixelIndex(mapSize.Width, cell.X, cell.Y)};
         return _blocked[index] == 0 && underSky[index] == 0;
     }};
 
     f64 const rangeSq {SKY_LIGHT_RANGE * SKY_LIGHT_RANGE};
     i32 const reach {static_cast<i32>(std::ceil(SKY_LIGHT_RANGE))};
 
-    for (i32 cy {0}; cy < MAP_HEIGHT; ++cy) {
-        for (i32 cx {0}; cx < MAP_WIDTH; ++cx) {
-            if (underSky[PixelIndex(MAP_WIDTH, cx, cy)] == 0) { continue; }
+    for (i32 cy {0}; cy < mapSize.Height; ++cy) {
+        for (i32 cx {0}; cx < mapSize.Width; ++cx) {
+            if (underSky[PixelIndex(mapSize.Width, cx, cy)] == 0) { continue; }
 
             bool edge {false};
             for (i32 dy {-1}; dy <= 1; ++dy) {
@@ -395,7 +401,7 @@ void lighting::rebuild_sky_exposure(map const& map)
 
                     f64 const falloff {1.0 - (distSq / rangeSq)};
                     f64 const given {falloff * falloff};
-                    f64&      exposure {_skyExposure[PixelIndex(MAP_WIDTH, cell.X, cell.Y)]};
+                    f64&      exposure {_skyExposure[PixelIndex(mapSize.Width, cell.X, cell.Y)]};
                     exposure += given - (exposure * given); // several edge cells add up without ever passing 1
                 }
             }
@@ -406,11 +412,12 @@ void lighting::rebuild_sky_exposure(map const& map)
 ////////////////////////////////////////////////////////////
 
 lit_surface::lit_surface(lighting const& owner, map const& map, light_viewer const& viewer, point_i cell)
-    : _lighting {owner}
+    : _mapSize {map.size()}
+    , _lighting {owner}
     , _map {map}
     , _viewer {viewer}
-    , _inBlocker {owner.blocks_light(cell)}
-    , _entries {owner.lights_at(cell)}
+    , _inBlocker {owner.blocks_light(_mapSize, cell)}
+    , _entries {owner.lights_at(_mapSize, cell)}
 {
 }
 
@@ -420,7 +427,7 @@ lit_surface::lit_surface(lighting const& owner, map const& map, light_viewer con
     _resolved = true;
 
     auto const visibleFrom {seen_from(pos)};
-    _glow = owner.glow_at(visibleFrom);
+    _glow = owner.glow_at(_mapSize, visibleFrom);
 
     for (auto const& entry : _entries) {
         if (reaches(pos, visibleFrom, entry)) { _reaching.push_back(entry.Light); }
@@ -501,7 +508,7 @@ auto lit_surface::at(point_d pos, f64 z, std::optional<vec3_d> const& normal) co
     } else {
         auto const visibleFrom {seen_from(pos)};
 
-        total += _lighting.glow_at(visibleFrom); // emissive floors
+        total += _lighting.glow_at(_mapSize, visibleFrom); // emissive floors
 
         for (auto const& entry : _entries) {
             if (reaches(pos, visibleFrom, entry)) { add_light_contribution(_lighting._params[entry.Light], pos, z, normal, total); }

@@ -155,10 +155,11 @@ auto raycaster::draw(level& level, player const& player) -> std::span<u32>
 
     i32 const screenCenterY {_axisY + static_cast<i32>(player.bob_amount())};
 
-    frame frame {.Level  = level,
-                 .Player = player,
-                 .Camera = {player, _screenSize.Width, _outputSize.Width, _projPlaneDist, screenCenterY},
-                 .Viewer = MakeViewer(player.Position, player.EyeZ, player.Settings.LightRange, player.Settings.LightIntensity)};
+    frame frame {.Level   = level,
+                 .MapSize = level.map().size(),
+                 .Player  = player,
+                 .Camera  = {player, _screenSize.Width, _outputSize.Width, _projPlaneDist, screenCenterY},
+                 .Viewer  = MakeViewer(player.Position, player.EyeZ, player.Settings.LightRange, player.Settings.LightIntensity)};
 
     _taskManager.run_parallel([&](par_task const& ctx) {
         draw_columns(frame, static_cast<i32>(ctx.Start), static_cast<i32>(ctx.End));
@@ -323,9 +324,9 @@ void raycaster::draw_columns(frame const& frame, i32 columnStart, i32 columnEnd)
     auto const& map {level.map()};
 
     std::vector<column_hit::entry> crossed;
-    crossed.reserve(static_cast<usize>(MAP_WIDTH) + MAP_HEIGHT + 2); // a ray cannot cross more cells than this
+    crossed.reserve(static_cast<usize>(frame.MapSize.Width) + frame.MapSize.Height + 2); // a ray cannot cross more cells than this
 
-    std::vector<cell_cache> cells(static_cast<usize>(MAP_WIDTH) * MAP_HEIGHT);
+    std::vector<cell_cache> cells(static_cast<usize>(frame.MapSize.area()));
 
     for (isize x {columnStart}; x < columnEnd; x++) {
         auto const rayDir {frame.Camera.ray_dir(x)};
@@ -345,7 +346,7 @@ void raycaster::draw_columns(frame const& frame, i32 columnStart, i32 columnEnd)
             if (hitResult) { break; }
 
             walk.advance();
-            if (!map_grid::Size.contains(walk.cell())) { break; }
+            if (!frame.MapSize.contains(walk.cell())) { break; }
         }
 
         bool const leftMap {!hitResult};
@@ -607,7 +608,7 @@ void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
             draw_surface_riser(frame, col, false, prevCell, cell, t0);
         }
 
-        auto& known {col.Cells[PixelIndex(MAP_WIDTH, cell.X, cell.Y)]};
+        auto& known {col.Cells[PixelIndex(frame.MapSize.Width, cell.X, cell.Y)]};
 
         u32 walls {0};
         if (_quality.ContactShadows) {
@@ -936,7 +937,8 @@ void raycaster::draw_voxel_objects(frame const& frame)
             // neighbouring pixels mostly share a cell, so its lights are looked up once for all of them
             std::optional<lit_surface> surface;
             point_i                    surfaceCell {};
-            auto const                 light_at {[&](point_d pos, f64 z, vec3_d const& normal) {
+
+            auto const light_at {[&](point_d pos, f64 z, vec3_d const& normal) {
                 auto const cell {WorldToCell(pos)};
                 if (!surface || cell != surfaceCell) {
                     surface.emplace(frame.Level.lighting().surface_in_cell(frame.Level.map(), frame.Viewer, cell));
@@ -1055,7 +1057,7 @@ void raycaster::draw_motes(frame const& frame)
     for (i32 cy {center.Y - reach}; cy <= center.Y + reach; ++cy) {
         for (i32 cx {center.X - reach}; cx <= center.X + reach; ++cx) {
             point_i const cell {cx, cy};
-            if (!map_grid::Size.contains(cell) || map.is_normal_wall(cell) || !IsWithinPlayerLight(player, cell)) { continue; }
+            if (!frame.MapSize.contains(cell) || map.is_normal_wall(cell) || !IsWithinPlayerLight(player, cell)) { continue; }
 
             auto const& motes {level.motes_at(cell)};
             if (motes.Count == 0) { continue; }

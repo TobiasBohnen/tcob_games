@@ -21,7 +21,6 @@
 #include "Level.hpp"
 #include "Lighting.hpp"
 #include "Voxel.hpp"
-#include "Walls.hpp"
 
 ////////////////////////////////////////////////////////////
 
@@ -400,7 +399,7 @@ void collider::enter(level& lvl, point_i cell)
     if (cell == _lastCell) { return; }
 
     // the wall at the edge of the map stops every object, so it is always inside
-    assert(map_grid::Size.contains(cell));
+    assert(lvl.map().size().contains(cell));
 
     bool const started {_lastCell.has_value()};
     _lastCell = cell;

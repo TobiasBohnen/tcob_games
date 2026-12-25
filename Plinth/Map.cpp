@@ -70,13 +70,7 @@ static auto SegmentHitsSolid(cell const& c, point_i pos, point_d a, point_d b) -
     return true;
 }
 
-map::map()
-{
-    _cellSlopes.resize(static_cast<usize>(MAP_WIDTH) * MAP_HEIGHT);
-    for (i32 y {0}; y < MAP_HEIGHT; ++y) {
-        for (i32 x {0}; x < MAP_WIDTH; ++x) { update_slopes({x, y}); }
-    }
-}
+map::map() = default;
 
 void map::update(f64 dt)
 {
@@ -104,6 +98,8 @@ auto map::light_changed() -> bool
 
 auto map::toggle_wall(point_i pos) -> bool
 {
+    if (!_cells.size().contains(pos)) { return false; }
+
     return std::visit(
         [this](auto&& w) {
             if constexpr (requires { w.toggle(); }) {
@@ -119,13 +115,13 @@ auto map::toggle_wall(point_i pos) -> bool
 
 auto map::get_visibility(point_i pos) const -> tile_visibility
 {
-    if (!map_grid::Size.contains(pos)) { return tile_visibility::Hidden; }
+    if (!_cells.size().contains(pos)) { return tile_visibility::Hidden; }
     return _seen[pos];
 }
 
 void map::mark_visible(point_i pos)
 {
-    if (!map_grid::Size.contains(pos)) { return; }
+    if (!_cells.size().contains(pos)) { return; }
     std::atomic_ref<tile_visibility> {_seen[pos]}.store(tile_visibility::Visible, std::memory_order_relaxed);
 }
 
@@ -134,17 +130,32 @@ void map::reveal_map()
     _seen.fill(tile_visibility::Explored);
 }
 
+void map::set_size(size_i size)
+{
+    _cells = map_grid {size};
+    _seen  = grid<tile_visibility> {size};
+    _cellSlopes.resize(static_cast<usize>(size.area()));
+    for (i32 y {0}; y < size.Height; ++y) {
+        for (i32 x {0}; x < size.Width; ++x) { update_slopes({x, y}); }
+    }
+}
+
+auto map::size() const -> size_i
+{
+    return _cells.size();
+}
+
 auto map::get_cell(point_i pos) const -> cell const&
 {
-    assert(map_grid::Size.contains(pos));
+    assert(_cells.size().contains(pos));
     return _cells[pos];
 }
 
-auto map::is_normal_wall(point_i pos) const -> bool { return map_grid::Size.contains(pos) && std::holds_alternative<normal_wall>(get_cell(pos)); }
+auto map::is_normal_wall(point_i pos) const -> bool { return _cells.size().contains(pos) && std::holds_alternative<normal_wall>(get_cell(pos)); }
 
 void map::set_cell(point_i pos, cell const& c)
 {
-    assert(map_grid::Size.contains(pos));
+    assert(_cells.size().contains(pos));
     _cells[pos]   = c;
     _lightChanged = true;
     refresh_slopes(pos);
@@ -152,7 +163,7 @@ void map::set_cell(point_i pos, cell const& c)
 
 auto map::surface_at(point_i pos) const -> cell_surface
 {
-    if (!map_grid::Size.contains(pos)) { return {}; }
+    if (!_cells.size().contains(pos)) { return {}; }
 
     return std::visit([](auto const& c) -> cell_surface {
         if constexpr (requires { c.Surface; }) {
@@ -166,7 +177,7 @@ auto map::surface_at(point_i pos) const -> cell_surface
 
 auto map::set_heights(point_i pos, f64 floorZ, f64 ceilingZ) -> bool
 {
-    assert(map_grid::Size.contains(pos));
+    assert(_cells.size().contains(pos));
 
     return std::visit([&](auto& c) -> bool {
         if constexpr (requires { c.Surface; }) {
@@ -186,8 +197,8 @@ auto map::set_heights(point_i pos, f64 floorZ, f64 ceilingZ) -> bool
 
 auto map::slopes_at(point_i pos) const -> slopes
 {
-    if (!map_grid::Size.contains(pos)) { return {}; }
-    return _cellSlopes[PixelIndex(MAP_WIDTH, pos.X, pos.Y)];
+    if (!_cells.size().contains(pos)) { return {}; }
+    return _cellSlopes[PixelIndex(_cells.size().Width, pos.X, pos.Y)];
 }
 
 // height of a vertex as seen from cells of one level: the largest absolute value wins, walls and other levels don't count
@@ -220,23 +231,24 @@ void map::update_slopes(point_i pos)
     i32 const x {pos.X};
     i32 const y {pos.Y};
     u8 const  lvl {surface_at(pos).Level};
-    _cellSlopes[PixelIndex(MAP_WIDTH, x, y)] = {.Ceiling = {.TL = vertex_height(x, y, false, lvl), .TR = vertex_height(x + 1, y, false, lvl), .BL = vertex_height(x, y + 1, false, lvl), .BR = vertex_height(x + 1, y + 1, false, lvl)},
-                                                .Floor   = {.TL = vertex_height(x, y, true, lvl), .TR = vertex_height(x + 1, y, true, lvl), .BL = vertex_height(x, y + 1, true, lvl), .BR = vertex_height(x + 1, y + 1, true, lvl)}};
+    _cellSlopes[PixelIndex(_cells.size().Width, x, y)] = {.Ceiling = {.TL = vertex_height(x, y, false, lvl), .TR = vertex_height(x + 1, y, false, lvl), .BL = vertex_height(x, y + 1, false, lvl), .BR = vertex_height(x + 1, y + 1, false, lvl)},
+                                                          .Floor   = {.TL = vertex_height(x, y, true, lvl), .TR = vertex_height(x + 1, y, true, lvl), .BL = vertex_height(x, y + 1, true, lvl), .BR = vertex_height(x + 1, y + 1, true, lvl)}};
 }
 
 // a cell changes the vertices at its corners, so only the cells around it can have new slopes
 void map::refresh_slopes(point_i pos)
 {
+    auto const mapSize {_cells.size()};
     for (i32 y {pos.Y - 1}; y <= pos.Y + 1; ++y) {
         for (i32 x {pos.X - 1}; x <= pos.X + 1; ++x) {
-            if (map_grid::Size.contains({x, y})) { update_slopes({x, y}); }
+            if (mapSize.contains({x, y})) { update_slopes({x, y}); }
         }
     }
 }
 
 auto map::is_blocking_light(point_i pos) const -> bool
 {
-    if (!map_grid::Size.contains(pos)) { return true; }
+    if (!_cells.size().contains(pos)) { return true; }
 
     return std::visit([](auto&& c) -> bool { return BlocksLight(c); }, get_cell(pos));
 }
@@ -268,7 +280,7 @@ auto map::line_of_sight(point_d from, point_d to, std::optional<std::pair<f64, f
     auto const between_surfaces {[&](point_i cell, f64 entry, f64 last, bool atLight) -> bool {
         constexpr static f64 MARGIN {0.02};
 
-        if (!heights || !map_grid::Size.contains(cell)) { return true; }
+        if (!heights || !_cells.size().contains(cell)) { return true; }
 
         auto const s {slopes_at(cell)};
         // the light itself may sit a little in a slope: the point it is at is not tested
@@ -293,7 +305,7 @@ auto map::line_of_sight(point_d from, point_d to, std::optional<std::pair<f64, f
         walk.advance();
         auto const cell {walk.cell()};
         if (cell == toCell) { return between_surfaces(cell, walk.entry(), dist, true); }
-        if (!map_grid::Size.contains(cell)) { return true; }
+        if (!_cells.size().contains(cell)) { return true; }
         if (is_blocking_light(cell) && SegmentHitsSolid(get_cell(cell), cell, from, to)) { return false; }
     }
 }
@@ -302,7 +314,7 @@ auto map::has_line_of_sight_from_surface(point_d surface, point_d light) const -
 {
     // a pillar or a diagonal wall hides the light from its own far side, which the walk from here would never test: it skips the cell it starts in
     auto const cell {WorldToCell(surface)};
-    if (map_grid::Size.contains(cell)) {
+    if (_cells.size().contains(cell)) {
         auto const& c {get_cell(cell)};
         if ((std::holds_alternative<pillar>(c) || std::holds_alternative<diagonal_wall>(c)) && SegmentHitsSolid(c, cell, surface, light)) { return false; }
     }
@@ -337,7 +349,7 @@ auto map::terrain_blocker(point_d from, point_d to, f64 radius, f64 height, f64 
     auto const no_wall_at {[&](point_d pos) -> bool {
         return all_cells_in_box(pos, [&](point_i cell, point_d /* closest */) {
             failedCell = cell;
-            if (!map_grid::Size.contains(cell)) { return false; }
+            if (!_cells.size().contains(cell)) { return false; }
 
             auto const wall {std::visit([&](auto const& w) { return w.closest_point(cell, pos); }, get_cell(cell))};
             return !wall || (pos - *wall).length_squared() >= radius * radius;

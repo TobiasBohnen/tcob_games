@@ -79,14 +79,17 @@ public:
     void mark_visible(point_i pos);
     void reveal_map();
 
+    auto size() const -> size_i;
+    void set_size(size_i size);
+
 private:
     auto vertex_height(i32 vx, i32 vy, bool isFloor, u8 cellLevel) const -> f64;
     void update_slopes(point_i pos);
     void refresh_slopes(point_i pos);
     auto line_of_sight(point_d from, point_d to, std::optional<std::pair<f64, f64>> heights) const -> bool;
 
-    map_grid                                            _cells;
-    static_grid<tile_visibility, MAP_WIDTH, MAP_HEIGHT> _seen;
+    map_grid              _cells;
+    grid<tile_visibility> _seen;
 
     std::vector<slopes> _cellSlopes;
     bool                _lightChanged {false};

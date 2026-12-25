@@ -40,17 +40,18 @@ static auto get_color(map const& map, point_i cell) -> color
 
 void map_renderer::draw(level const& lvl, player const& player, std::span<u32> screen, size_i screenSize) const
 {
-    f32 const cellSize {screenSize.Height / static_cast<f32>(MAP_HEIGHT)};
+    auto const mapSize {lvl.map().size()};
+    f32 const  cellSize {screenSize.Height / static_cast<f32>(std::max(mapSize.Height, mapSize.Width))};
 
-    point_i const origin {static_cast<i32>((static_cast<f32>(screenSize.Width) - (cellSize * MAP_WIDTH)) * 0.5f),
-                          static_cast<i32>((static_cast<f32>(screenSize.Height) - (cellSize * MAP_HEIGHT)) * 0.5f)};
+    point_i const origin {static_cast<i32>((static_cast<f32>(screenSize.Width) - (cellSize * static_cast<f32>(mapSize.Width))) * 0.5f),
+                          static_cast<i32>((static_cast<f32>(screenSize.Height) - (cellSize * static_cast<f32>(mapSize.Height))) * 0.5f)};
 
-    for (i32 mapY {0}; mapY < MAP_HEIGHT; ++mapY) {
+    for (i32 mapY {0}; mapY < mapSize.Height; ++mapY) {
         i32 const yStart {std::clamp(origin.Y + static_cast<i32>(mapY * cellSize), 0, screenSize.Height)};
         i32 const yEnd {std::clamp(origin.Y + static_cast<i32>((mapY + 1) * cellSize), 0, screenSize.Height)};
         if (yStart >= yEnd) { continue; }
 
-        for (i32 mapX {0}; mapX < MAP_WIDTH; ++mapX) {
+        for (i32 mapX {0}; mapX < mapSize.Width; ++mapX) {
             i32 const xStart {std::clamp(origin.X + static_cast<i32>(mapX * cellSize), 0, screenSize.Width)};
             i32 const xEnd {std::clamp(origin.X + static_cast<i32>((mapX + 1) * cellSize), 0, screenSize.Width)};
             if (xStart >= xEnd) { continue; }

@@ -10,7 +10,6 @@
 
 #include "Common.hpp"
 #include "Map.hpp"
-#include "Walls.hpp"
 
 // a random direction within the cone around `axis`, spread evenly over the cone
 static auto RandomInCone(rng& gen, vec3_d const& axis, f64 spread) -> vec3_d
@@ -51,8 +50,9 @@ void particles::emit(u8 styleIdx, point3_d const& pos, vec3_d const& dir, u32 co
     }
 }
 
-void particles::update(f64 dt, ::map const& levelMap)
+void particles::update(f64 dt, map const& levelMap)
 {
+    auto const mapSize {levelMap.size()};
     for (auto& p : _list) {
         auto const& s {style(p.Style)};
 
@@ -65,7 +65,7 @@ void particles::update(f64 dt, ::map const& levelMap)
         // gone when it touches a wall, the floor or the ceiling
         point_d const xy {p.Position.xy()};
         point_i const cell {WorldToCell(xy)};
-        if (!map_grid::Size.contains(cell) || levelMap.is_normal_wall(cell)) {
+        if (!mapSize.contains(cell) || levelMap.is_normal_wall(cell)) {
             p.Age = p.Life;
             continue;
         }
