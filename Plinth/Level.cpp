@@ -40,7 +40,7 @@ void level::update(milliseconds deltaTime, i32 lightLosSamples, i32 maxLights, p
     }
 
     // a closing door opens again while someone is in its cell
-    auto const mapSize(_map.size());
+    auto const mapSize {_map.size()};
     for (auto const& ev : occupancies) {
         if (!mapSize.contains(ev.Cell)) { continue; }
 

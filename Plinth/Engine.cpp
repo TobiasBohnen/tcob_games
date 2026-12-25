@@ -31,17 +31,15 @@ engine::engine()
 
 engine::~engine()
 {
-    _script.remove_hook();
 }
 
 void engine::run(string const& file)
 {
-    auto env {**_script.Environment};
-
     // require
     auto const path {io::get_parent_folder(file)};
 
-    auto func {make_unique_closure(std::function {[this, path, &env](char const* module) {
+    auto func {make_unique_closure(std::function {[this, path](char const* module) {
+        auto env {**_script.Environment};
         if (env.has("package", "loaded", module)) { return env["package"]["loaded"][module].as<table>(); }
 
         if (auto pkg {_script.run_file<table>(std::format("{}/{}.lua", path, module))}) {
@@ -53,6 +51,8 @@ void engine::run(string const& file)
         _script.view().error("module %s not found", module);
         return _script.create_table();
     }})};
+
+    auto env {**_script.Environment};
     env["require"] = func.get();
     _funcs.push_back(std::move(func));
 
@@ -102,11 +102,14 @@ void engine::create_env()
 
     auto& levelWrapper {*_script.create_wrapper<level>("level")};
     levelWrapper["set_size"] = [](level* level, size_i size) {
+        if (size.Width <= 0 || size.Width > 256 || size.Height <= 0 || size.Height > 256) { return; } // TODO: warning
         level->map().set_size(size);
     };
     levelWrapper["set_cell"] = [](level* level, i32 x, i32 y, table const& cellTable) {
         point_i const pos {x, y};
         auto&         map {level->map()};
+
+        if (!map.size().contains(pos)) { return; } // TODO: warning
 
         auto const read_surfaces {[&cellTable](auto& cell) {
             cellTable.try_get(cell.Surface.FloorTexture, "FloorTexture");

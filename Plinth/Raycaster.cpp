@@ -323,6 +323,8 @@ void raycaster::draw_columns(frame const& frame, i32 columnStart, i32 columnEnd)
     auto const& player {frame.Player};
     auto const& map {level.map()};
 
+    if (!frame.MapSize.contains(WorldToCell(player.Position))) { return; }
+
     std::vector<column_hit::entry> crossed;
     crossed.reserve(static_cast<usize>(frame.MapSize.Width) + frame.MapSize.Height + 2); // a ray cannot cross more cells than this
 

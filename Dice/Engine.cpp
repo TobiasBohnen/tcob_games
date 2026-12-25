@@ -84,12 +84,11 @@ inline auto engine::call(callback<R> const& func, auto&&... args) -> R
 
 void engine::run(string const& file)
 {
-    auto env {**_script.Environment};
-
     // require
     auto const path {io::get_parent_folder(file)};
 
-    auto func {make_unique_closure(std::function {[this, path, &env](char const* module) {
+    auto func {make_unique_closure(std::function {[this, path](char const* module) {
+        auto env {**_script.Environment};
         if (env.has("package", "loaded", module)) { return env["package"]["loaded"][module].as<table>(); }
 
         if (auto pkg {_script.run_file<table>(std::format("{}/{}.lua", path, module))}) {
@@ -101,6 +100,8 @@ void engine::run(string const& file)
         _script.view().error("module %s not found", module);
         return _script.create_table();
     }})};
+
+    auto env {**_script.Environment};
     env["require"] = func.get();
     _funcs.push_back(std::move(func));
 
