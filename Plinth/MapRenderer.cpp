@@ -38,25 +38,38 @@ static auto get_color(map const& map, point_i cell) -> color
         static_cast<u8>((c.B * 70) / 100)};
 }
 
-void map_renderer::draw(level const& lvl, player const& player, std::span<u32> screen, size_i screenSize) const
+void map_renderer::draw(level const& lvl, player const& player, std::span<u32> screen, size_i screenSize, map_mode mode) const
 {
+    constexpr static i32 NEARBY_CELLS {32};
+
     auto const mapSize {lvl.map().size()};
-    f32 const  cellSize {screenSize.Height / static_cast<f32>(std::max(mapSize.Height, mapSize.Width))};
 
-    point_i const origin {static_cast<i32>((static_cast<f32>(screenSize.Width) - (cellSize * static_cast<f32>(mapSize.Width))) * 0.5f),
-                          static_cast<i32>((static_cast<f32>(screenSize.Height) - (cellSize * static_cast<f32>(mapSize.Height))) * 0.5f)};
+    auto    shown {mapSize};
+    point_i first {point_i::Zero};
+    if (mode == map_mode::Nearby) {
+        shown = {std::min(mapSize.Width, NEARBY_CELLS), std::min(mapSize.Height, NEARBY_CELLS)};
 
-    for (i32 mapY {0}; mapY < mapSize.Height; ++mapY) {
+        auto const center {WorldToCell(player.Position)};
+        first = {std::clamp(center.X - (shown.Width / 2), 0, mapSize.Width - shown.Width),
+                 std::clamp(center.Y - (shown.Height / 2), 0, mapSize.Height - shown.Height)};
+    }
+
+    f32 const cellSize {screenSize.Height / static_cast<f32>(std::max(shown.Height, shown.Width))};
+
+    point_i const origin {static_cast<i32>((static_cast<f32>(screenSize.Width) - (cellSize * static_cast<f32>(shown.Width))) * 0.5f),
+                          static_cast<i32>((static_cast<f32>(screenSize.Height) - (cellSize * static_cast<f32>(shown.Height))) * 0.5f)};
+
+    for (i32 mapY {0}; mapY < shown.Height; ++mapY) {
         i32 const yStart {std::clamp(origin.Y + static_cast<i32>(mapY * cellSize), 0, screenSize.Height)};
         i32 const yEnd {std::clamp(origin.Y + static_cast<i32>((mapY + 1) * cellSize), 0, screenSize.Height)};
         if (yStart >= yEnd) { continue; }
 
-        for (i32 mapX {0}; mapX < mapSize.Width; ++mapX) {
+        for (i32 mapX {0}; mapX < shown.Width; ++mapX) {
             i32 const xStart {std::clamp(origin.X + static_cast<i32>(mapX * cellSize), 0, screenSize.Width)};
             i32 const xEnd {std::clamp(origin.X + static_cast<i32>((mapX + 1) * cellSize), 0, screenSize.Width)};
             if (xStart >= xEnd) { continue; }
 
-            color const c {get_color(lvl.map(), point_i {mapX, mapY})};
+            color const c {get_color(lvl.map(), first + vec_i {mapX, mapY})};
             if (c.A > 0) {
                 u32 const color {c.to_abgr()};
                 for (i32 y {yStart}; y < yEnd; ++y) {
@@ -82,7 +95,7 @@ void map_renderer::draw(level const& lvl, player const& player, std::span<u32> s
     }};
 
     // player
-    auto const    playerPos {origin + ((player.Position - point_f::Zero) * cellSize)};
+    auto const    playerPos {origin + ((player.Position - first) * cellSize)};
     u32 const     triColor {colors::Red.to_abgr()};
     f64 const     triLength {cellSize};
     f64 const     triWidth {triLength * 0.5};
@@ -122,7 +135,10 @@ void map_renderer::draw(level const& lvl, player const& player, std::span<u32> s
         auto const& obj {base_of(o)};
         if (!obj.is_seen()) { continue; }
 
-        auto const objPos {origin + ((obj.position().xy() - point_f::Zero) * cellSize)};
+        auto const objCell {WorldToCell(obj.position().xy())};
+        if (objCell.X < first.X || objCell.X >= first.X + shown.Width || objCell.Y < first.Y || objCell.Y >= first.Y + shown.Height) { continue; }
+
+        auto const objPos {origin + ((obj.position().xy() - first) * cellSize)};
         i32 const  radius {static_cast<i32>(cellSize / 2)};
         bresenham_circle(objPos, radius, [&](point_i pt) { plot(pt, obj.map_marker().to_abgr()); });
     }

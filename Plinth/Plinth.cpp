@@ -292,7 +292,7 @@ void Plinth::on_draw_to(gfx::render_target& target, transform const& /* xform */
     _screenOverlay.draw(_player, _raycaster.targets(), screen, _quality.Resolution);
 
     if (_drawMap) {
-        _mapRenderer.draw(*_level, _player, screen, _quality.Resolution);
+        _mapRenderer.draw(*_level, _player, screen, _quality.Resolution, map_mode::Nearby);
     }
     _texture->update_data(screen.data(), 0);
 

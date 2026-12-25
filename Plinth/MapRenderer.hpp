@@ -9,7 +9,12 @@
 
 #include <span>
 
+enum class map_mode : u8 {
+    Full,
+    Nearby
+};
+
 class map_renderer {
 public:
-    void draw(level const& lvl, player const& player, std::span<u32> screen, size_i screenSize) const;
+    void draw(level const& lvl, player const& player, std::span<u32> screen, size_i screenSize, map_mode mode) const;
 };
