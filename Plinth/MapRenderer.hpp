@@ -11,10 +11,13 @@
 
 enum class map_mode : u8 {
     Full,
-    Nearby
+    Far,
+    Near
 };
 
 class map_renderer {
 public:
     void draw(level const& lvl, player const& player, std::span<u32> screen, size_i screenSize, map_mode mode) const;
+
+    static auto ShownSize(size_i mapSize, map_mode mode) -> size_i;
 };

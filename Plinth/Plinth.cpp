@@ -292,7 +292,7 @@ void Plinth::on_draw_to(gfx::render_target& target, transform const& /* xform */
     _screenOverlay.draw(_player, _raycaster.targets(), screen, _quality.Resolution);
 
     if (_drawMap) {
-        _mapRenderer.draw(*_level, _player, screen, _quality.Resolution, map_mode::Nearby);
+        _mapRenderer.draw(*_level, _player, screen, _quality.Resolution, _mapMode);
     }
     _texture->update_data(screen.data(), 0);
 
@@ -473,6 +473,18 @@ void Plinth::action_toggle_map()
     _drawMap = !_drawMap;
 }
 
+void Plinth::action_cycle_map_mode()
+{
+    if (!_drawMap) { return; }
+
+    auto const mapSize {_level->map().size()};
+    switch (_mapMode) {
+    case map_mode::Full: _mapMode = map_renderer::ShownSize(mapSize, map_mode::Far) == map_renderer::ShownSize(mapSize, map_mode::Near) ? map_mode::Near : map_mode::Far; break;
+    case map_mode::Far:  _mapMode = map_mode::Near; break;
+    case map_mode::Near: _mapMode = map_mode::Full; break;
+    }
+}
+
 void Plinth::handle_action(game_action action)
 {
     switch (action) {
@@ -480,6 +492,7 @@ void Plinth::handle_action(game_action action)
     case game_action::AltFire:       _player.fire(*_level, true); break;
     case game_action::ToggleWall:    action_toggle_wall(); break;
     case game_action::ToggleMap:     action_toggle_map(); break;
+    case game_action::CycleMapMode:  action_cycle_map_mode(); break;
     case game_action::CycleNextHand: _player.cycle_hand(true); break;
     default:
         break;

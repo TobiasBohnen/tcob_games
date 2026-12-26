@@ -38,17 +38,26 @@ static auto get_color(map const& map, point_i cell) -> color
         static_cast<u8>((c.B * 70) / 100)};
 }
 
+auto map_renderer::ShownSize(size_i mapSize, map_mode mode) -> size_i
+{
+    constexpr static i32 NEAR_MIN_CELLS {32};
+
+    if (mode == map_mode::Full) { return mapSize; }
+
+    auto const cells {[mode](i32 total) {
+        i32 const nearCells {std::max(total / 4, NEAR_MIN_CELLS)};
+        return std::min(total, mode == map_mode::Near ? nearCells : std::max(total / 2, nearCells));
+    }};
+    return {cells(mapSize.Width), cells(mapSize.Height)};
+}
+
 void map_renderer::draw(level const& lvl, player const& player, std::span<u32> screen, size_i screenSize, map_mode mode) const
 {
-    constexpr static i32 NEARBY_CELLS {32};
-
     auto const mapSize {lvl.map().size()};
 
-    auto    shown {mapSize};
-    point_i first {point_i::Zero};
-    if (mode == map_mode::Nearby) {
-        shown = {std::min(mapSize.Width, NEARBY_CELLS), std::min(mapSize.Height, NEARBY_CELLS)};
-
+    auto const shown {ShownSize(mapSize, mode)};
+    point_i    first {point_i::Zero};
+    if (mode != map_mode::Full) {
         auto const center {WorldToCell(player.Position)};
         first = {std::clamp(center.X - (shown.Width / 2), 0, mapSize.Width - shown.Width),
                  std::clamp(center.Y - (shown.Height / 2), 0, mapSize.Height - shown.Height)};

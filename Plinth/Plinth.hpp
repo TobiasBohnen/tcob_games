@@ -34,6 +34,7 @@ enum class game_action : u8 {
     AltFire,
     ToggleWall,
     ToggleMap,
+    CycleMapMode,
     CycleNextHand
 };
 
@@ -50,6 +51,7 @@ struct input_mapping {
         {game_action::Fire, input::scan_code::F},
         {game_action::ToggleWall, input::scan_code::SPACE},
         {game_action::ToggleMap, input::scan_code::TAB},
+        {game_action::CycleMapMode, input::scan_code::M},
         {game_action::CycleNextHand, input::scan_code::E}};
 };
 
@@ -80,6 +82,7 @@ private:
 
     void action_toggle_wall();
     void action_toggle_map();
+    void action_cycle_map_mode();
 
     void set_quality(quality_level level);
     void set_quality(quality_settings quality);
@@ -96,7 +99,8 @@ private:
     asset_owner_ptr<gfx::texture>  _texture;
     gfx::renderer                  _renderer {gfx::buffer_usage_hint::StaticDraw};
 
-    bool _drawMap {false};
+    bool     _drawMap {false};
+    map_mode _mapMode {map_mode::Full};
     i32  _mouseX {0};
     i32  _mouseY {0};
     bool _controllerFireDown {false};
