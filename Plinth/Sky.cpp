@@ -12,6 +12,10 @@
 #include "Common.hpp"
 #include "Shading.hpp"
 
+constexpr static f64 TEXTURE_SIZE {64.0};
+
+static auto SnapToTexels(f64 v, f64 texelsPerUnit) -> f64 { return std::floor(v * texelsPerUnit) / texelsPerUnit; }
+
 void sky::set(sky_settings const& settings)
 {
     _settings = settings;
@@ -121,11 +125,11 @@ auto sky::pixel(sky_context const& ctx, i32 skyY, vec_d rayDir) const -> u32
 
         auto surface {body.Color};
         if (body.Noise > 0.0) {
-            // disc coordinates, u to the right and v up, from the body direction and world up
+            // disc coordinates, u to the right and v up, from the body direction and world up; a disc is TEXTURE_SIZE texels across
             auto const right {placed.Dir.cross(WorldUp).normalized()};
             auto const up {right.cross(placed.Dir)};
-            f64 const  u {dir.dot(right) / placed.SinR};
-            f64 const  v {dir.dot(up) / placed.SinR};
+            f64 const  u {SnapToTexels(dir.dot(right) / placed.SinR, TEXTURE_SIZE / 2.0)};
+            f64 const  v {SnapToTexels(dir.dot(up) / placed.SinR, TEXTURE_SIZE / 2.0)};
 
             // features compress toward the limb, which makes the disc look round
             f64 const warp {body.NoiseScale / (0.4 + (0.6 * nz))};
@@ -151,9 +155,9 @@ auto sky::pixel(sky_context const& ctx, i32 skyY, vec_d rayDir) const -> u32
         f64 const lo {edge - cfg.CloudSoftness};
         f64 const hi {edge + cfg.CloudSoftness};
 
-        f64 const k {cfg.CloudScale / dir.Z};
-        f64 const cx {(dir.X * k) + (cfg.CloudWind.X * fr.Time)};
-        f64 const cy {(dir.Y * k) + (cfg.CloudWind.Y * fr.Time)};
+        // the point where the view meets the layer, on the texel grid, drifting with the wind
+        f64 const cx {(SnapToTexels(dir.X / dir.Z, TEXTURE_SIZE) * cfg.CloudScale) + (cfg.CloudWind.X * fr.Time)};
+        f64 const cy {(SnapToTexels(dir.Y / dir.Z, TEXTURE_SIZE) * cfg.CloudScale) + (cfg.CloudWind.Y * fr.Time)};
 
         // the first octave carries the shape; if the detail octave at its maximum still stays under the edge, it is clear sky
         f64 const n0 {noise(cx, cy)};
