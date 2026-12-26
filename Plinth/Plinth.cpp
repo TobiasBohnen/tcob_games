@@ -23,6 +23,7 @@
 
 #include "CellWalk.hpp"
 #include "Common.hpp"
+#include "Decals.hpp"
 #include "Level.hpp"
 #include "LevelObject.hpp"
 #include "Lighting.hpp"
@@ -106,6 +107,15 @@
     .AlphaStart  = 0.6,
     .AlphaEnd    = 0.0,
     .Additive    = true};
+
+// the scorch mark of the ball
+[[maybe_unused]] static decal_style const DECALS_BALL_SCORCH {
+    .Radius    = 0.12,
+    .Roughness = 0.55,
+    .Color     = {.R = 0.02, .G = 0.03, .B = 0.06},
+    .Alpha     = 0.9,
+    .Life      = 40s,
+    .FadeTime  = 8s};
 
 [[maybe_unused]] static mote_settings const MOTES_RAIN {
     .Count       = 24,
@@ -233,6 +243,7 @@ Plinth::Plinth(game& game)
     _level->particles().set_style(0, PARTICLES_BALL_TRAIL);
     _level->particles().set_style(1, PARTICLES_BALL_SPARKS);
     _level->particles().set_style(2, PARTICLES_BALL_GLOW);
+    _level->decals().set_style(0, DECALS_BALL_SCORCH);
     _level->sky().set(SKY_NIGHT);
     _player.update(0ms, *_level);
     _level->update(0ms, 0, 0, _player);

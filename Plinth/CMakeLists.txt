@@ -4,6 +4,7 @@ target_sources(Plinth PRIVATE
     main.cpp
     Camera.cpp
     CellWalk.cpp
+    Decals.cpp
     Engine.cpp
     Level.cpp
     LevelObject.cpp

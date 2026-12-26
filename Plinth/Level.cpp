@@ -6,6 +6,7 @@
 #include "Level.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <concepts>
 #include <functional>
 #include <optional>
@@ -14,7 +15,9 @@
 #include <variant>
 #include <vector>
 
+#include "CellWalk.hpp"
 #include "Common.hpp"
+#include "Decals.hpp"
 #include "LevelObject.hpp"
 #include "Lighting.hpp"
 #include "Map.hpp"
@@ -78,6 +81,58 @@ void level::update(milliseconds deltaTime, i32 lightLosSamples, i32 maxLights, p
 
 void level::invalidate() { _lighting.invalidate(); }
 
+struct wall_target {
+    point_i  Cell;
+    wall_hit Hit;
+    point3_d Point;
+};
+
+// the wall that the event was heading for, just ahead of where it stopped
+static auto WallAhead(map const& terrain, collision_event const& event) -> std::optional<wall_target>
+{
+    constexpr static f64 REACH {1.0};
+
+    auto const  origin {event.At.xy()};
+    vec_d const flat {event.Heading.xy()};
+    f64 const   length {std::sqrt(flat.length_squared())};
+    if (length < EPSILON) { return std::nullopt; }
+
+    vec_d const dir {flat * (1.0 / length)};
+
+    cell_walk walk {origin, dir};
+    for (; walk.entry() <= REACH && terrain.size().contains(walk.cell()); walk.advance()) {
+        auto const hit {std::visit([&](auto const& c) { return c.intersect({walk.cell(), origin, dir, walk.side(), walk.entry()}); }, terrain.get_cell(walk.cell()))};
+        if (hit) { return wall_target {.Cell = walk.cell(), .Hit = *hit, .Point = point3_d::Lift(origin + (dir * hit->Distance), event.At.Z + (event.Heading.Z / length * hit->Distance))}; }
+    }
+    return std::nullopt;
+}
+
+void level::stamp_decal(u8 style, collision_event const& event)
+{
+    auto const& by {event.By};
+    if (by.Kind == block_kind::Object || !_map.size().contains(by.Cell)) { return; }
+
+    decal d {.Position = event.At, .Cell = by.Cell, .Style = style};
+
+    if (by.Kind == block_kind::Wall) {
+        auto const target {WallAhead(_map, event)};
+        if (!target) { return; }
+
+        d.Position = target->Point;
+        d.Cell     = target->Cell;
+        d.Face     = target->Hit.Face;
+        d.Plane    = decal_plane::Wall;
+    } else {
+        auto const at {event.At.xy()};
+        auto const slopes {_map.slopes_at(by.Cell)};
+        f64 const  toFloor {std::abs(event.At.Z - HeightAt(slopes.Floor, by.Cell, at))};
+        f64 const  toCeiling {std::abs(HeightAt(slopes.Ceiling, by.Cell, at) - event.At.Z)};
+        d.Plane = toFloor <= toCeiling ? decal_plane::Floor : decal_plane::Ceiling;
+    }
+
+    _decals.add(d, _time);
+}
+
 void level::defer(std::function<void(level&)> action) { _deferred.push_back(std::move(action)); }
 
 auto level::floor_z_at(point_d pos) const -> f64
@@ -140,6 +195,9 @@ auto level::motes() -> ::motes& { return _motes; }
 
 auto level::particles() -> ::particles& { return _particles; }
 auto level::particles() const -> ::particles const& { return _particles; }
+
+auto level::decals() -> ::decals& { return _decals; }
+auto level::decals() const -> ::decals const& { return _decals; }
 
 auto level::sky() -> ::sky& { return _sky; }
 auto level::sky() const -> ::sky const& { return _sky; }

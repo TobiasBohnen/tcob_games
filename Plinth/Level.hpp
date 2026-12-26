@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "Decals.hpp"
 #include "LevelObject.hpp"
 #include "Lighting.hpp"
 #include "Map.hpp"
@@ -27,9 +28,10 @@ struct blocker {
 };
 
 struct collision_event {
-    uid     Id {}; // the object that was stopped
-    blocker By {};
-    point3_d At {}; // where it stopped; Z is the absolute height
+    uid      Id {};      // the object that was stopped
+    blocker  By {};
+    point3_d At {};      // where it stopped; Z is the absolute height
+    vec3_d   Heading {}; // the direction it was going in
 };
 
 struct occupancy_event {
@@ -51,6 +53,8 @@ public:
     auto floor_z_at(point_d pos) const -> f64; // absolute height of the floor under a position
 
     void defer(std::function<void(level&)> action);
+
+    void stamp_decal(u8 style, collision_event const& event);
 
     template <typename T, typename... Args>
     auto spawn_object(object_desc const& desc, Args&&... args) -> T&;
@@ -74,6 +78,9 @@ public:
     auto particles() -> ::particles&;
     auto particles() const -> ::particles const&;
 
+    auto decals() -> ::decals&;
+    auto decals() const -> ::decals const&;
+
     auto sky() -> ::sky&;
     auto sky() const -> ::sky const&;
 
@@ -83,6 +90,7 @@ private:
     ::map       _map;
     ::motes     _motes;
     ::particles _particles;
+    ::decals    _decals;
     ::sky       _sky;
     ::lighting  _lighting;
 

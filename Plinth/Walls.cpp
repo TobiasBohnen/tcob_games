@@ -19,6 +19,12 @@ static auto ClosestPointInCell(point_i cellPos, point_d pos) -> point_d
     return {std::clamp(pos.X, cellRect.left(), cellRect.right()), std::clamp(pos.Y, cellRect.top(), cellRect.bottom())};
 }
 
+// how far along a face with this normal a point is
+static auto AlongFace(vec_i normal, point_d point) -> f64
+{
+    return ((normal.X * point.Y) - (normal.Y * point.X)) / std::sqrt(static_cast<f64>((normal.X * normal.X) + (normal.Y * normal.Y)));
+}
+
 auto floor_cell::intersect(cell_intersect const& /* ci */) const -> std::optional<wall_hit>
 {
     return std::nullopt;
@@ -40,7 +46,10 @@ auto normal_wall::intersect(cell_intersect const& ci) const -> std::optional<wal
     bool const mirror {(!ci.Side && ci.RayDir.X > 0) || (ci.Side && ci.RayDir.Y < 0)};
     f64 const  segmentT {mirror ? 1.0 - wallX : wallX};
 
-    return wall_hit {.Distance = ci.Distance, .SegmentT = segmentT, .Side = ci.Side ? hit_side::WestEast : hit_side::NorthSouth, .Texture = Texture};
+    vec_i const normal {!ci.Side ? vec_i {ci.RayDir.X > 0 ? -1 : 1, 0} : vec_i {0, ci.RayDir.Y > 0 ? -1 : 1}};
+    auto const  hitPoint {ci.RayOrigin + (ci.RayDir * ci.Distance)};
+
+    return wall_hit {.Distance = ci.Distance, .SegmentT = segmentT, .Side = ci.Side ? hit_side::WestEast : hit_side::NorthSouth, .Texture = Texture, .Face = {.Normal = normal, .Along = AlongFace(normal, hitPoint)}};
 }
 
 auto normal_wall::closest_point(point_i cellPos, point_d pos) const -> std::optional<point_d>
@@ -71,7 +80,14 @@ auto door_wall::intersect(cell_intersect const& ci) const -> std::optional<wall_
             f64 const segEnd {isNS ? cCross + 1.0 : cCross + (1.0 - Timer)};
             if (hitCross >= segStart && hitCross <= segEnd) {
                 f64 const segmentT {isNS ? hitCross - segStart : segEnd - hitCross};
-                closestHit = {.Distance = t, .SegmentT = segmentT, .Side = ci.Side ? hit_side::WestEast : hit_side::NorthSouth, .Texture = Texture};
+
+                // measured on the leaf, so that what is stuck to it slides with it
+                i32 const     toward {rdLeaf > 0.0 ? -1 : 1};
+                vec_i const   normal {isNS ? vec_i {0, toward} : vec_i {toward, 0}};
+                auto const    onLeaf {ci.RayOrigin + (ci.RayDir * t)};
+                point_d const leafPoint {isNS ? point_d {onLeaf.X - Timer, onLeaf.Y} : point_d {onLeaf.X, onLeaf.Y + Timer}};
+
+                closestHit = {.Distance = t, .SegmentT = segmentT, .Side = ci.Side ? hit_side::WestEast : hit_side::NorthSouth, .Texture = Texture, .Face = {.Normal = normal, .Along = AlongFace(normal, leafPoint)}};
                 minT       = t;
             }
         }
@@ -83,7 +99,11 @@ auto door_wall::intersect(cell_intersect const& ci) const -> std::optional<wall_
             if (t >= 0.0 && t < minT) {
                 f64 const hitLeaf {roLeaf + (rdLeaf * t)};
                 if (hitLeaf >= cLeaf && hitLeaf <= cLeaf + 1.0) {
-                    closestHit = {.Distance = t, .SegmentT = hitLeaf - cLeaf, .Side = ci.Side ? hit_side::NorthSouth : hit_side::WestEast, .Texture = FrameTexture};
+                    i32 const   toward {rdCross > 0.0 ? -1 : 1};
+                    vec_i const normal {isNS ? vec_i {toward, 0} : vec_i {0, toward}};
+                    auto const  onJamb {ci.RayOrigin + (ci.RayDir * t)};
+
+                    closestHit = {.Distance = t, .SegmentT = hitLeaf - cLeaf, .Side = ci.Side ? hit_side::NorthSouth : hit_side::WestEast, .Texture = FrameTexture, .Face = {.Normal = normal, .Along = AlongFace(normal, onJamb)}};
                     minT       = t;
                 }
             }
@@ -163,7 +183,9 @@ auto push_wall::intersect(cell_intersect const& ci) const -> std::optional<wall_
         if (hitY < segStart || hitY > segEnd) { return std::nullopt; }
 
         f64 const segmentT {hitY - segStart};
-        return wall_hit {.Distance = t, .SegmentT = segmentT, .Side = ci.Side ? hit_side::WestEast : hit_side::NorthSouth, .Texture = Texture};
+
+        vec_i const normal {-PushDirection.X, 0};
+        return wall_hit {.Distance = t, .SegmentT = segmentT, .Side = ci.Side ? hit_side::WestEast : hit_side::NorthSouth, .Texture = Texture, .Face = {.Normal = normal, .Along = AlongFace(normal, {faceX, hitY})}};
     }
 
     if (PushDirection.Y != 0) {
@@ -184,7 +206,9 @@ auto push_wall::intersect(cell_intersect const& ci) const -> std::optional<wall_
         if (hitX < segStart || hitX > segEnd) { return std::nullopt; }
 
         f64 const segmentT {hitX - segStart};
-        return wall_hit {.Distance = t, .SegmentT = segmentT, .Side = ci.Side ? hit_side::WestEast : hit_side::NorthSouth, .Texture = Texture};
+
+        vec_i const normal {0, -PushDirection.Y};
+        return wall_hit {.Distance = t, .SegmentT = segmentT, .Side = ci.Side ? hit_side::WestEast : hit_side::NorthSouth, .Texture = Texture, .Face = {.Normal = normal, .Along = AlongFace(normal, {hitX, faceY})}};
     }
 
     return std::nullopt;
@@ -250,7 +274,7 @@ auto pillar::intersect(cell_intersect const& ci) const -> std::optional<wall_hit
     f64 const  segmentT {(angle + std::numbers::pi) / (2.0 * std::numbers::pi)};
     bool const hitSide {std::abs(local.Y) > std::abs(local.X)};
 
-    return wall_hit {.Distance = t, .SegmentT = segmentT, .Side = hitSide ? hit_side::WestEast : hit_side::NorthSouth, .Texture = Texture};
+    return wall_hit {.Distance = t, .SegmentT = segmentT, .Side = hitSide ? hit_side::WestEast : hit_side::NorthSouth, .Texture = Texture, .Face = {.Along = angle * Radius, .Wrap = 2.0 * std::numbers::pi * Radius}};
 }
 
 auto pillar::closest_point(point_i cellPos, point_d pos) const -> std::optional<point_d>
@@ -270,17 +294,20 @@ auto diagonal_wall::intersect(cell_intersect const& ci) const -> std::optional<w
     f64 const cX {static_cast<f64>(ci.Cell.X)};
     f64 const cY {static_cast<f64>(ci.Cell.Y)};
 
-    f64 t {-1.0};
+    f64   t {-1.0};
+    vec_i normal {};
 
     if (Orientation == orientation::NorthWestToSouthEast) {
         f64 const denom {ci.RayDir.X - ci.RayDir.Y};
         if (std::abs(denom) > EPSILON) {
-            t = ((cX - cY) - (ci.RayOrigin.X - ci.RayOrigin.Y)) / denom;
+            t      = ((cX - cY) - (ci.RayOrigin.X - ci.RayOrigin.Y)) / denom;
+            normal = denom > 0.0 ? vec_i {-1, 1} : vec_i {1, -1};
         }
     } else {
         f64 const denom {ci.RayDir.X + ci.RayDir.Y};
         if (std::abs(denom) > EPSILON) {
-            t = ((cX + cY + 1.0) - (ci.RayOrigin.X + ci.RayOrigin.Y)) / denom;
+            t      = ((cX + cY + 1.0) - (ci.RayOrigin.X + ci.RayOrigin.Y)) / denom;
+            normal = denom > 0.0 ? vec_i {-1, -1} : vec_i {1, 1};
         }
     }
 
@@ -300,7 +327,7 @@ auto diagonal_wall::intersect(cell_intersect const& ci) const -> std::optional<w
         segmentT = 1.0 - (hitX - cX);
     }
 
-    return wall_hit {.Distance = t, .SegmentT = segmentT, .Side = hit_side::Diagonal, .Texture = Texture};
+    return wall_hit {.Distance = t, .SegmentT = segmentT, .Side = hit_side::Diagonal, .Texture = Texture, .Face = {.Normal = normal, .Along = AlongFace(normal, {hitX, hitY})}};
 }
 
 auto diagonal_wall::closest_point(point_i cellPos, point_d pos) const -> std::optional<point_d>

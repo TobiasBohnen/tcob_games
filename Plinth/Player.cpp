@@ -189,7 +189,7 @@ void player::fire(level& level, bool alt)
                                    .Flicker     = 0.4,
                                    .FlickerRate = 10.0};
 
-        auto& ball {level.spawn_object<projectile>(desc, SHOT_RADIUS, shot_direction(level) * 2, uid {})};
+        auto& ball {level.spawn_object<projectile>(desc, SHOT_RADIUS, shot_direction(level) * 10, uid {})};
         ball.Light       = light;
         ball.Effect      = effect;
         ball.Stream      = particle_stream {.Style = 0, .Rate = 60.0, .Offset = {.Z = BALL_SIZE * 0.5}};
@@ -198,6 +198,7 @@ void player::fire(level& level, bool alt)
             auto const out {ev.At - point3_d::Lift(point_d {ev.By.Cell.X + 0.5, ev.By.Cell.Y + 0.5}, ev.At.Z)};
             lvl.particles().emit(1, ev.At, out, 40);
             lvl.particles().emit(2, ev.At, out, 8);
+            lvl.stamp_decal(0, ev);
 
             if (ev.By.Kind == block_kind::Object && ev.By.Object) {
                 if (auto* target {lvl.find_object(*ev.By.Object)}) {

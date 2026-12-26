@@ -25,12 +25,20 @@ enum class hit_side : u8 {
     Diagonal
 };
 
+// the face that a hit lands on, which is what decals stick to
+struct wall_face {
+    vec_i Normal {};   // toward the viewer, like (1, 0) or (1, -1); (0, 0) for a round face
+    f64   Along {0.0}; // world units along the face, measured on the wall; round a round face
+    f64   Wrap {0.0};  // where a round face comes round to its start, 0: it does not
+};
+
 struct wall_hit {
     f64 Distance {0.0}; // ray parameter t at the intersection
     f64 SegmentT {0.0}; // 0..1 across the hit surface, for texture X coordinate
 
-    hit_side Side {};
-    i32      Texture {0};
+    hit_side  Side {};
+    i32       Texture {0};
+    wall_face Face {};
 };
 
 struct cell_intersect {

@@ -450,7 +450,7 @@ static auto MoveObject(level& lvl, object_base& base, solid const& body, movable
     }
 
     mover.Blocked = true;
-    return collision_event {.Id = base.id(), .By = *hit, .At = point3_d::Lift(oldPos + (step.xy() * reach), oldZ + (step.Z * reach))};
+    return collision_event {.Id = base.id(), .By = *hit, .At = point3_d::Lift(oldPos + (step.xy() * reach), oldZ + (step.Z * reach)), .Heading = step};
 }
 
 static auto Seconds(milliseconds delta) -> f64 { return delta.count() / 1000; }
@@ -515,7 +515,7 @@ void beam::update(level& lvl, milliseconds delta)
                 }
             }
 
-            collide(lvl, {.Id = id(), .By = *hit, .At = origin + (dir * free)});
+            collide(lvl, {.Id = id(), .By = *hit, .At = origin + (dir * free), .Heading = dir});
             Head    = free;
             Blocked = true;
         } else {

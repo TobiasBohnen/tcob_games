@@ -51,6 +51,8 @@ private:
         f64       Shade {1.0}; // darkens the light, e.g. near inside corners
         f64       Glow {0.0};  // 0: shown with its light, 1: shown in GlowColor
         color_d   GlowColor {.R = 1.0, .G = 1.0, .B = 1.0};
+        color_d   Decal {};         // what the decals on it look like, over the texture and under the light
+        f64       DecalAlpha {0.0}; // 0: no decal
     };
 
     auto accumulate_light(frame const& frame, point_d const& surfacePos, f64 surfaceZ, point_i cell, std::optional<vec3_d> const& normal = std::nullopt) const -> color_d;
