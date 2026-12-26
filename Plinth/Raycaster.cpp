@@ -78,6 +78,23 @@ static auto DitherTint(color_d tint, isize x, isize y) -> color_d
     return color_d {.R = quantize(tint.R), .G = quantize(tint.G), .B = quantize(tint.B)};
 }
 
+static void ReducePalette(std::span<u32> screen, i32 steps)
+{
+    if (steps < 2) { return; }
+
+    f64 const levels {static_cast<f64>(steps - 1)};
+
+    std::array<u8, 256> reduced {};
+    for (usize c {0}; c < reduced.size(); ++c) {
+        f64 const level {std::round(std::sqrt(static_cast<f64>(c) / 255.0) * levels) / levels};
+        reduced[c] = static_cast<u8>(std::round(level * level * 255.0));
+    }
+
+    for (auto& pixel : screen) {
+        pixel = PackABGR(reduced[pixel & 0xFF], reduced[(pixel >> 8) & 0xFF], reduced[(pixel >> 16) & 0xFF]);
+    }
+}
+
 static auto IsWithinPlayerLight(player const& player, point_i cell) -> bool
 {
     f64 const  range {player.Settings.LightRange};
@@ -172,15 +189,19 @@ auto raycaster::draw(level& level, player const& player) -> std::span<u32>
     draw_particles(frame);
     draw_beams(frame);
 
-    if (_pitchSin == 0.0) { return {_screen.data(), static_cast<usize>(_outputSize.area())}; }
+    std::span<u32> result {_screen.data(), static_cast<usize>(_outputSize.area())};
+    if (_pitchSin != 0.0) {
+        apply_pitch();
+        std::erase_if(_targets, [&](screen_target& target) {
+            auto const bounds {to_output(target.Bounds)};
+            if (bounds) { target.Bounds = *bounds; }
+            return !bounds;
+        });
+        result = _output;
+    }
 
-    apply_pitch();
-    std::erase_if(_targets, [&](screen_target& target) {
-        auto const bounds {to_output(target.Bounds)};
-        if (bounds) { target.Bounds = *bounds; }
-        return !bounds;
-    });
-    return _output;
+    ReducePalette(result, _quality.ColorSteps);
+    return result;
 }
 
 void raycaster::set_quality(quality_settings const& quality, f64 projPlaneDist)
