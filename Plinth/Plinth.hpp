@@ -91,30 +91,28 @@ private:
     std::unique_ptr<level>         _level;
     player                         _player;
 
-    raycaster      _raycaster;
-    screen_overlay _screenOverlay;
-    map_renderer   _mapRenderer;
+    raycaster                      _raycaster;
+    screen_overlay                 _screenOverlay;
+    map_renderer                   _mapRenderer;
+    quality_settings               _quality;
+    bool                           _drawMap {false};
+    map_mode                       _mapMode {map_mode::Full};
+    std::shared_ptr<screen_effect> _effect;
+
+    i32           _mouseX {0};
+    i32           _mouseY {0};
+    bool          _controllerFireDown {false};
+    utf8_string   _keyCache;
+    input_mapping _inputMapping {};
+
+    engine _engine;
 
     asset_owner_ptr<gfx::material> _material;
     asset_owner_ptr<gfx::texture>  _texture;
     gfx::renderer                  _renderer {gfx::buffer_usage_hint::StaticDraw};
 
-    bool     _drawMap {false};
-    map_mode _mapMode {map_mode::Full};
-    i32  _mouseX {0};
-    i32  _mouseY {0};
-    bool _controllerFireDown {false};
-
-    utf8_string _keyCache;
-
     std::vector<gfx::image_frame> _frames;
     milliseconds                  _frameTimer {0};
     bool                          _startRecord {false};
     std::future<bool>             _clipFtr;
-
-    quality_settings _quality;
-    input_mapping    _inputMapping {};
-    engine           _engine;
-
-    std::shared_ptr<screen_effect> _effect;
 };
