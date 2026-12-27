@@ -25,12 +25,6 @@ auto cell_walk::entry() const -> f64 { return _entry; }
 auto cell_walk::exit() const -> f64 { return std::min(_sideDist.X, _sideDist.Y); }
 auto cell_walk::side() const -> bool { return _side; }
 
-auto cell_walk::dir_to_previous() const -> vec_i
-{
-    if (_first) { return vec_i::Zero; }
-    return _side ? vec_i {0, -_step.Y} : vec_i {-_step.X, 0};
-}
-
 void cell_walk::advance()
 {
     if (_sideDist.X < _sideDist.Y) {

@@ -144,7 +144,6 @@ struct raycaster::column_hit {
     vec_d    RayDir;
     wall_hit Hit;
     point_i  Cell;                  // cell that was hit
-    vec_i    ToOpen;                // offset from Cell to the open cell the ray came from; zero when the hit is in the player's own cell
     bool     Void {false};          // the ray left the map: Hit is the map edge, not a wall
     f64      WallBase {};           // world z of the bottom of the wall
     f64      WallTop {};            // world z of the top of the wall
@@ -401,7 +400,6 @@ void raycaster::draw_columns(frame const& frame, i32 columnStart, i32 columnEnd)
                         .RayDir   = rayDir,
                         .Hit      = *hitResult,
                         .Cell     = leftMap ? crossed.back().Cell : walk.cell(),
-                        .ToOpen   = walk.dir_to_previous(),
                         .Void     = leftMap,
                         .WallBase = HeightAt(baseSlope.Floor, baseCell, hitPoint),
                         .WallTop  = HeightAt(baseSlope.Ceiling, baseCell, hitPoint),
@@ -732,11 +730,11 @@ void raycaster::draw_wall_column(frame const& frame, column_hit const& col)
 
     // darken near inside corners of normal walls: where the neighbouring cell along the wall is solid
     f64 cornerShade {1.0};
-    if (_quality.ContactShadows && col.ToOpen != vec_i::Zero && map.is_normal_wall(col.Cell)) {
-        bool const xFace {col.ToOpen.X != 0};
+    if (_quality.ContactShadows && map.is_normal_wall(col.Cell)) {
+        bool const xFace {hit.Face.Normal.X != 0};
         auto const hitPoint {col.point_at(hit.Distance)};
         f64 const  frac {std::clamp((xFace ? hitPoint.Y - col.Cell.Y : hitPoint.X - col.Cell.X), 0.0, 1.0)};
-        auto const open {col.Cell + col.ToOpen};
+        auto const open {col.Cell + hit.Face.Normal};
         auto const lowStep {xFace ? vec_i {0, -1} : vec_i {-1, 0}};
 
         for (i32 sign : {1, -1}) {

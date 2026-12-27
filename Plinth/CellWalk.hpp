@@ -18,7 +18,6 @@ public:
     auto exit() const -> f64;
     auto side() const -> bool;
 
-    auto dir_to_previous() const -> vec_i;
     void advance();
 
 private:
