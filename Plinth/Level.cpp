@@ -82,9 +82,9 @@ void level::update(milliseconds deltaTime, i32 lightLosSamples, i32 maxLights, p
 void level::invalidate() { _lighting.invalidate(); }
 
 struct wall_target {
-    point_i  Cell;
-    wall_hit Hit;
-    point3_d Point;
+    point_i   Cell;
+    wall_face Face;
+    point3_d  Point;
 };
 
 // the wall that the event was heading for, just ahead of where it stopped
@@ -102,7 +102,41 @@ static auto WallAhead(map const& terrain, collision_event const& event) -> std::
     cell_walk walk {origin, dir};
     for (; walk.entry() <= REACH && terrain.size().contains(walk.cell()); walk.advance()) {
         auto const hit {std::visit([&](auto const& c) { return c.intersect({walk.cell(), origin, dir, walk.side(), walk.entry()}); }, terrain.get_cell(walk.cell()))};
-        if (hit) { return wall_target {.Cell = walk.cell(), .Hit = *hit, .Point = point3_d::Lift(origin + (dir * hit->Distance), event.At.Z + (event.Heading.Z / length * hit->Distance))}; }
+        if (hit) { return wall_target {.Cell = walk.cell(), .Face = hit->Face, .Point = point3_d::Lift(origin + (dir * hit->Distance), event.At.Z + (event.Heading.Z / length * hit->Distance))}; }
+    }
+    return std::nullopt;
+}
+
+// the step in the floor or ceiling that the event was heading for; the cell is the one that sticks out
+static auto RiserAhead(map const& terrain, collision_event const& event) -> std::optional<wall_target>
+{
+    constexpr static f64 REACH {1.0};
+
+    auto const  origin {event.At.xy()};
+    vec_d const flat {event.Heading.xy()};
+    f64 const   length {std::sqrt(flat.length_squared())};
+    if (length < EPSILON) { return std::nullopt; }
+
+    vec_d const dir {flat * (1.0 / length)};
+
+    cell_walk walk {origin, dir};
+    auto      prev {walk.cell()};
+    for (walk.advance(); walk.entry() <= REACH; walk.advance()) {
+        auto const cell {walk.cell()};
+        if (!terrain.size().contains(cell) || terrain.is_normal_wall(cell)) { break; }
+
+        auto const edge {origin + (dir * walk.entry())};
+        f64 const  z {event.At.Z + (event.Heading.Z / length * walk.entry())};
+        auto const from {terrain.slopes_at(prev)};
+        auto const to {terrain.slopes_at(cell)};
+        if (z <= HeightAt(from.Floor, prev, edge) || z >= HeightAt(from.Ceiling, prev, edge)) { break; } // the floor or ceiling comes first
+
+        if (z <= HeightAt(to.Floor, cell, edge) || z >= HeightAt(to.Ceiling, cell, edge)) {
+            vec_i const     normal {prev.X - cell.X, prev.Y - cell.Y};
+            wall_face const face {.Normal = normal, .Along = normal.X != 0 ? edge.Y : edge.X};
+            return wall_target {.Cell = cell, .Face = face, .Point = point3_d::Lift(edge, z)};
+        }
+        prev = cell;
     }
     return std::nullopt;
 }
@@ -114,14 +148,14 @@ void level::stamp_decal(u8 style, collision_event const& event)
 
     decal d {.Position = event.At, .Cell = by.Cell, .Style = style};
 
-    if (by.Kind == block_kind::Wall) {
-        auto const target {WallAhead(_map, event)};
-        if (!target) { return; }
-
+    auto const target {by.Kind == block_kind::Wall ? WallAhead(_map, event) : RiserAhead(_map, event)};
+    if (target) {
         d.Position = target->Point;
         d.Cell     = target->Cell;
-        d.Face     = target->Hit.Face;
+        d.Face     = target->Face;
         d.Plane    = decal_plane::Wall;
+    } else if (by.Kind == block_kind::Wall) {
+        return;
     } else {
         auto const at {event.At.xy()};
         auto const slopes {_map.slopes_at(by.Cell)};
