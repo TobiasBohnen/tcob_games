@@ -131,13 +131,45 @@ static auto EffectPixel(color const& surface, color_d tint, f64 amount, color_d 
 // whether a floor shows in its own glow color, whatever the light
 static auto IsSelfLit(cell_surface const& surface) -> bool { return surface.FloorSelfGlow && surface.FloorEmissive > 0.0; }
 
+// the sides of a cell where a neighbouring floor steps up or a neighbouring ceiling steps down, measured halfway along the edge
+static auto RiserSides(map const& map, size_i mapSize, point_i cell, bool isFloor) -> u8
+{
+    struct side {
+        u32     Bit {};
+        vec_i   Step;
+        point_d Edge;
+    };
+
+    std::array<side, 4> const sides {{{.Bit = WALL_N, .Step = {0, -1}, .Edge = {cell.X + 0.5, static_cast<f64>(cell.Y)}},
+                                      {.Bit = WALL_S, .Step = {0, 1}, .Edge = {cell.X + 0.5, cell.Y + 1.0}},
+                                      {.Bit = WALL_W, .Step = {-1, 0}, .Edge = {static_cast<f64>(cell.X), cell.Y + 0.5}},
+                                      {.Bit = WALL_E, .Step = {1, 0}, .Edge = {cell.X + 1.0, cell.Y + 0.5}}}};
+
+    auto const here {map.slopes_at(cell)};
+
+    u32 result {0};
+    for (auto const& [bit, step, edge] : sides) {
+        auto const neighbor {cell + step};
+        if (!mapSize.contains(neighbor) || map.is_normal_wall(neighbor)) { continue; }
+
+        auto const there {map.slopes_at(neighbor)};
+        f64 const  rise {isFloor ? HeightAt(there.Floor, neighbor, edge) - HeightAt(here.Floor, cell, edge)
+                                 : HeightAt(here.Ceiling, cell, edge) - HeightAt(there.Ceiling, neighbor, edge)};
+        if (rise > MIN_RISER_HEIGHT) { result |= bit; }
+    }
+
+    return static_cast<u8>(result);
+}
+
 ////////////////////////////////////////////////////////////
 
 // what the columns of one task find out about a cell, so that the next column that crosses it does not do it again
 struct cell_cache {
-    u8   Walls {0};       // WALL_* of the cells around it, once known
+    u8   Walls {0};         // WALL_* of the cells around it, once known
+    u8   FloorRisers {0};   // WALL_* of the sides where the floor steps up
+    u8   CeilingRisers {0}; // WALL_* of the sides where the ceiling steps down
     bool WallsKnown {false};
-    bool Checked {false}; // whether it was looked at for being seen
+    bool Checked {false};   // whether it was looked at for being seen
 };
 
 struct raycaster::column_hit {
@@ -670,14 +702,16 @@ void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
                 if (is_wall(-1, 1)) { walls |= WALL_SW; }
                 if (is_wall(1, 1)) { walls |= WALL_SE; }
 
-                known.Walls      = static_cast<u8>(walls);
-                known.WallsKnown = true;
+                known.Walls         = static_cast<u8>(walls);
+                known.FloorRisers   = RiserSides(map, frame.MapSize, cell, true);
+                known.CeilingRisers = RiserSides(map, frame.MapSize, cell, false);
+                known.WallsKnown    = true;
             }
             walls = known.Walls;
         }
 
-        draw_flat_surface(frame, col, true, cell, surface, t0, t1, walls);
-        draw_flat_surface(frame, col, false, cell, surface, t0, t1, walls);
+        draw_flat_surface(frame, col, true, cell, surface, t0, t1, walls | known.FloorRisers);
+        draw_flat_surface(frame, col, false, cell, surface, t0, t1, walls | known.CeilingRisers);
 
         // whether the cell is lit does not depend on the column, so the first column to draw some of it tells for all of them
         if ((col.Bottom < bottomBefore || col.Top > topBefore) && !known.Checked) {
