@@ -58,6 +58,13 @@ static auto WrapTexel(f64 coord, i32 size) -> i32 { return static_cast<i32>(coor
 // column of the wall texture that a wall hit lands on
 static auto WallTexelX(wall_hit const& hit) -> i32 { return std::clamp(static_cast<i32>((1.0 - hit.SegmentT) * static_cast<f64>(WALL_SIZE.Width)), 0, WALL_SIZE.Width - 1); }
 
+// the direction a wall face points, for the light; none for a round face
+static auto WallLightNormal(wall_face const& face) -> std::optional<vec3_d>
+{
+    if (face.Normal == vec_i {}) { return std::nullopt; }
+    return vec3_d {.X = static_cast<f64>(face.Normal.X), .Y = static_cast<f64>(face.Normal.Y), .Z = 0.0}.normalized();
+}
+
 // row of the wall texture at a height: the texture repeats once per world unit and runs up from its bottom
 static auto WallTexelY(f64 height) -> i32 { return (WALL_SIZE.Height - 1) - (static_cast<i32>(std::floor(height * WALL_SIZE.Height)) & (WALL_SIZE.Height - 1)); }
 
@@ -724,6 +731,7 @@ void raycaster::draw_wall_column(frame const& frame, column_hit const& col)
     f64       texPos {static_cast<f64>(WALL_SIZE.Height) + ((static_cast<f64>(col.Top) - wallBottomRow) * texStep)};
 
     auto const surfacePos {col.lit_point_at(hit.Distance)};
+    auto const normal {WallLightNormal(hit.Face)};
 
     auto const lit {frame.Level.lighting().surface_at(map, frame.Viewer, surfacePos)};
     auto const height_at {[&](i32 y) { return std::max(col.WallBase, std::min(col.WallBase + ((wallBottomRow - y) / rowsPerUnit), col.WallTop)); }};
@@ -761,7 +769,7 @@ void raycaster::draw_wall_column(frame const& frame, column_hit const& col)
         i32 const texY {static_cast<i32>(std::floor(texPos)) & (WALL_SIZE.Height - 1)};
         texPos += texStep;
 
-        auto const light {ramp.at(y, [&](i32 row) { return lit.at(surfacePos, height_at(row)); })};
+        auto const light {ramp.at(y, [&](i32 row) { return lit.at(surfacePos, height_at(row), normal); })};
         f64 const  shade {1.0 - OcclusionShade(1.0 - cornerShade, light)};
 
         decal_overlay overlay;
