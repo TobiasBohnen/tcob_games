@@ -45,11 +45,11 @@ private:
         isize     Column {};
         isize     Row {};
         u8 const* Texture {nullptr};
-        isize     Offset {};   // byte offset of the texel in the texture
-        point_d   WorldPos {}; // where it is: surfaces near the player are not dithered
+        isize     Offset {};        // byte offset of the texel in the texture
+        point_d   WorldPos {};      // where it is: surfaces near the player are not dithered
         color_d   Light {};
-        f64       Shade {1.0}; // darkens the light, e.g. near inside corners
-        f64       Glow {0.0};  // 0: shown with its light, 1: shown in GlowColor
+        f64       Shade {1.0};      // darkens the light, e.g. near inside corners
+        f64       Glow {0.0};       // 0: shown with its light, 1: shown in GlowColor
         color_d   GlowColor {.R = 1.0, .G = 1.0, .B = 1.0};
         color_d   Decal {};         // what the decals on it look like, over the texture and under the light
         f64       DecalAlpha {0.0}; // 0: no decal

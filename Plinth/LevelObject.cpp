@@ -438,16 +438,10 @@ static auto MoveObject(level& lvl, object_base& base, solid const& body, movable
     if (mover.Blocked) { return std::nullopt; }
 
     // where the move ends: the furthest point of it that is still free
-    f64 reach {0.0};
-    f64 limit {1.0};
-    for (i32 i {0}; i < 8; ++i) {
-        f64 const mid {(reach + limit) * 0.5};
-        if (lvl.find_blocker(oldPos, oldPos + (step.xy() * mid), body.Radius, body.Height, oldZ + (step.Z * mid), flying, base.id())) {
-            limit = mid;
-        } else {
-            reach = mid;
-        }
-    }
+    auto const blocked_until {[&](f64 /* from */, f64 to) {
+        return lvl.find_blocker(oldPos, oldPos + (step.xy() * to), body.Radius, body.Height, oldZ + (step.Z * to), flying, base.id()).has_value();
+    }};
+    f64 const  reach {Bisect(0.0, 1.0, 8, blocked_until).first};
 
     mover.Blocked = true;
     return collision_event {.Id = base.id(), .By = *hit, .At = point3_d::Lift(oldPos + (step.xy() * reach), oldZ + (step.Z * reach)), .Heading = step};
@@ -504,16 +498,7 @@ void beam::update(level& lvl, milliseconds delta)
         f64 const next {Head + step};
         if (auto const hit {blocked_between(Head, next)}) {
             // close in on the obstacle
-            f64 free {Head};
-            f64 blocked {next};
-            for (i32 i {0}; i < REFINE_STEPS; ++i) {
-                f64 const mid {(free + blocked) * 0.5};
-                if (blocked_between(free, mid)) {
-                    blocked = mid;
-                } else {
-                    free = mid;
-                }
-            }
+            f64 const free {Bisect(Head, next, REFINE_STEPS, blocked_between).first};
 
             collide(lvl, {.Id = id(), .By = *hit, .At = origin + (dir * free), .Heading = dir});
             Head    = free;
@@ -557,7 +542,7 @@ void beam::update(level& lvl, milliseconds delta)
     childLook.End   = {};
 
     auto childMotion {motion};
-    childMotion.Direction = {.X = (dir.X * std::cos(angle)) - (dir.Y * std::sin(angle)), .Y = (dir.X * std::sin(angle)) + (dir.Y * std::cos(angle)), .Z = dir.Z};
+    childMotion.Direction = vec3_d::Lift(Rotate(dir.xy(), angle), dir.Z);
     childMotion.Forks     = motion.Forks - 1;
 
     // spawned once the update loop is done

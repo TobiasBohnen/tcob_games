@@ -87,51 +87,39 @@ struct wall_target {
     point3_d  Point;
 };
 
-// the wall that the event was heading for, just ahead of where it stopped
-static auto WallAhead(map const& terrain, collision_event const& event) -> std::optional<wall_target>
+constexpr f64 DECAL_REACH {1.0}; // how far ahead of where a shot stopped the surface it hit can be
+
+// the wall ahead of `from`; dir is the flat direction (unit length), rise the climb per unit of it
+static auto WallAhead(map const& terrain, point3_d const& from, vec_d dir, f64 rise) -> std::optional<wall_target>
 {
-    constexpr static f64 REACH {1.0};
-
-    auto const  origin {event.At.xy()};
-    vec_d const flat {event.Heading.xy()};
-    f64 const   length {std::sqrt(flat.length_squared())};
-    if (length < EPSILON) { return std::nullopt; }
-
-    vec_d const dir {flat * (1.0 / length)};
+    auto const origin {from.xy()};
 
     cell_walk walk {origin, dir};
-    for (; walk.entry() <= REACH && terrain.size().contains(walk.cell()); walk.advance()) {
+    for (; walk.entry() <= DECAL_REACH && terrain.size().contains(walk.cell()); walk.advance()) {
         auto const hit {std::visit([&](auto const& c) { return c.intersect({walk.cell(), origin, dir, walk.side(), walk.entry()}); }, terrain.get_cell(walk.cell()))};
-        if (hit) { return wall_target {.Cell = walk.cell(), .Face = hit->Face, .Point = point3_d::Lift(origin + (dir * hit->Distance), event.At.Z + (event.Heading.Z / length * hit->Distance))}; }
+        if (hit) { return wall_target {.Cell = walk.cell(), .Face = hit->Face, .Point = point3_d::Lift(origin + (dir * hit->Distance), from.Z + (rise * hit->Distance))}; }
     }
     return std::nullopt;
 }
 
 // the step in the floor or ceiling that the event was heading for; the cell is the one that sticks out
-static auto RiserAhead(map const& terrain, collision_event const& event) -> std::optional<wall_target>
+static auto RiserAhead(map const& terrain, point3_d const& from, vec_d dir, f64 rise) -> std::optional<wall_target>
 {
-    constexpr static f64 REACH {1.0};
-
-    auto const  origin {event.At.xy()};
-    vec_d const flat {event.Heading.xy()};
-    f64 const   length {std::sqrt(flat.length_squared())};
-    if (length < EPSILON) { return std::nullopt; }
-
-    vec_d const dir {flat * (1.0 / length)};
+    auto const origin {from.xy()};
 
     cell_walk walk {origin, dir};
     auto      prev {walk.cell()};
-    for (walk.advance(); walk.entry() <= REACH; walk.advance()) {
+    for (walk.advance(); walk.entry() <= DECAL_REACH; walk.advance()) {
         auto const cell {walk.cell()};
         if (!terrain.size().contains(cell) || terrain.is_normal_wall(cell)) { break; }
 
         auto const edge {origin + (dir * walk.entry())};
-        f64 const  z {event.At.Z + (event.Heading.Z / length * walk.entry())};
-        auto const from {terrain.slopes_at(prev)};
-        auto const to {terrain.slopes_at(cell)};
-        if (z <= HeightAt(from.Floor, prev, edge) || z >= HeightAt(from.Ceiling, prev, edge)) { break; } // the floor or ceiling comes first
+        f64 const  z {from.Z + (rise * walk.entry())};
+        auto const before {terrain.slopes_at(prev)};
+        auto const after {terrain.slopes_at(cell)};
+        if (z <= HeightAt(before.Floor, prev, edge) || z >= HeightAt(before.Ceiling, prev, edge)) { break; } // the floor or ceiling comes first
 
-        if (z <= HeightAt(to.Floor, cell, edge) || z >= HeightAt(to.Ceiling, cell, edge)) {
+        if (z <= HeightAt(after.Floor, cell, edge) || z >= HeightAt(after.Ceiling, cell, edge)) {
             vec_i const     normal {prev.X - cell.X, prev.Y - cell.Y};
             wall_face const face {.Normal = normal, .Along = normal.X != 0 ? edge.Y : edge.X};
             return wall_target {.Cell = cell, .Face = face, .Point = point3_d::Lift(edge, z)};
@@ -148,7 +136,16 @@ void level::stamp_decal(u8 style, collision_event const& event)
 
     decal d {.Position = event.At, .Cell = by.Cell, .Style = style};
 
-    auto const target {by.Kind == block_kind::Wall ? WallAhead(_map, event) : RiserAhead(_map, event)};
+    std::optional<wall_target> target;
+
+    vec_d const flat {event.Heading.xy()};
+    f64 const   length {std::sqrt(flat.length_squared())};
+    if (length >= EPSILON) {
+        vec_d const dir {flat * (1.0 / length)};
+        f64 const   rise {event.Heading.Z / length};
+        target = by.Kind == block_kind::Wall ? WallAhead(_map, event.At, dir, rise) : RiserAhead(_map, event.At, dir, rise);
+    }
+
     if (target) {
         d.Position = target->Point;
         d.Cell     = target->Cell;

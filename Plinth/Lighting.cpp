@@ -290,6 +290,27 @@ void lighting::rebuild_blocking(map const& map)
     }
 }
 
+// calls give(cell, share) for every cell around `source` that `accepts`, is in range and can be seen; the share falls off smoothly
+static void SpreadLight(map const& map, point_i source, f64 range, auto&& accepts, auto&& give)
+{
+    f64 const rangeSq {range * range};
+    i32 const reach {static_cast<i32>(std::ceil(range))};
+
+    for (i32 dy {-reach}; dy <= reach; ++dy) {
+        for (i32 dx {-reach}; dx <= reach; ++dx) {
+            point_i const cell {source.X + dx, source.Y + dy};
+            if (!accepts(cell)) { continue; }
+
+            f64 const distSq {static_cast<f64>((dx * dx) + (dy * dy))};
+            if (distSq >= rangeSq) { continue; }
+            if (distSq > 0.0 && !map.has_line_of_sight(point_d {source.X + 0.5, source.Y + 0.5}, point_d {cell.X + 0.5, cell.Y + 0.5})) { continue; }
+
+            f64 const falloff {1.0 - (distSq / rangeSq)};
+            give(cell, falloff * falloff);
+        }
+    }
+}
+
 // The glow: every open cell whose floor has a FloorEmissive and a FloorGlowRange spreads its FloorGlowColor over the open cells around it,
 // with a smooth falloff and only where they can see it.
 void lighting::rebuild_glow(map const& map)
@@ -298,28 +319,7 @@ void lighting::rebuild_glow(map const& map)
     _glow.assign(static_cast<usize>(mapSize.area()), color_d {});
     bool any {false};
 
-    auto const spread {[&](point_i source, color_d const& emitted, f64 range) {
-        any = true;
-        f64 const rangeSq {range * range};
-        i32 const reach {static_cast<i32>(std::ceil(range))};
-
-        for (i32 dy {-reach}; dy <= reach; ++dy) {
-            for (i32 dx {-reach}; dx <= reach; ++dx) {
-                point_i const cell {source.X + dx, source.Y + dy};
-                if (!mapSize.contains(cell)) { continue; }
-
-                auto const index {PixelIndex(mapSize.Width, cell.X, cell.Y)};
-                if (_blocked[index] != 0) { continue; }
-
-                f64 const distSq {static_cast<f64>((dx * dx) + (dy * dy))};
-                if (distSq >= rangeSq) { continue; }
-                if (distSq > 0.0 && !map.has_line_of_sight(point_d {source.X + 0.5, source.Y + 0.5}, point_d {cell.X + 0.5, cell.Y + 0.5})) { continue; }
-
-                f64 const falloff {1.0 - (distSq / rangeSq)};
-                _glow[index] += emitted * (falloff * falloff);
-            }
-        }
-    }};
+    auto const open {[&](point_i cell) { return mapSize.contains(cell) && _blocked[PixelIndex(mapSize.Width, cell.X, cell.Y)] == 0; }};
 
     for (i32 cy {0}; cy < mapSize.Height; ++cy) {
         for (i32 cx {0}; cx < mapSize.Width; ++cx) {
@@ -328,7 +328,9 @@ void lighting::rebuild_glow(map const& map)
 
             auto const floor {map.surface_at(cell)};
             if (floor.FloorEmissive > 0.0 && floor.FloorGlowRange > 0.0) {
-                spread(cell, ToColorD(floor.FloorGlowColor) * (floor.FloorEmissive * GLOW_INTENSITY), floor.FloorGlowRange);
+                any = true;
+                color_d const emitted {ToColorD(floor.FloorGlowColor) * (floor.FloorEmissive * GLOW_INTENSITY)};
+                SpreadLight(map, cell, floor.FloorGlowRange, open, [&](point_i to, f64 share) { _glow[PixelIndex(mapSize.Width, to.X, to.Y)] += emitted * share; });
             }
         }
     }
@@ -377,8 +379,10 @@ void lighting::rebuild_sky_exposure(map const& map)
         return _blocked[index] == 0 && underSky[index] == 0;
     }};
 
-    f64 const rangeSq {SKY_LIGHT_RANGE * SKY_LIGHT_RANGE};
-    i32 const reach {static_cast<i32>(std::ceil(SKY_LIGHT_RANGE))};
+    auto const expose {[&](point_i cell, f64 given) {
+        f64& exposure {_skyExposure[PixelIndex(mapSize.Width, cell.X, cell.Y)]};
+        exposure += given - (exposure * given); // several edge cells add up without ever passing 1
+    }};
 
     for (i32 cy {0}; cy < mapSize.Height; ++cy) {
         for (i32 cx {0}; cx < mapSize.Width; ++cx) {
@@ -390,21 +394,7 @@ void lighting::rebuild_sky_exposure(map const& map)
             }
             if (!edge) { continue; }
 
-            for (i32 dy {-reach}; dy <= reach; ++dy) {
-                for (i32 dx {-reach}; dx <= reach; ++dx) {
-                    point_i const cell {cx + dx, cy + dy};
-                    if (!covered(cell)) { continue; }
-
-                    f64 const distSq {static_cast<f64>((dx * dx) + (dy * dy))};
-                    if (distSq >= rangeSq) { continue; }
-                    if (!map.has_line_of_sight(point_d {cx + 0.5, cy + 0.5}, point_d {cell.X + 0.5, cell.Y + 0.5})) { continue; }
-
-                    f64 const falloff {1.0 - (distSq / rangeSq)};
-                    f64 const given {falloff * falloff};
-                    f64&      exposure {_skyExposure[PixelIndex(mapSize.Width, cell.X, cell.Y)]};
-                    exposure += given - (exposure * given); // several edge cells add up without ever passing 1
-                }
-            }
+            SpreadLight(map, {cx, cy}, SKY_LIGHT_RANGE, covered, expose);
         }
     }
 }

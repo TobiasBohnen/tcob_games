@@ -49,7 +49,7 @@ auto normal_wall::intersect(cell_intersect const& ci) const -> std::optional<wal
     vec_i const normal {!ci.Side ? vec_i {ci.RayDir.X > 0 ? -1 : 1, 0} : vec_i {0, ci.RayDir.Y > 0 ? -1 : 1}};
     auto const  hitPoint {ci.RayOrigin + (ci.RayDir * ci.Distance)};
 
-    return wall_hit {.Distance = ci.Distance, .SegmentT = segmentT, .Side = ci.Side ? hit_side::WestEast : hit_side::NorthSouth, .Texture = Texture, .Face = {.Normal = normal, .Along = AlongFace(normal, hitPoint)}};
+    return wall_hit {.Distance = ci.Distance, .SegmentT = segmentT, .Texture = Texture, .Face = {.Normal = normal, .Along = AlongFace(normal, hitPoint)}};
 }
 
 auto normal_wall::closest_point(point_i cellPos, point_d pos) const -> std::optional<point_d>
@@ -87,7 +87,7 @@ auto door_wall::intersect(cell_intersect const& ci) const -> std::optional<wall_
                 auto const    onLeaf {ci.RayOrigin + (ci.RayDir * t)};
                 point_d const leafPoint {isNS ? point_d {onLeaf.X - Timer, onLeaf.Y} : point_d {onLeaf.X, onLeaf.Y + Timer}};
 
-                closestHit = {.Distance = t, .SegmentT = segmentT, .Side = ci.Side ? hit_side::WestEast : hit_side::NorthSouth, .Texture = Texture, .Face = {.Normal = normal, .Along = AlongFace(normal, leafPoint)}};
+                closestHit = {.Distance = t, .SegmentT = segmentT, .Texture = Texture, .Face = {.Normal = normal, .Along = AlongFace(normal, leafPoint)}};
                 minT       = t;
             }
         }
@@ -103,7 +103,7 @@ auto door_wall::intersect(cell_intersect const& ci) const -> std::optional<wall_
                     vec_i const normal {isNS ? vec_i {toward, 0} : vec_i {0, toward}};
                     auto const  onJamb {ci.RayOrigin + (ci.RayDir * t)};
 
-                    closestHit = {.Distance = t, .SegmentT = hitLeaf - cLeaf, .Side = ci.Side ? hit_side::NorthSouth : hit_side::WestEast, .Texture = FrameTexture, .Face = {.Normal = normal, .Along = AlongFace(normal, onJamb)}};
+                    closestHit = {.Distance = t, .SegmentT = hitLeaf - cLeaf, .Texture = FrameTexture, .Face = {.Normal = normal, .Along = AlongFace(normal, onJamb)}};
                     minT       = t;
                 }
             }
@@ -185,7 +185,7 @@ auto push_wall::intersect(cell_intersect const& ci) const -> std::optional<wall_
         f64 const segmentT {hitY - segStart};
 
         vec_i const normal {-PushDirection.X, 0};
-        return wall_hit {.Distance = t, .SegmentT = segmentT, .Side = ci.Side ? hit_side::WestEast : hit_side::NorthSouth, .Texture = Texture, .Face = {.Normal = normal, .Along = AlongFace(normal, {faceX, hitY})}};
+        return wall_hit {.Distance = t, .SegmentT = segmentT, .Texture = Texture, .Face = {.Normal = normal, .Along = AlongFace(normal, {faceX, hitY})}};
     }
 
     if (PushDirection.Y != 0) {
@@ -208,7 +208,7 @@ auto push_wall::intersect(cell_intersect const& ci) const -> std::optional<wall_
         f64 const segmentT {hitX - segStart};
 
         vec_i const normal {0, -PushDirection.Y};
-        return wall_hit {.Distance = t, .SegmentT = segmentT, .Side = ci.Side ? hit_side::WestEast : hit_side::NorthSouth, .Texture = Texture, .Face = {.Normal = normal, .Along = AlongFace(normal, {hitX, faceY})}};
+        return wall_hit {.Distance = t, .SegmentT = segmentT, .Texture = Texture, .Face = {.Normal = normal, .Along = AlongFace(normal, {hitX, faceY})}};
     }
 
     return std::nullopt;
@@ -272,9 +272,8 @@ auto pillar::intersect(cell_intersect const& ci) const -> std::optional<wall_hit
     auto const local {oc + (ci.RayDir * t)};
     f64 const  angle {std::atan2(local.Y, local.X)};
     f64 const  segmentT {(angle + std::numbers::pi) / (2.0 * std::numbers::pi)};
-    bool const hitSide {std::abs(local.Y) > std::abs(local.X)};
 
-    return wall_hit {.Distance = t, .SegmentT = segmentT, .Side = hitSide ? hit_side::WestEast : hit_side::NorthSouth, .Texture = Texture, .Face = {.Along = angle * Radius, .Wrap = 2.0 * std::numbers::pi * Radius}};
+    return wall_hit {.Distance = t, .SegmentT = segmentT, .Texture = Texture, .Face = {.Along = angle * Radius, .Wrap = 2.0 * std::numbers::pi * Radius}};
 }
 
 auto pillar::closest_point(point_i cellPos, point_d pos) const -> std::optional<point_d>
@@ -327,7 +326,7 @@ auto diagonal_wall::intersect(cell_intersect const& ci) const -> std::optional<w
         segmentT = 1.0 - (hitX - cX);
     }
 
-    return wall_hit {.Distance = t, .SegmentT = segmentT, .Side = hit_side::Diagonal, .Texture = Texture, .Face = {.Normal = normal, .Along = AlongFace(normal, {hitX, hitY})}};
+    return wall_hit {.Distance = t, .SegmentT = segmentT, .Texture = Texture, .Face = {.Normal = normal, .Along = AlongFace(normal, {hitX, hitY})}};
 }
 
 auto diagonal_wall::closest_point(point_i cellPos, point_d pos) const -> std::optional<point_d>

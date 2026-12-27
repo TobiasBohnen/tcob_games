@@ -9,6 +9,7 @@
 
 #include <array>
 #include <cmath>
+#include <utility>
 
 #include <tcob/tcob.hpp> // IWYU pragma: export
 
@@ -19,7 +20,6 @@ using namespace std::chrono_literals;
 
 inline constexpr i32    TEXTURE_BPP {3};
 inline constexpr size_i WALL_SIZE {64, 64};
-inline constexpr isize  MAX_TRANSPARENT_WALLS {8};
 inline constexpr f64    FOV {90};
 inline constexpr f64    EPSILON {1e-6};
 
@@ -67,7 +67,7 @@ struct vec3_d {
 };
 
 struct point3_d {
-    static const point3_d Zero;
+    static point3_d const Zero;
 
     f64 X {0.0};
     f64 Y {0.0};
@@ -92,6 +92,27 @@ struct vec3_i {
     i32 Y {0};
     i32 Z {0};
 };
+
+inline auto Rotate(vec_d const& v, f64 angle) -> vec_d
+{
+    f64 const c {std::cos(angle)};
+    f64 const s {std::sin(angle)};
+    return {(v.X * c) - (v.Y * s), (v.X * s) + (v.Y * c)};
+}
+
+// narrows down where the way gets blocked, between `free` and `blocked`; isBlocked(free, mid) tests the part from the one to the other
+inline auto Bisect(f64 free, f64 blocked, i32 steps, auto&& isBlocked) -> std::pair<f64, f64>
+{
+    for (i32 i {0}; i < steps; ++i) {
+        f64 const mid {(free + blocked) * 0.5};
+        if (isBlocked(free, mid)) {
+            blocked = mid;
+        } else {
+            free = mid;
+        }
+    }
+    return {free, blocked};
+}
 
 struct screen_bounds {
     i32 Left {};

@@ -18,23 +18,23 @@ struct sky_context {
 
 // what `update` derives from the settings for the current time; `pixel` reads the rest from the settings
 struct sky_body_frame {
-    vec3_d   Dir;
-    f64      CosR {};
-    f64      SinR {};
-    f64      SunDot {};
+    vec3_d Dir;
+    f64    CosR {};
+    f64    SinR {};
+    f64    SunDot {};
 };
 
 struct sky_frame {
-    vec3_d   Sun;
-    f64      Day {};
-    f64      Night {};
-    f64      Dusk {};
-    f64      CosSun {};
-    f64      Time {};
-    bool     Stars {};
-    color_d  Zenith;
-    color_d  Horizon;
-    color_d  Light;
+    vec3_d  Sun;
+    f64     Day {};
+    f64     Night {};
+    f64     Dusk {};
+    f64     CosSun {};
+    f64     Time {};
+    bool    Stars {};
+    color_d Zenith;
+    color_d Horizon;
+    color_d Light;
 
     std::vector<sky_body_frame> Bodies; // one per body of the settings
 };

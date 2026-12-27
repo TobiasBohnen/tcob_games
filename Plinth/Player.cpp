@@ -51,13 +51,8 @@ void player::move(level const& lvl, f64 forwardAmount, f64 strafeAmount, f64 rot
 
     // Rotate (both direction and plane vectors must rotate together)
     if (rotateAmount != 0) {
-        f64 const oldDirX {Direction.X};
-        Direction.X = (Direction.X * std::cos(rotateAmount)) - (Direction.Y * std::sin(rotateAmount));
-        Direction.Y = (oldDirX * std::sin(rotateAmount)) + (Direction.Y * std::cos(rotateAmount));
-
-        f64 const oldPlaneX {Plane.X};
-        Plane.X = (Plane.X * std::cos(rotateAmount)) - (Plane.Y * std::sin(rotateAmount));
-        Plane.Y = (oldPlaneX * std::sin(rotateAmount)) + (Plane.Y * std::cos(rotateAmount));
+        Direction = Rotate(Direction, rotateAmount);
+        Plane     = Rotate(Plane, rotateAmount);
     }
 }
 
@@ -141,17 +136,7 @@ auto player::shot_direction(level const& lvl) const -> vec3_d
     for (f64 d {0.0}; d < MAX_DISTANCE; d += STEP) {
         if (!blocked(d, d + STEP)) { continue; }
 
-        f64 lo {d};
-        f64 hi {d + STEP};
-        for (i32 i {0}; i < 8; ++i) {
-            f64 const mid {(lo + hi) * 0.5};
-            if (blocked(lo, mid)) {
-                hi = mid;
-            } else {
-                lo = mid;
-            }
-        }
-        distance = hi;
+        distance = Bisect(d, d + STEP, 8, blocked).second;
         break;
     }
 

@@ -237,8 +237,8 @@ public:
 // moves by itself
 class movable {
 public:
-    vec3_d   Direction {};    // units per second; Z only moves flying objects
-    bool     Blocked {false}; // set when it ran into something, so the collision is reported once
+    vec3_d Direction {};    // units per second; Z only moves flying objects
+    bool   Blocked {false}; // set when it ran into something, so the collision is reported once
 };
 
 // carries a light; the light's Position is an offset from the owner's world position (see world_light)
@@ -270,10 +270,10 @@ private:
 
 // a steady flow of particles from an object, e.g. a trail (see particles)
 struct particle_stream {
-    u8       Style {0};
-    f64      Rate {30.0};  // particles per second
-    vec3_d   Offset {};    // from the object's world position
-    vec3_d   Direction {}; // the direction they are emitted in; zero: against the movement of the object
+    u8     Style {0};
+    f64    Rate {30.0};  // particles per second
+    vec3_d Offset {};    // from the object's world position
+    vec3_d Direction {}; // the direction they are emitted in; zero: against the movement of the object
 };
 
 class particle_source {
@@ -339,12 +339,12 @@ public:
 
 // how a beam travels: a segment of fixed Length flies from the object along Direction until it runs into something, then it is gone
 struct beam_motion {
-    vec3_d   Direction;        // unit vector
-    f64      Length {1.5};     // length of the travelling segment
-    f64      Speed {20.0};     // units per second
-    f64      ForkChance {0.0}; // forks per second while the head is flying
-    f64      ForkSpread {0.7}; // largest angle of a fork against the direction, radians
-    i32      Forks {0};        // generations of forks left; a child gets one less
+    vec3_d Direction;        // unit vector
+    f64    Length {1.5};     // length of the travelling segment
+    f64    Speed {20.0};     // units per second
+    f64    ForkChance {0.0}; // forks per second while the head is flying
+    f64    ForkSpread {0.7}; // largest angle of a fork against the direction, radians
+    i32    Forks {0};        // generations of forks left; a child gets one less
 };
 
 // a light shaft: static, or a segment that flies (see beam_motion). The cells its head flies through and what it runs into are reported to OnEnterCell and OnCollision, forks included.

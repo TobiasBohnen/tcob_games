@@ -131,6 +131,26 @@ static auto EffectPixel(color const& surface, color_d tint, f64 amount, color_d 
 // whether a floor shows in its own glow color, whatever the light
 static auto IsSelfLit(cell_surface const& surface) -> bool { return surface.FloorSelfGlow && surface.FloorEmissive > 0.0; }
 
+// the sides and corners of a cell where a normal wall stands
+static auto WallSides(map const& map, point_i cell) -> u8
+{
+    std::array<std::pair<u32, vec_i>, 8> const sides {{{WALL_N, {0, -1}},
+                                                       {WALL_S, {0, 1}},
+                                                       {WALL_W, {-1, 0}},
+                                                       {WALL_E, {1, 0}},
+                                                       {WALL_NW, {-1, -1}},
+                                                       {WALL_NE, {1, -1}},
+                                                       {WALL_SW, {-1, 1}},
+                                                       {WALL_SE, {1, 1}}}};
+
+    u32 result {0};
+    for (auto const& [bit, step] : sides) {
+        if (map.is_normal_wall(cell + step)) { result |= bit; }
+    }
+
+    return static_cast<u8>(result);
+}
+
 // the sides of a cell where a neighbouring floor steps up or a neighbouring ceiling steps down, measured halfway along the edge
 static auto RiserSides(map const& map, size_i mapSize, point_i cell, bool isFloor) -> u8
 {
@@ -159,6 +179,32 @@ static auto RiserSides(map const& map, size_i mapSize, point_i cell, bool isFloo
     }
 
     return static_cast<u8>(result);
+}
+
+// the decals of a cell that a column of an upright face can show
+static auto FaceDecals(level const& lvl, point_i cell, vec_i normal, f64 along) -> std::vector<decal const*>
+{
+    std::vector<decal const*> result;
+    for (auto const& placed : lvl.decals().at(cell)) {
+        if (placed.Plane == decal_plane::Wall && placed.Face.Normal == normal && placed.reaches_u(along)) { result.push_back(&placed); }
+    }
+    return result;
+}
+
+static auto PlaneDecals(level const& lvl, point_i cell, decal_plane plane) -> std::vector<decal const*>
+{
+    std::vector<decal const*> result;
+    for (auto const& placed : lvl.decals().at(cell)) {
+        if (placed.Plane == plane) { result.push_back(&placed); }
+    }
+    return result;
+}
+
+static auto OverlayAt(level const& lvl, std::span<decal const* const> marks, f64 u, f64 v) -> decal_overlay
+{
+    decal_overlay result;
+    for (auto const* mark : marks) { lvl.decals().apply(*mark, u, v, lvl.time(), result); }
+    return result;
 }
 
 ////////////////////////////////////////////////////////////
@@ -488,25 +534,16 @@ void raycaster::draw_surface_riser(frame const& frame, column_hit& col, bool isF
     auto const lit {frame.Level.lighting().surface_at(map, frame.Viewer, litPos)};
     auto const height_at {[&](i32 y) { return player.EyeZ + (camera.slope_at(y) * t); }};
 
-    vec_i const               normal {prevCell.X - cell.X, prevCell.Y - cell.Y};
-    f64 const                 along {alongY ? edge.Y : edge.X};
-    auto const&               cellDecals {frame.Level.decals()};
-    auto const                now {frame.Level.time()};
-    std::vector<decal const*> faceDecals;
-    for (auto const& placed : cellDecals.at(cell)) {
-        if (placed.Plane == decal_plane::Wall && placed.Face.Normal == normal && placed.reaches_u(along)) { faceDecals.push_back(&placed); }
-    }
+    vec_i const normal {prevCell.X - cell.X, prevCell.Y - cell.Y};
+    f64 const   along {alongY ? edge.Y : edge.X};
+    auto const  faceDecals {FaceDecals(frame.Level, cell, normal, along)};
 
     light_ramp ramp {from, to - 1, LIGHT_ROW_STEP};
     for (i32 y {from}; y < to; ++y) {
         i32 const  texY {WallTexelY(height_at(y))};
         auto const light {ramp.at(y, [&](i32 row) { return lit.at(litPos, height_at(row)); })};
 
-        decal_overlay overlay;
-        if (!faceDecals.empty()) {
-            f64 const z {height_at(y)};
-            for (auto const* mark : faceDecals) { cellDecals.apply(*mark, along, z, now, overlay); }
-        }
+        auto const overlay {OverlayAt(frame.Level, faceDecals, along, height_at(y))};
 
         draw_texel(frame, {.Column = col.X, .Row = y, .Texture = tex, .Offset = TexelOffset(texX, texY, WALL_SIZE.Width), .WorldPos = litPos, .Light = light, .Decal = overlay.Color, .DecalAlpha = overlay.Alpha});
         _objectDepthBuffer[PixelIndex(_screenSize.Width, col.X, y)] = t;
@@ -552,12 +589,7 @@ void raycaster::draw_flat_surface(frame const& frame, column_hit& col, bool isFl
 
     auto const lit {frame.Level.lighting().surface_in_cell(map, frame.Viewer, cell)};
 
-    auto const&               cellDecals {frame.Level.decals()};
-    auto const                now {frame.Level.time()};
-    std::vector<decal const*> surfaceDecals;
-    for (auto const& placed : cellDecals.at(cell)) {
-        if (placed.Plane == (isFloor ? decal_plane::Floor : decal_plane::Ceiling)) { surfaceDecals.push_back(&placed); }
-    }
+    auto const surfaceDecals {PlaneDecals(frame.Level, cell, isFloor ? decal_plane::Floor : decal_plane::Ceiling)};
 
     auto const dp {player.Position - cell};
     auto const [vx, vy] {col.RayDir};
@@ -616,8 +648,7 @@ void raycaster::draw_flat_surface(frame const& frame, column_hit& col, bool isFl
         i32 const   texY {WrapTexel(pos.Y, WALL_SIZE.Height)};
         usize const pxIdx {PixelIndex(_screenSize.Width, col.X, y)};
 
-        decal_overlay overlay;
-        for (auto const* mark : surfaceDecals) { cellDecals.apply(*mark, pos.X, pos.Y, now, overlay); }
+        auto const overlay {OverlayAt(frame.Level, surfaceDecals, pos.X, pos.Y)};
 
         draw_texel(frame, {.Column = col.X, .Row = y, .Texture = tex, .Offset = TexelOffset(texX, texY, WALL_SIZE.Width), .WorldPos = pos, .Light = light, .Glow = selfLit ? surface.FloorEmissive : 0.0, .GlowColor = glowColor, .Decal = overlay.Color, .DecalAlpha = overlay.Alpha});
         _objectDepthBuffer[pxIdx] = t;
@@ -707,17 +738,7 @@ void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
         u32 walls {0};
         if (_quality.ContactShadows) {
             if (!known.WallsKnown) {
-                auto const is_wall {[&](i32 ox, i32 oy) { return map.is_normal_wall({cell.X + ox, cell.Y + oy}); }};
-                if (is_wall(0, -1)) { walls |= WALL_N; }
-                if (is_wall(0, 1)) { walls |= WALL_S; }
-                if (is_wall(-1, 0)) { walls |= WALL_W; }
-                if (is_wall(1, 0)) { walls |= WALL_E; }
-                if (is_wall(-1, -1)) { walls |= WALL_NW; }
-                if (is_wall(1, -1)) { walls |= WALL_NE; }
-                if (is_wall(-1, 1)) { walls |= WALL_SW; }
-                if (is_wall(1, 1)) { walls |= WALL_SE; }
-
-                known.Walls         = static_cast<u8>(walls);
+                known.Walls         = WallSides(map, cell);
                 known.FloorRisers   = RiserSides(map, frame.MapSize, cell, true);
                 known.CeilingRisers = RiserSides(map, frame.MapSize, cell, false);
                 known.WallsKnown    = true;
@@ -806,12 +827,7 @@ void raycaster::draw_wall_column(frame const& frame, column_hit const& col)
         }
     }
 
-    auto const&               cellDecals {frame.Level.decals()};
-    auto const                now {frame.Level.time()};
-    std::vector<decal const*> faceDecals;
-    for (auto const& placed : cellDecals.at(col.Cell)) {
-        if (placed.Plane == decal_plane::Wall && placed.Face.Normal == hit.Face.Normal && placed.reaches_u(hit.Face.Along)) { faceDecals.push_back(&placed); }
-    }
+    auto const faceDecals {FaceDecals(frame.Level, col.Cell, hit.Face.Normal, hit.Face.Along)};
 
     light_ramp ramp {col.Top, col.Bottom - 1, LIGHT_ROW_STEP};
     for (i32 y {col.Top}; y < col.Bottom; y++) {
@@ -821,11 +837,7 @@ void raycaster::draw_wall_column(frame const& frame, column_hit const& col)
         auto const light {ramp.at(y, [&](i32 row) { return lit.at(surfacePos, height_at(row), normal); })};
         f64 const  shade {1.0 - OcclusionShade(1.0 - cornerShade, light)};
 
-        decal_overlay overlay;
-        if (!faceDecals.empty()) {
-            f64 const z {height_at(y)};
-            for (auto const* mark : faceDecals) { cellDecals.apply(*mark, hit.Face.Along, z, now, overlay); }
-        }
+        auto const overlay {OverlayAt(frame.Level, faceDecals, hit.Face.Along, height_at(y))};
 
         draw_texel(frame, {.Column = col.X, .Row = y, .Texture = tex, .Offset = TexelOffset(texX, texY, WALL_SIZE.Width), .WorldPos = surfacePos, .Light = light, .Shade = shade, .Decal = overlay.Color, .DecalAlpha = overlay.Alpha});
         _objectDepthBuffer[PixelIndex(_screenSize.Width, col.X, y)] = hit.Distance;

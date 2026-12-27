@@ -19,12 +19,6 @@ enum class wall_state : u8 {
     Closing = 3
 };
 
-enum class hit_side : u8 {
-    NorthSouth,
-    WestEast,
-    Diagonal
-};
-
 // the face that a hit lands on, which is what decals stick to
 struct wall_face {
     vec_i Normal {};   // toward the viewer, like (1, 0) or (1, -1); (0, 0) for a round face
@@ -36,7 +30,6 @@ struct wall_hit {
     f64 Distance {0.0}; // ray parameter t at the intersection
     f64 SegmentT {0.0}; // 0..1 across the hit surface, for texture X coordinate
 
-    hit_side  Side {};
     i32       Texture {0};
     wall_face Face {};
 };
