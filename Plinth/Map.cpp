@@ -153,6 +153,56 @@ auto map::get_cell(point_i pos) const -> cell const&
 
 auto map::is_normal_wall(point_i pos) const -> bool { return _cells.size().contains(pos) && std::holds_alternative<normal_wall>(get_cell(pos)); }
 
+// the sides and corners of a cell where a normal wall stands
+auto map::wall_sides(point_i pos) const -> u8
+{
+    std::array<std::pair<u32, vec_i>, 8> const sides {{{WALL_N, {0, -1}},
+                                                       {WALL_S, {0, 1}},
+                                                       {WALL_W, {-1, 0}},
+                                                       {WALL_E, {1, 0}},
+                                                       {WALL_NW, {-1, -1}},
+                                                       {WALL_NE, {1, -1}},
+                                                       {WALL_SW, {-1, 1}},
+                                                       {WALL_SE, {1, 1}}}};
+
+    u32 result {0};
+    for (auto const& [bit, step] : sides) {
+        if (is_normal_wall(pos + step)) { result |= bit; }
+    }
+
+    return static_cast<u8>(result);
+}
+
+// the sides of a cell where a neighbouring floor steps up or a neighbouring ceiling steps down, measured halfway along the edge
+auto map::riser_sides(point_i pos, bool isFloor) const -> u8
+{
+    struct side {
+        u32     Bit {};
+        vec_i   Step;
+        point_d Edge;
+    };
+
+    std::array<side, 4> const sides {{{.Bit = WALL_N, .Step = {0, -1}, .Edge = {pos.X + 0.5, static_cast<f64>(pos.Y)}},
+                                      {.Bit = WALL_S, .Step = {0, 1}, .Edge = {pos.X + 0.5, pos.Y + 1.0}},
+                                      {.Bit = WALL_W, .Step = {-1, 0}, .Edge = {static_cast<f64>(pos.X), pos.Y + 0.5}},
+                                      {.Bit = WALL_E, .Step = {1, 0}, .Edge = {pos.X + 1.0, pos.Y + 0.5}}}};
+
+    auto const here {slopes_at(pos)};
+
+    u32 result {0};
+    for (auto const& [bit, step, edge] : sides) {
+        auto const neighbor {pos + step};
+        if (!_cells.size().contains(neighbor) || is_normal_wall(neighbor)) { continue; }
+
+        auto const there {slopes_at(neighbor)};
+        f64 const  rise {isFloor ? HeightAt(there.Floor, neighbor, edge) - HeightAt(here.Floor, pos, edge)
+                                 : HeightAt(here.Ceiling, pos, edge) - HeightAt(there.Ceiling, neighbor, edge)};
+        if (rise > MIN_RISER_HEIGHT) { result |= bit; }
+    }
+
+    return static_cast<u8>(result);
+}
+
 void map::set_cell(point_i pos, cell const& c)
 {
     assert(_cells.size().contains(pos));

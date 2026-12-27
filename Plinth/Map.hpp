@@ -32,6 +32,17 @@ constexpr auto HeightAt(slope const& slope, point_i cell, point_d const& pos) ->
     return (slope.TL * (1.0 - dx) * (1.0 - dy)) + (slope.TR * dx * (1.0 - dy)) + (slope.BL * (1.0 - dx) * dy) + (slope.BR * dx * dy);
 }
 
+inline constexpr f64 MIN_RISER_HEIGHT {1e-4};
+
+inline constexpr u32 WALL_N {1u << 0};
+inline constexpr u32 WALL_S {1u << 1};
+inline constexpr u32 WALL_W {1u << 2};
+inline constexpr u32 WALL_E {1u << 3};
+inline constexpr u32 WALL_NW {1u << 4};
+inline constexpr u32 WALL_NE {1u << 5};
+inline constexpr u32 WALL_SW {1u << 6};
+inline constexpr u32 WALL_SE {1u << 7};
+
 enum class tile_visibility : u8 {
     Hidden,  // Never seen
     Visible, // Seen in the current frame / FOV
@@ -60,6 +71,8 @@ public:
 
     auto get_cell(point_i pos) const -> cell const&;
     auto is_normal_wall(point_i pos) const -> bool;
+    auto wall_sides(point_i pos) const -> u8;
+    auto riser_sides(point_i pos, bool isFloor) const -> u8;
     void set_cell(point_i pos, cell const& c);
     auto toggle_wall(point_i pos) -> bool;
 

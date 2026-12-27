@@ -6,7 +6,6 @@
 #include "Raycaster.hpp"
 
 #include <algorithm>
-#include <array>
 #include <atomic>
 #include <cmath>
 #include <optional>
@@ -36,18 +35,6 @@ constexpr i32 LIGHT_ROW_STEP {4};      // the light along a run of pixels is wor
 constexpr f64 CONTACT_SHADOW_WIDTH {0.2};
 constexpr f64 CONTACT_SHADOW_STRENGTH {0.45};
 constexpr f64 REFLECTION_HEIGHT {1.0}; // floor reflections fade out this far up a wall
-constexpr f64 MIN_RISER_HEIGHT {1e-4};
-
-constexpr u32 WALL_N {1u << 0};
-constexpr u32 WALL_S {1u << 1};
-constexpr u32 WALL_W {1u << 2};
-constexpr u32 WALL_E {1u << 3};
-constexpr u32 WALL_NW {1u << 4};
-constexpr u32 WALL_NE {1u << 5};
-constexpr u32 WALL_SW {1u << 6};
-constexpr u32 WALL_SE {1u << 7};
-
-static void CopyPixel(u32* dst, usize dstIdx, u8 const* src, usize srcIdx, color_d tint) { dst[dstIdx] = ApplyTint(src[srcIdx + 0], src[srcIdx + 1], src[srcIdx + 2], tint); }
 
 // byte offset of a texel in a texture that is `width` texels wide
 static auto TexelOffset(i32 x, i32 y, i32 width) -> i32 { return (x + (y * width)) * TEXTURE_BPP; }
@@ -71,38 +58,6 @@ static auto WallTexelY(f64 height) -> i32 { return (WALL_SIZE.Height - 1) - (sta
 // screen row of a world height seen at a depth, rounded and kept to just outside the screen
 static auto ClampedRow(camera const& camera, f64 worldZ, f64 depth, i32 screenHeight) -> i32 { return static_cast<i32>(std::clamp(std::round(camera.row_at(worldZ, std::max(depth, MIN_RAY_DIST))), -1.0, static_cast<f64>(screenHeight) + 1.0)); }
 
-static auto DitherTint(color_d tint, isize x, isize y) -> color_d
-{
-    constexpr static f64 DITHERING_LIGHT_BANDS {8};
-
-    constexpr static std::array<f64, 16> BAYER_4X4 {0.03125, 0.53125, 0.15625, 0.65625,
-                                                    0.78125, 0.28125, 0.90625, 0.40625,
-                                                    0.21875, 0.71875, 0.09375, 0.59375,
-                                                    0.96875, 0.46875, 0.84375, 0.34375};
-
-    f64 const  invBands {1.0 / DITHERING_LIGHT_BANDS};
-    f64 const  threshold {BAYER_4X4[static_cast<usize>(((y & 3) << 2) | (x & 3))]};
-    auto const quantize {[&](f64 t) { return static_cast<f64>(static_cast<i32>((t * DITHERING_LIGHT_BANDS) + threshold)) * invBands; }}; // a tint is never negative, so truncating is flooring
-    return color_d {.R = quantize(tint.R), .G = quantize(tint.G), .B = quantize(tint.B)};
-}
-
-static void ReducePalette(std::span<u32> screen, i32 steps)
-{
-    if (steps < 2) { return; }
-
-    f64 const levels {static_cast<f64>(steps - 1)};
-
-    std::array<u8, 256> reduced {};
-    for (usize c {0}; c < reduced.size(); ++c) {
-        f64 const level {std::round(std::sqrt(static_cast<f64>(c) / 255.0) * levels) / levels};
-        reduced[c] = static_cast<u8>(std::round(level * level * 255.0));
-    }
-
-    for (auto& pixel : screen) {
-        pixel = PackABGR(reduced[pixel & 0xFF], reduced[(pixel >> 8) & 0xFF], reduced[(pixel >> 16) & 0xFF]);
-    }
-}
-
 static auto IsWithinPlayerLight(player const& player, point_i cell) -> bool
 {
     f64 const  range {player.Settings.LightRange};
@@ -110,102 +65,8 @@ static auto IsWithinPlayerLight(player const& player, point_i cell) -> bool
     return toCell.length_squared() <= range * range;
 }
 
-// adds `add`, scaled by t, to a pixel
-static auto AddPixel(u32 px, u32 add, f64 t) -> u32
-{
-    u32 const w {static_cast<u32>(std::clamp(t, 0.0, 1.0) * 256.0)};
-    u32 const r {std::min((px & 0xFFu) + (((add & 0xFFu) * w) >> 8), 255u)};
-    u32 const g {std::min(((px >> 8) & 0xFFu) + ((((add >> 8) & 0xFFu) * w) >> 8), 255u)};
-    u32 const b {std::min(((px >> 16) & 0xFFu) + ((((add >> 16) & 0xFFu) * w) >> 8), 255u)};
-    return PackABGR(static_cast<u8>(r), static_cast<u8>(g), static_cast<u8>(b));
-}
-
-// a voxel color with the tint of an effect: the tint times the brightness of the color, blended in by `amount`, then lit
-static auto EffectPixel(color const& surface, color_d tint, f64 amount, color_d light) -> u32
-{
-    auto const own {ToColorD(surface)};
-    f64 const  gray {(0.299 * own.R) + (0.587 * own.G) + (0.114 * own.B)};
-    return ApplyTint(255, 255, 255, own.lerp(tint * gray, amount) * light);
-}
-
 // whether a floor shows in its own glow color, whatever the light
 static auto IsSelfLit(cell_surface const& surface) -> bool { return surface.FloorSelfGlow && surface.FloorEmissive > 0.0; }
-
-// the sides and corners of a cell where a normal wall stands
-static auto WallSides(map const& map, point_i cell) -> u8
-{
-    std::array<std::pair<u32, vec_i>, 8> const sides {{{WALL_N, {0, -1}},
-                                                       {WALL_S, {0, 1}},
-                                                       {WALL_W, {-1, 0}},
-                                                       {WALL_E, {1, 0}},
-                                                       {WALL_NW, {-1, -1}},
-                                                       {WALL_NE, {1, -1}},
-                                                       {WALL_SW, {-1, 1}},
-                                                       {WALL_SE, {1, 1}}}};
-
-    u32 result {0};
-    for (auto const& [bit, step] : sides) {
-        if (map.is_normal_wall(cell + step)) { result |= bit; }
-    }
-
-    return static_cast<u8>(result);
-}
-
-// the sides of a cell where a neighbouring floor steps up or a neighbouring ceiling steps down, measured halfway along the edge
-static auto RiserSides(map const& map, size_i mapSize, point_i cell, bool isFloor) -> u8
-{
-    struct side {
-        u32     Bit {};
-        vec_i   Step;
-        point_d Edge;
-    };
-
-    std::array<side, 4> const sides {{{.Bit = WALL_N, .Step = {0, -1}, .Edge = {cell.X + 0.5, static_cast<f64>(cell.Y)}},
-                                      {.Bit = WALL_S, .Step = {0, 1}, .Edge = {cell.X + 0.5, cell.Y + 1.0}},
-                                      {.Bit = WALL_W, .Step = {-1, 0}, .Edge = {static_cast<f64>(cell.X), cell.Y + 0.5}},
-                                      {.Bit = WALL_E, .Step = {1, 0}, .Edge = {cell.X + 1.0, cell.Y + 0.5}}}};
-
-    auto const here {map.slopes_at(cell)};
-
-    u32 result {0};
-    for (auto const& [bit, step, edge] : sides) {
-        auto const neighbor {cell + step};
-        if (!mapSize.contains(neighbor) || map.is_normal_wall(neighbor)) { continue; }
-
-        auto const there {map.slopes_at(neighbor)};
-        f64 const  rise {isFloor ? HeightAt(there.Floor, neighbor, edge) - HeightAt(here.Floor, cell, edge)
-                                 : HeightAt(here.Ceiling, cell, edge) - HeightAt(there.Ceiling, neighbor, edge)};
-        if (rise > MIN_RISER_HEIGHT) { result |= bit; }
-    }
-
-    return static_cast<u8>(result);
-}
-
-// the decals of a cell that a column of an upright face can show
-static auto FaceDecals(level const& lvl, point_i cell, vec_i normal, f64 along) -> std::vector<decal const*>
-{
-    std::vector<decal const*> result;
-    for (auto const& placed : lvl.decals().at(cell)) {
-        if (placed.Plane == decal_plane::Wall && placed.Face.Normal == normal && placed.reaches_u(along)) { result.push_back(&placed); }
-    }
-    return result;
-}
-
-static auto PlaneDecals(level const& lvl, point_i cell, decal_plane plane) -> std::vector<decal const*>
-{
-    std::vector<decal const*> result;
-    for (auto const& placed : lvl.decals().at(cell)) {
-        if (placed.Plane == plane) { result.push_back(&placed); }
-    }
-    return result;
-}
-
-static auto OverlayAt(level const& lvl, std::span<decal const* const> marks, f64 u, f64 v) -> decal_overlay
-{
-    decal_overlay result;
-    for (auto const* mark : marks) { lvl.decals().apply(*mark, u, v, lvl.time(), result); }
-    return result;
-}
 
 ////////////////////////////////////////////////////////////
 
@@ -536,14 +397,14 @@ void raycaster::draw_surface_riser(frame const& frame, column_hit& col, bool isF
 
     vec_i const normal {prevCell.X - cell.X, prevCell.Y - cell.Y};
     f64 const   along {alongY ? edge.Y : edge.X};
-    auto const  faceDecals {FaceDecals(frame.Level, cell, normal, along)};
+    auto const  faceDecals {frame.Level.decals().on_face(cell, normal, along)};
 
     light_ramp ramp {from, to - 1, LIGHT_ROW_STEP};
     for (i32 y {from}; y < to; ++y) {
         i32 const  texY {WallTexelY(height_at(y))};
         auto const light {ramp.at(y, [&](i32 row) { return lit.at(litPos, height_at(row)); })};
 
-        auto const overlay {OverlayAt(frame.Level, faceDecals, along, height_at(y))};
+        auto const overlay {frame.Level.decals().overlay_at(faceDecals, along, height_at(y), frame.Level.time())};
 
         draw_texel(frame, {.Column = col.X, .Row = y, .Texture = tex, .Offset = TexelOffset(texX, texY, WALL_SIZE.Width), .WorldPos = litPos, .Light = light, .Decal = overlay.Color, .DecalAlpha = overlay.Alpha});
         _objectDepthBuffer[PixelIndex(_screenSize.Width, col.X, y)] = t;
@@ -589,7 +450,7 @@ void raycaster::draw_flat_surface(frame const& frame, column_hit& col, bool isFl
 
     auto const lit {frame.Level.lighting().surface_in_cell(map, frame.Viewer, cell)};
 
-    auto const surfaceDecals {PlaneDecals(frame.Level, cell, isFloor ? decal_plane::Floor : decal_plane::Ceiling)};
+    auto const surfaceDecals {frame.Level.decals().on_plane(cell, isFloor ? decal_plane::Floor : decal_plane::Ceiling)};
 
     auto const dp {player.Position - cell};
     auto const [vx, vy] {col.RayDir};
@@ -648,7 +509,7 @@ void raycaster::draw_flat_surface(frame const& frame, column_hit& col, bool isFl
         i32 const   texY {WrapTexel(pos.Y, WALL_SIZE.Height)};
         usize const pxIdx {PixelIndex(_screenSize.Width, col.X, y)};
 
-        auto const overlay {OverlayAt(frame.Level, surfaceDecals, pos.X, pos.Y)};
+        auto const overlay {frame.Level.decals().overlay_at(surfaceDecals, pos.X, pos.Y, frame.Level.time())};
 
         draw_texel(frame, {.Column = col.X, .Row = y, .Texture = tex, .Offset = TexelOffset(texX, texY, WALL_SIZE.Width), .WorldPos = pos, .Light = light, .Glow = selfLit ? surface.FloorEmissive : 0.0, .GlowColor = glowColor, .Decal = overlay.Color, .DecalAlpha = overlay.Alpha});
         _objectDepthBuffer[pxIdx] = t;
@@ -738,9 +599,9 @@ void raycaster::draw_floor_ceiling_column(frame const& frame, column_hit& col)
         u32 walls {0};
         if (_quality.ContactShadows) {
             if (!known.WallsKnown) {
-                known.Walls         = WallSides(map, cell);
-                known.FloorRisers   = RiserSides(map, frame.MapSize, cell, true);
-                known.CeilingRisers = RiserSides(map, frame.MapSize, cell, false);
+                known.Walls         = map.wall_sides(cell);
+                known.FloorRisers   = map.riser_sides(cell, true);
+                known.CeilingRisers = map.riser_sides(cell, false);
                 known.WallsKnown    = true;
             }
             walls = known.Walls;
@@ -827,7 +688,7 @@ void raycaster::draw_wall_column(frame const& frame, column_hit const& col)
         }
     }
 
-    auto const faceDecals {FaceDecals(frame.Level, col.Cell, hit.Face.Normal, hit.Face.Along)};
+    auto const faceDecals {frame.Level.decals().on_face(col.Cell, hit.Face.Normal, hit.Face.Along)};
 
     light_ramp ramp {col.Top, col.Bottom - 1, LIGHT_ROW_STEP};
     for (i32 y {col.Top}; y < col.Bottom; y++) {
@@ -837,7 +698,7 @@ void raycaster::draw_wall_column(frame const& frame, column_hit const& col)
         auto const light {ramp.at(y, [&](i32 row) { return lit.at(surfacePos, height_at(row), normal); })};
         f64 const  shade {1.0 - OcclusionShade(1.0 - cornerShade, light)};
 
-        auto const overlay {OverlayAt(frame.Level, faceDecals, hit.Face.Along, height_at(y))};
+        auto const overlay {frame.Level.decals().overlay_at(faceDecals, hit.Face.Along, height_at(y), frame.Level.time())};
 
         draw_texel(frame, {.Column = col.X, .Row = y, .Texture = tex, .Offset = TexelOffset(texX, texY, WALL_SIZE.Width), .WorldPos = surfacePos, .Light = light, .Shade = shade, .Decal = overlay.Color, .DecalAlpha = overlay.Alpha});
         _objectDepthBuffer[PixelIndex(_screenSize.Width, col.X, y)] = hit.Distance;

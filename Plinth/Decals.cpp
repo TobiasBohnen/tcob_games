@@ -93,6 +93,31 @@ auto decals::at(point_i cell) const -> std::span<decal const>
     return it == _cells.end() ? std::span<decal const> {} : it->second;
 }
 
+auto decals::on_face(point_i cell, vec_i normal, f64 along) const -> std::vector<decal const*>
+{
+    std::vector<decal const*> result;
+    for (auto const& placed : at(cell)) {
+        if (placed.Plane == decal_plane::Wall && placed.Face.Normal == normal && placed.reaches_u(along)) { result.push_back(&placed); }
+    }
+    return result;
+}
+
+auto decals::on_plane(point_i cell, decal_plane plane) const -> std::vector<decal const*>
+{
+    std::vector<decal const*> result;
+    for (auto const& placed : at(cell)) {
+        if (placed.Plane == plane) { result.push_back(&placed); }
+    }
+    return result;
+}
+
+auto decals::overlay_at(std::span<decal const* const> marks, f64 u, f64 v, milliseconds now) const -> decal_overlay
+{
+    decal_overlay result;
+    for (auto const* mark : marks) { apply(*mark, u, v, now, result); }
+    return result;
+}
+
 // per texel, so a decal is as coarse as the textures
 auto decals::coverage(decal const& d, f64 u, f64 v, milliseconds now) const -> f64
 {

@@ -73,11 +73,14 @@ public:
     void add(decal d, milliseconds now);
     auto at(point_i cell) const -> std::span<decal const>;
 
-    void apply(decal const& d, f64 u, f64 v, milliseconds now, decal_overlay& overlay) const;
+    auto on_face(point_i cell, vec_i normal, f64 along) const -> std::vector<decal const*>; // those that a column of an upright face can show
+    auto on_plane(point_i cell, decal_plane plane) const -> std::vector<decal const*>;
+    auto overlay_at(std::span<decal const* const> marks, f64 u, f64 v, milliseconds now) const -> decal_overlay;
 
 private:
     static constexpr usize INITIAL_STYLES {16};
 
+    void apply(decal const& d, f64 u, f64 v, milliseconds now, decal_overlay& overlay) const;
     auto coverage(decal const& d, f64 u, f64 v, milliseconds now) const -> f64;
     auto expired(decal const& d, milliseconds now) const -> bool;
     auto cells_of(decal const& d) const -> std::vector<point_i>;
