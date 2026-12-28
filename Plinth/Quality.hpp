@@ -22,5 +22,4 @@ struct quality_settings {
     bool   VoxelAo {};
     bool   Dithering {};
     bool   ContactShadows {};
-    i32    ColorSteps {};
 };

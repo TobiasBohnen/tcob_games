@@ -9,8 +9,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
-#include <span>
 
 ////////////////////////////////////////////////////////////
 
@@ -63,23 +61,6 @@ inline auto DitherTint(color_d tint, isize x, isize y) -> color_d
     f64 const  threshold {BAYER_4X4[static_cast<usize>(((y & 3) << 2) | (x & 3))]};
     auto const quantize {[&](f64 t) { return static_cast<f64>(static_cast<i32>((t * DITHERING_LIGHT_BANDS) + threshold)) * invBands; }}; // a tint is never negative, so truncating is flooring
     return color_d {.R = quantize(tint.R), .G = quantize(tint.G), .B = quantize(tint.B)};
-}
-
-inline void ReducePalette(std::span<u32> screen, i32 steps)
-{
-    if (steps < 2) { return; }
-
-    f64 const levels {static_cast<f64>(steps - 1)};
-
-    std::array<u8, 256> reduced {};
-    for (usize c {0}; c < reduced.size(); ++c) {
-        f64 const level {std::round(std::sqrt(static_cast<f64>(c) / 255.0) * levels) / levels};
-        reduced[c] = static_cast<u8>(std::round(level * level * 255.0));
-    }
-
-    for (auto& pixel : screen) {
-        pixel = PackABGR(reduced[pixel & 0xFF], reduced[(pixel >> 8) & 0xFF], reduced[(pixel >> 16) & 0xFF]);
-    }
 }
 
 inline auto AddPixel(u32 px, u32 add, f64 t) -> u32
