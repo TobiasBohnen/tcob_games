@@ -52,9 +52,12 @@ public:
     void animate(f64 dt);                           // seconds; moves the parts and switches their grids
 
     // worldPos: x/y of the object and the absolute height of its bottom
+    auto to_object(point3_d worldPos, point3_d world) const -> vec3_d;
+    auto from_object(point3_d worldPos, vec3_d const& local) const -> point3_d;
+    auto reach(point3_d worldPos, point3_d from) const -> f64; // distance from `from` to the farthest corner of any part
     auto make_transform(point3_d worldPos, voxel_part const& part) const -> voxel_transform;
     auto world_diagonal(voxel_part const& part) const -> f64;
-    auto height() const -> f64; // top of the highest part, ignoring rotation
+    auto height() const -> f64;                                // top of the highest part, ignoring rotation
     auto segment_hits(point3_d worldPos, point_d from, point_d to, f64 z, f64 radius) const -> bool;
     auto filled_at(point3_d worldPos, point_d pos, f64 z) const -> bool;
 };

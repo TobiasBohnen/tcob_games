@@ -373,13 +373,13 @@ auto voxel_effect::shake_offset() const -> vec3_d
             .Z = amount * 0.33 * ((0.6 * std::sin((phase * 1.57) + 2.3)) + (0.4 * std::sin((phase * 2.53) + 0.4)))};
 }
 
-auto voxel_effect::shade_voxel(color base, f64 noise, f64 rise) const -> voxel_shade
+auto voxel_effect::shade_voxel(color base, f64 noise, f64 along) const -> voxel_shade
 {
     if (!Sweep || Sweep->Keys.empty() || LifeTime <= 0.0) { return {.Color = base}; }
 
     auto const& sweep {*Sweep};
-    f64 const   height {sweep.HeightBias < 0.0 ? 1.0 - rise : rise};
-    f64         age {(Time / LifeTime) - (std::lerp(noise, height, std::abs(sweep.HeightBias)) * sweep.Spread)};
+    f64 const   order {sweep.Bias < 0.0 ? 1.0 - along : along};
+    f64         age {(Time / LifeTime) - (std::lerp(noise, order, std::abs(sweep.Bias)) * sweep.Spread)};
     if (age < 0.0) { return {.Color = base}; }
 
     // every voxel flickers on its own

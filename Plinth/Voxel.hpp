@@ -148,10 +148,12 @@ struct voxel_key {
 struct voxel_sweep {
     std::vector<voxel_key> Keys {};           // ordered by At; the last one stays
     f64                    Spread {0.5};      // part of LifeTime the front needs to reach every voxel
-    f64                    HeightBias {0.0};  // 0: random order, 1: from the bottom up, -1: from the top down
+    f64                    Bias {0.0};        // 0: random order, 1: from the bottom up or away from Origin, -1: the other way round
     f64                    Flicker {0.0};     // part of LifeTime a voxel jumps back and forth in Keys
     f64                    FlickerRate {2.0}; // times per second
     bool                   Crumble {false};   // after Spread the voxels vanish, and the object is gone at the end
+
+    std::optional<vec3_d> Origin {};          // in the object's space (see voxel_object::to_object); the front starts there
 };
 
 struct voxel_shade {
@@ -178,6 +180,6 @@ struct voxel_effect {
     auto dissolved() const -> f64;
     auto tint_strength() const -> f64;
     auto shake_offset() const -> vec3_d;
-    auto shade_voxel(color base, f64 noise, f64 rise) const -> voxel_shade;
+    auto shade_voxel(color base, f64 noise, f64 along) const -> voxel_shade;
     auto removes_object() const -> bool;
 };

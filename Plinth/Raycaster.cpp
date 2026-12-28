@@ -889,6 +889,13 @@ void raycaster::draw_voxel_objects(frame const& frame)
         bool const fxSweep {vo->Effect && vo->Effect->Sweep};
         f64 const  fxHeight {fxSweep ? std::max(vo->height(), EPSILON) : 1.0};
 
+        std::optional<point3_d> fxOrigin;
+        f64                     fxReach {1.0};
+        if (fxSweep && vo->Effect->Sweep->Origin) {
+            fxOrigin = vo->from_object(go.world_position(), *vo->Effect->Sweep->Origin);
+            fxReach  = std::max(vo->reach(go.world_position(), *fxOrigin), EPSILON);
+        }
+
         auto const [left, right, top, bottom, nearest, maxWallDist] {*bounds};
 
         auto const edge_len_sq {[&](i32 col) { return camera.ray_dir(col).length_squared(); }};
@@ -998,8 +1005,12 @@ void raycaster::draw_voxel_objects(frame const& frame)
                     if (fxSweep) {
                         // by the center of the voxel, so that it changes as a whole
                         auto const center {nearestView->Xf.to_world({.X = nearestHit.Cell.X + 0.5, .Y = nearestHit.Cell.Y + 0.5, .Z = nearestHit.Cell.Z + 0.5})};
-                        f64 const  rise {std::clamp((center.Z - go.world_z()) / fxHeight, 0.0, 1.0)};
-                        auto const swept {vo->Effect->shade_voxel(base, VoxelNoise(nearestHit.Cell), rise)};
+                        f64        along {(center.Z - go.world_z()) / fxHeight};
+                        if (fxOrigin) {
+                            auto const d {center - *fxOrigin};
+                            along = std::sqrt(d.dot(d)) / fxReach;
+                        }
+                        auto const swept {vo->Effect->shade_voxel(base, VoxelNoise(nearestHit.Cell), std::clamp(along, 0.0, 1.0))};
                         base = swept.Color;
                         glow = std::max(glow, swept.Glow);
                     }

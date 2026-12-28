@@ -203,10 +203,11 @@ void player::fire(level& level, bool alt)
                                                                                                {.At = 0.35, .Color = black, .Mix = 0.88},
                                                                                                {.At = 0.5, .Color = black, .Mix = 0.0}},
                                                                                .Spread      = 0.45,
-                                                                               .HeightBias  = 0.6,
+                                                                               .Bias        = 0.6,
                                                                                .Flicker     = 0.05,
                                                                                .FlickerRate = 2.2,
-                                                                               .Crumble     = false}};
+                                                                               .Crumble     = false,
+                                                                               .Origin      = voxel->to_object(base_of(*target).world_position(), ev.At)}};
                     }
                 }
             }

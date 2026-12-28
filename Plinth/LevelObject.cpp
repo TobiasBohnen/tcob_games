@@ -60,7 +60,32 @@ auto light_effect::intensity_of(f64 own) const -> f64
 
 ////////////////////////////////////////////////////////////
 
-////////////////////////////////////////////////////////////
+auto voxel_object::to_object(point3_d worldPos, point3_d world) const -> vec3_d
+{
+    auto const rot {Mat3FromEuler(Yaw, Pitch, Roll)};
+    return Pivot + Mat3RotateInverse(rot, ((world - worldPos) * (1.0 / Scale)) - Pivot);
+}
+
+auto voxel_object::from_object(point3_d worldPos, vec3_d const& local) const -> point3_d
+{
+    auto const rot {Mat3FromEuler(Yaw, Pitch, Roll)};
+    return worldPos + ((Pivot + Mat3Rotate(rot, local - Pivot)) * Scale);
+}
+
+auto voxel_object::reach(point3_d worldPos, point3_d from) const -> f64
+{
+    f64 farthest {0.0};
+    for (auto const& part : Parts) {
+        if (!part.Grid) { continue; }
+
+        auto const xf {make_transform(worldPos, part)};
+        for (auto const& corner : part.Grid->corners()) {
+            auto const d {xf.to_world(corner) - from};
+            farthest = std::max(farthest, d.dot(d));
+        }
+    }
+    return std::sqrt(farthest);
+}
 
 // A part turns around its own pivot (voxel_transform turns around Pivot), then the whole object turns around the
 // object's Pivot: the part's own orientation is applied first, the object's second.
