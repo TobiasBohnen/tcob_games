@@ -47,17 +47,16 @@ public:
     std::vector<voxel_clip>       Clips {};
     std::optional<voxel_playback> Playing {};
 
-    void play(string const& name, f64 speed = 1.0); // starts the clip, unless it already plays; 1 is the normal speed
-    void stop();                                    // the parts stay as they are
-    void animate(f64 dt);                           // seconds; moves the parts and switches their grids
+    void play(string const& name, f64 speed = 1.0);
+    void stop();
+    void animate(f64 dt);
 
-    // worldPos: x/y of the object and the absolute height of its bottom
     auto to_object(point3_d worldPos, point3_d world) const -> vec3_d;
     auto from_object(point3_d worldPos, vec3_d const& local) const -> point3_d;
-    auto reach(point3_d worldPos, point3_d from) const -> f64; // distance from `from` to the farthest corner of any part
+    auto reach(point3_d worldPos, point3_d from) const -> f64;
     auto make_transform(point3_d worldPos, voxel_part const& part) const -> voxel_transform;
     auto world_diagonal(voxel_part const& part) const -> f64;
-    auto height() const -> f64;                                // top of the highest part, ignoring rotation
+    auto height() const -> f64;
     auto segment_hits(point3_d worldPos, point_d from, point_d to, f64 z, f64 radius) const -> bool;
     auto filled_at(point3_d worldPos, point_d pos, f64 z) const -> bool;
 };
@@ -82,15 +81,15 @@ public:
     auto id() const -> uid;
     auto name() const -> string const&;
 
-    auto position() const -> point3_d; // x/y and Position.Z (relative or absolute, see the kind)
+    auto position() const -> point3_d;
     void set_position(point3_d p);
     void set_xy(point_d p);
 
-    auto floor_z() const -> f64;  // reported by the renderer each frame: the floor height the object stands on, 0 for flying kinds
+    auto floor_z() const -> f64;
     void set_floor_z(f64 floorZ);
-    auto world_z() const -> f64;  // actual absolute height of the object's base
+    auto world_z() const -> f64;
     auto world_position() const -> point3_d;
-    auto center_z() const -> f64; // actual absolute height of the middle of the visual
+    auto center_z() const -> f64;
 
     auto map_marker() const -> color;
 
@@ -100,7 +99,7 @@ public:
     auto dead() const -> bool;
     void kill();
 
-    auto life_time() const -> std::optional<milliseconds>; // what is left, empty if it does not expire
+    auto life_time() const -> std::optional<milliseconds>;
 
     auto sprite() const -> sprite_object const*;
     auto sprite() -> sprite_object*;
@@ -110,7 +109,7 @@ public:
 protected:
     object_base(uid id, object_desc const& desc);
 
-    void age(seconds dt); // counts the life time down and kills the object when it runs out; runs the effect of a voxel visual
+    void age(seconds dt);
 
 private:
     uid           _id;
@@ -188,8 +187,8 @@ public:
     cell_callback      OnEnterCell;
     collision_callback OnCollision;
 
-    void enter(level& lvl, point_i cell);                         // call with every cell the object is in; the callback gets the ones it has not been in before
-    void collide(level& lvl, collision_event const& event) const; // call when the object runs into something; OnCollision runs once the update loop is done
+    void enter(level& lvl, point_i cell);
+    void collide(level& lvl, collision_event const& event) const;
 
 private:
     std::optional<point_i> _lastCell;
@@ -207,7 +206,6 @@ class particle_source {
 public:
     std::optional<particle_stream> Stream;
 
-    // call with the velocity of the object on every update: the particles are spread along the path it covered since the last one
     void emit_stream(level& lvl, object_base const& self, vec3_d const& velocity, f64 dt);
 
 private:
@@ -302,14 +300,10 @@ auto base_of(level_object const& o) -> object_base const&;
 
 auto is_flying(level_object const& o) -> bool;
 
-// the object's light placed in the world: Position is the owner's world position plus the light's offset; empty for kinds without a light
 auto world_light(level_object const& o) -> std::optional<light_source>;
 
-// the object's beam placed in the world: Start and End are offsets from the owner's world position; empty for objects without a beam
 auto world_beam(level_object const& o) -> std::optional<light_beam>;
 
-// adds the lights of an object, beams included, to those that stay where they are or to those that move by themselves
 void collect_lights(level_object const& o, std::vector<light_source>& fixed, std::vector<light_source>& moving);
 
-// whether the move from -> to of a circle with `radius` runs into the object; voxel objects are tested against their voxels at height z
 auto overlaps(level_object const& o, point_d from, point_d to, f64 radius, std::optional<f64> z) -> bool;

@@ -41,5 +41,5 @@ private:
 
     std::vector<u8> _textures;
 
-    std::vector<std::vector<texture_entry>> _directory {}; // by texture id, then variant; a variant that was not loaded has no size
+    std::vector<std::vector<texture_entry>> _directory {};
 };

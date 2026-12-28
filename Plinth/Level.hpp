@@ -50,7 +50,7 @@ public:
 
     auto can_move_to(point_d from, point_d to, f64 radius, f64 height, f64 z, bool flying, uid ignore) const -> bool;
     auto find_blocker(point_d from, point_d to, f64 radius, f64 height, f64 z, bool flying, uid ignore) const -> std::optional<blocker>;
-    auto floor_z_at(point_d pos) const -> f64; // absolute height of the floor under a position
+    auto floor_z_at(point_d pos) const -> f64;
 
     void defer(std::function<void(level&)> action);
 

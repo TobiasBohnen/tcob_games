@@ -37,7 +37,7 @@ public:
     bool Cheater {false};
 
     void move(level const& lvl, f64 forwardAmount, f64 strafeAmount, f64 rotateAmount);
-    void tilt(f64 amount); // up for positive amounts, in radians
+    void tilt(f64 amount);
 
     void update(seconds deltaTime, level const& lvl);
 
@@ -51,10 +51,10 @@ public:
     static constexpr f64 Height {0.6};
 
 private:
-    auto look_direction() const -> vec3_d;                 // unit vector, where the player is looking
-    auto hand_origin(f64 side) const -> point3_d;          // where a shot from the hand on this side starts: 1 for the right, -1 for the left, 0 for the middle
-    auto shot_origin() const -> point3_d;                  // where what the player fires starts: the hand that holds the weapon
-    auto shot_direction(level const& lvl) const -> vec3_d; // unit vector from there to the point that the player is looking at
+    auto look_direction() const -> vec3_d;
+    auto hand_origin(f64 side) const -> point3_d;
+    auto shot_origin() const -> point3_d;
+    auto shot_direction(level const& lvl) const -> vec3_d;
 
     weapon_hand _hands {weapon_hand::Right};
     bool        _doBob {false};

@@ -51,10 +51,10 @@ inline auto MakeLightParams(point_d pos, f64 z, f64 range, f64 intensity, color_
 
 // a light that reaches a cell
 struct cell_light {
-    u32 Light {0};                        // index into lights()
-    u16 Seen {0xFFFF};                    // the 4x4 parts of the cell, row by row, that see the light: all, unless something is in the way of some of them
+    u32 Light {0};     // index into lights()
+    u16 Seen {0xFFFF}; // the 4x4 parts of the cell, row by row, that see the light: all, unless something is in the way of some of them
 
-    auto sees(point_d pos) const -> bool; // whether the part of the cell that `pos` is in sees the light
+    auto sees(point_d pos) const -> bool;
 };
 
 ////////////////////////////////////////////////////////////
@@ -72,13 +72,10 @@ inline auto MakeViewer(point_d pos, f64 eyeZ, f64 range, f64 intensity) -> light
 
 inline constexpr f64 SEEN_MIN_LIGHT {0.02}; // a surface lit dimmer than this (brightest channel) does not count as seen
 
-// how brightly a surface is lit, 0..1: the light is tone mapped and rarely gets past 0.5, so that counts as fully lit
 inline auto LightLevel(color_d light) -> f64 { return std::min(std::max(light.R, std::max(light.G, light.B)) * 2.0, 1.0); }
 
-// whether a surface lit with this tint is bright enough to be made out on screen
 inline auto IsVisiblyLit(color_d tint, f64 minLight = SEEN_MIN_LIGHT) -> bool { return std::max(tint.R, std::max(tint.G, tint.B)) >= minLight; }
 
-// how much of a shade that walls cast on a surface (contact shadows, corners; 0..1) is left where the surface is lit like this: under a bright light it is weaker
 inline auto OcclusionShade(f64 shade, color_d light) -> f64
 {
     constexpr f64 LIGHT_RELIEF {0.6}; // how much of the shade a fully lit surface loses
@@ -175,18 +172,14 @@ private:
 // a stretch of surface that is lit: the lights that reach it, and what else the lookup of its light takes
 class lit_surface {
 public:
-    // the light that reaches a point of the surface, at height z; normal: the world direction the surface faces (unit length), if it matters
     auto at(point_d pos, f64 z, std::optional<vec3_d> const& normal = std::nullopt) const -> color_d;
 
 private:
     friend class lighting;
 
-    // a whole cell: which lights reach a pixel is told for each pixel
     lit_surface(lighting const& owner, map const& map, light_viewer const& viewer, point_i cell);
-    // one point only (a wall column): which lights reach it and the glow are the same for every pixel
     lit_surface(lighting const& owner, map const& map, light_viewer const& viewer, point_d pos);
 
-    // a surface inside a blocking cell (a door) has two sides: what lights it is what the viewer's side sees
     auto seen_from(point_d pos) const -> point_d;
     auto reaches(point_d pos, point_d visibleFrom, cell_light const& entry) const -> bool;
 
@@ -197,9 +190,9 @@ private:
     light_viewer const& _viewer;
 
     bool                        _inBlocker;
-    std::span<cell_light const> _entries; // the lights listed for the cell
+    std::span<cell_light const> _entries;
 
     bool             _resolved {false};
-    std::vector<u32> _reaching {};        // indices into the light list, once resolved
+    std::vector<u32> _reaching {};
     color_d          _glow {};
 };

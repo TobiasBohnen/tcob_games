@@ -52,7 +52,7 @@ public:
 
     vec3_i Size {};
 
-    auto face_ao(voxel_ray_hit const& hit, point3_d const& localHitPos) const -> f64; // 0..1, 1 = unoccluded
+    auto face_ao(voxel_ray_hit const& hit, point3_d const& localHitPos) const -> f64;
 
     auto raycast(point3_d const& origin, vec3_d const& dir, f64 maxT, f64 dissolved = 0.0) const -> voxel_ray_hit;
 
@@ -73,7 +73,7 @@ private:
 
 auto LoadVoxels(string const& path) -> std::optional<voxel_grid>;
 
-auto VoxelNoise(vec3_i cell) -> f64; // 0..1, fixed for every cell
+auto VoxelNoise(vec3_i cell) -> f64;
 auto IsDissolved(vec3_i cell, f64 amount) -> bool;
 
 ////////////////////////////////////////////////////////////
@@ -133,7 +133,6 @@ struct voxel_playback {
     f64   Speed {1.0};
 };
 
-// a clip that shows the frames of one part one after the other, `fps` frames per second
 auto MakeFlipbook(string const& name, usize part, usize frames, f64 fps) -> voxel_clip;
 
 // how a voxel looks some time after the sweep has reached it

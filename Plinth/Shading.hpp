@@ -82,7 +82,6 @@ inline void ReducePalette(std::span<u32> screen, i32 steps)
     }
 }
 
-// adds `add`, scaled by t, to a pixel
 inline auto AddPixel(u32 px, u32 add, f64 t) -> u32
 {
     u32 const w {static_cast<u32>(std::clamp(t, 0.0, 1.0) * 256.0)};
@@ -92,7 +91,6 @@ inline auto AddPixel(u32 px, u32 add, f64 t) -> u32
     return PackABGR(static_cast<u8>(r), static_cast<u8>(g), static_cast<u8>(b));
 }
 
-// a voxel color with the tint of an effect: the tint times the brightness of the color, blended in by `amount`, then lit
 inline auto EffectPixel(color const& surface, color_d tint, f64 amount, color_d light) -> u32
 {
     auto const own {ToColorD(surface)};

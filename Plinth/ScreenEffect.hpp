@@ -49,10 +49,8 @@ private:
     u32                _abgr;
 };
 
-// red pixels everywhere, in random order
 auto MakeDeathEffect(size_i size, milliseconds duration = 1500ms) -> std::unique_ptr<screen_effect>;
 
-// black from the center outwards; the rim is noisy, so it crumbles instead of cutting a hard circle
 auto MakeDissolveEffect(size_i size, milliseconds duration = 1500ms, f64 edge = 0.25) -> std::unique_ptr<screen_effect>;
 
 ////////////////////////////////////////////////////////////

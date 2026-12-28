@@ -100,7 +100,6 @@ inline auto Rotate(vec_d const& v, f64 angle) -> vec_d
     return {(v.X * c) - (v.Y * s), (v.X * s) + (v.Y * c)};
 }
 
-// narrows down where the way gets blocked, between `free` and `blocked`; isBlocked(free, mid) tests the part from the one to the other
 inline auto Bisect(f64 free, f64 blocked, i32 steps, auto&& isBlocked) -> std::pair<f64, f64>
 {
     for (i32 i {0}; i < steps; ++i) {
@@ -133,7 +132,6 @@ struct screen_target {
 
 using mat3_d = std::array<f64, 3 * 3>; // row-major
 
-// R = Rz(yaw) * Ry(pitch) * Rx(roll)
 inline auto Mat3FromEuler(radian_d yaw, radian_d pitch, radian_d roll) -> mat3_d
 {
     f64 const cy {yaw.cos()}, sy {yaw.sin()};
@@ -144,7 +142,6 @@ inline auto Mat3FromEuler(radian_d yaw, radian_d pitch, radian_d roll) -> mat3_d
             -sp, cp * sr, cp * cr};
 }
 
-// a * b: b is applied first
 inline auto Mat3Multiply(mat3_d const& a, mat3_d const& b) -> mat3_d
 {
     mat3_d r {};
@@ -163,7 +160,6 @@ inline auto Mat3Rotate(mat3_d const& m, vec3_d const& v) -> vec3_d
             .Z = (m[6] * v.X) + (m[7] * v.Y) + (m[8] * v.Z)};
 }
 
-// the transpose, which is the inverse of a rotation
 inline auto Mat3RotateInverse(mat3_d const& m, vec3_d const& v) -> vec3_d
 {
     return {.X = (m[0] * v.X) + (m[3] * v.Y) + (m[6] * v.Z),
@@ -193,7 +189,6 @@ struct color_d {
 
 inline constexpr color_d COLOR_WHITE {.R = 1.0, .G = 1.0, .B = 1.0};
 
-// a byte color as channels in 0..1
 constexpr auto ToColorD(color const& c) -> color_d { return {.R = c.R / 255.0, .G = c.G / 255.0, .B = c.B / 255.0}; }
 
 constexpr auto PackABGR(u8 r, u8 g, u8 b) -> u32 { return 0xFF000000u | (static_cast<u32>(b) << 16) | (static_cast<u32>(g) << 8) | static_cast<u32>(r); }

@@ -44,14 +44,12 @@ struct decal {
     f64 V {0.0}; // up on a wall, or on the floor or ceiling
     f64 Radius {0.0};
 
-    // the distance from the center along the surface, round a pillar the short way
     auto offset_u(f64 u) const -> f64
     {
         f64 const d {u - U};
         return Face.Wrap > 0.0 ? d - (Face.Wrap * std::round(d / Face.Wrap)) : d;
     }
 
-    // whether a point can be covered, with a texel to spare
     auto reaches_u(f64 u) const -> bool { return std::abs(offset_u(u)) <= Radius + (1.0 / WALL_SIZE.Width); }
     auto reaches_v(f64 v) const -> bool { return std::abs(v - V) <= Radius + (1.0 / WALL_SIZE.Width); }
 };
@@ -73,7 +71,7 @@ public:
     void add(decal d, milliseconds now);
     auto at(point_i cell) const -> std::span<decal const>;
 
-    auto on_face(point_i cell, vec_i normal, f64 along) const -> std::vector<decal const*>; // those that a column of an upright face can show
+    auto on_face(point_i cell, vec_i normal, f64 along) const -> std::vector<decal const*>;
     auto on_plane(point_i cell, decal_plane plane) const -> std::vector<decal const*>;
     auto overlay_at(std::span<decal const* const> marks, f64 u, f64 v, milliseconds now) const -> decal_overlay;
 
@@ -87,7 +85,7 @@ private:
     void remove(decal const& d);
 
     std::vector<decal_style>                    _styles {INITIAL_STYLES};
-    std::unordered_map<u64, std::vector<decal>> _cells; // by cell, a decal is in every cell that it reaches into
-    std::deque<decal>                           _order; // oldest first
+    std::unordered_map<u64, std::vector<decal>> _cells;
+    std::deque<decal>                           _order;
     u32                                         _nextSeed {0};
 };

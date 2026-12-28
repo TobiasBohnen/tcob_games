@@ -45,14 +45,14 @@ private:
         isize     Column {};
         isize     Row {};
         u8 const* Texture {nullptr};
-        isize     Offset {};        // byte offset of the texel in the texture
-        point_d   WorldPos {};      // where it is: surfaces near the player are not dithered
+        isize     Offset {};
+        point_d   WorldPos {};
         color_d   Light {};
-        f64       Shade {1.0};      // darkens the light, e.g. near inside corners
-        f64       Glow {0.0};       // 0: shown with its light, 1: shown in GlowColor
+        f64       Shade {1.0};
+        f64       Glow {0.0};
         color_d   GlowColor {.R = 1.0, .G = 1.0, .B = 1.0};
-        color_d   Decal {};         // what the decals on it look like, over the texture and under the light
-        f64       DecalAlpha {0.0}; // 0: no decal
+        color_d   Decal {};
+        f64       DecalAlpha {0.0};
     };
 
     auto accumulate_light(frame const& frame, point_d const& surfacePos, f64 surfaceZ, point_i cell, std::optional<vec3_d> const& normal = std::nullopt) const -> color_d;
@@ -78,8 +78,8 @@ private:
     void apply_pitch();
     auto to_output(screen_bounds const& bounds) const -> std::optional<screen_bounds>;
 
-    std::vector<u32> _screen; // what is drawn: the view without pitch, in a buffer that is larger than the output while the player looks up or down
-    std::vector<u32> _output; // the picture, when the player looks up or down
+    std::vector<u32> _screen;
+    std::vector<u32> _output;
 
     std::vector<f64>                          _wallDepthBuffer;
     std::vector<f64>                          _objectDepthBuffer;
@@ -88,12 +88,12 @@ private:
 
     texture_cache&   _cache;
     quality_settings _quality;
-    size_i           _screenSize; // of the buffer that is drawn this frame
-    size_i           _outputSize; // of the picture
+    size_i           _screenSize;
+    size_i           _outputSize;
     f64              _projPlaneDist {0};
     f64              _pitchCos {1.0};
     f64              _pitchSin {0.0};
-    i32              _axisY {0}; // the row of the buffer that the view direction goes through
+    i32              _axisY {0};
 
     task_manager& _taskManager;
 
