@@ -16,6 +16,7 @@
 #include "Lighting.hpp"
 #include "Map.hpp"
 #include "TextureCache.hpp"
+#include "Voxel.hpp"
 #include "Walls.hpp"
 
 // what a shot is stopped by: the ball and the beam are this thick, and so is the line of sight that they are aimed along
@@ -188,13 +189,24 @@ void player::fire(level& level, bool alt)
             if (ev.By.Kind == block_kind::Object && ev.By.Object) {
                 if (auto* target {lvl.find_object(*ev.By.Object)}) {
                     if (auto* voxel {base_of(*target).voxel()}) {
-                        voxel->Effect = voxel_effect {.Tint        = {.R = 1.0, .G = 0.15, .B = 0.15},
-                                                      .TintAmount  = 1.0,
-                                                      .TintGlow    = 0.6,
-                                                      .BlinkRate   = 12.0,
-                                                      .ShakeAmount = 0.04,
-                                                      .LifeTime    = 2.3,
-                                                      .Dissolve    = true};
+                        // catches fire from the bottom up, chars and crumbles
+                        color_d const yellow {.R = 1.0, .G = 0.9, .B = 0.4};
+                        color_d const orange {.R = 1.0, .G = 0.45, .B = 0.05};
+                        color_d const red {.R = 0.55, .G = 0.08, .B = 0.02};
+                        color_d const black {.R = 0.0, .G = 0.0, .B = 0.0};
+
+                        voxel->Effect = voxel_effect {.LifeTime = 4.0,
+                                                      .Sweep    = voxel_sweep {.Keys        = {{.At = 0.0, .Color = yellow, .Glow = 1.0},
+                                                                                               {.At = 0.1, .Color = orange, .Glow = 1.0},
+                                                                                               {.At = 0.25, .Color = red, .Glow = 0.7},
+                                                                                               {.At = 0.5, .Color = black, .Mix = 0.88},
+                                                                                               {.At = 0.35, .Color = black, .Mix = 0.88},
+                                                                                               {.At = 0.5, .Color = black, .Mix = 0.0}},
+                                                                               .Spread      = 0.45,
+                                                                               .HeightBias  = 0.6,
+                                                                               .Flicker     = 0.05,
+                                                                               .FlickerRate = 2.2,
+                                                                               .Crumble     = false}};
                     }
                 }
             }

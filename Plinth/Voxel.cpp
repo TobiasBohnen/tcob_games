@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <vector>
@@ -55,15 +56,18 @@ auto voxel_grid::color_at(i32 x, i32 y, i32 z) const -> color
     return _cells[static_cast<usize>(flat_index(x, y, z))];
 }
 
-auto IsDissolved(vec3_i cell, f64 amount) -> bool
+auto VoxelNoise(vec3_i cell) -> f64
 {
-    if (amount <= 0.0) { return false; }
-
     u32 hash {(static_cast<u32>(cell.X) * 73856093u) ^ (static_cast<u32>(cell.Y) * 19349663u) ^ (static_cast<u32>(cell.Z) * 83492791u)};
     hash ^= hash >> 13;
     hash *= 0x5bd1e995u;
     hash ^= hash >> 15;
-    return static_cast<f64>(hash & 0xFFFFFFu) / 16777216.0 < amount;
+    return static_cast<f64>(hash & 0xFFFFFFu) / 16777216.0;
+}
+
+auto IsDissolved(vec3_i cell, f64 amount) -> bool
+{
+    return amount > 0.0 && VoxelNoise(cell) < amount;
 }
 
 auto voxel_grid::raycast(point3_d const& origin, vec3_d const& dir, f64 maxT, f64 dissolved) const -> voxel_ray_hit
@@ -323,4 +327,81 @@ auto LoadVoxels(string const& path) -> std::optional<voxel_grid>
     }
 
     return voxel_grid {result};
+}
+
+////////////////////////////////////////////////////////////
+
+auto MakeFlipbook(string const& name, usize part, usize frames, f64 fps) -> voxel_clip
+{
+    part_track track {.Part = part};
+    for (usize i {0}; i < frames; ++i) { track.Frames.push_back({.Time = static_cast<f64>(i) / fps, .Frame = i}); }
+
+    return {.Name = name, .Length = static_cast<f64>(frames) / fps, .Tracks = {track}};
+}
+
+////////////////////////////////////////////////////////////
+
+auto voxel_effect::fade() const -> f64 { return LifeTime > 0.0 ? std::max(1.0 - (Time / LifeTime), 0.0) : 1.0; }
+
+auto voxel_effect::finished() const -> bool { return LifeTime > 0.0 && Time >= LifeTime; }
+
+auto voxel_effect::dissolved() const -> f64
+{
+    if (!removes_object() || LifeTime <= 0.0) { return 0.0; }
+
+    f64 const progress {std::min(Time / LifeTime, 1.0)};
+    return std::max(progress - Sweep->Spread, 0.0) / std::max(1.0 - Sweep->Spread, EPSILON);
+}
+
+auto voxel_effect::removes_object() const -> bool { return Sweep && Sweep->Crumble; }
+
+auto voxel_effect::tint_strength() const -> f64
+{
+    f64 const blink {BlinkRate > 0.0 && std::fmod(Time * BlinkRate, 1.0) >= 0.5 ? 1.0 - BlinkDepth : 1.0};
+    return TintAmount * fade() * blink;
+}
+
+auto voxel_effect::shake_offset() const -> vec3_d
+{
+    if (ShakeAmount <= 0.0) { return {}; }
+
+    // waves that do not line up, so the shaking does not look regular; mostly sideways
+    f64 const amount {ShakeAmount * fade()};
+    f64 const phase {Time * ShakeRate * TAU};
+    return {.X = amount * ((0.6 * std::sin(phase)) + (0.4 * std::sin((phase * 1.73) + 1.7))),
+            .Y = amount * ((0.6 * std::sin((phase * 1.31) + 0.9)) + (0.4 * std::sin((phase * 2.17) + 4.1))),
+            .Z = amount * 0.33 * ((0.6 * std::sin((phase * 1.57) + 2.3)) + (0.4 * std::sin((phase * 2.53) + 0.4)))};
+}
+
+auto voxel_effect::shade_voxel(color base, f64 noise, f64 rise) const -> voxel_shade
+{
+    if (!Sweep || Sweep->Keys.empty() || LifeTime <= 0.0) { return {.Color = base}; }
+
+    auto const& sweep {*Sweep};
+    f64 const   height {sweep.HeightBias < 0.0 ? 1.0 - rise : rise};
+    f64         age {(Time / LifeTime) - (std::lerp(noise, height, std::abs(sweep.HeightBias)) * sweep.Spread)};
+    if (age < 0.0) { return {.Color = base}; }
+
+    // every voxel flickers on its own
+    age += sweep.Flicker * std::sin((Time * sweep.FlickerRate * TAU) + (noise * 97.0));
+
+    auto const next {std::ranges::find_if(sweep.Keys, [age](voxel_key const& k) { return k.At > age; })};
+
+    voxel_key key;
+    if (next == sweep.Keys.begin()) {
+        key = *next;
+    } else if (next == sweep.Keys.end()) {
+        key = sweep.Keys.back();
+    } else {
+        auto const prev {std::prev(next)};
+        f64 const  w {(age - prev->At) / (next->At - prev->At)};
+        key = {.Color = prev->Color.lerp(next->Color, w), .Mix = std::lerp(prev->Mix, next->Mix, w), .Glow = std::lerp(prev->Glow, next->Glow, w)};
+    }
+
+    auto const mixed {ToColorD(base).lerp(key.Color, key.Mix)};
+    color      result {base};
+    result.R = static_cast<u8>(mixed.R * 255.0);
+    result.G = static_cast<u8>(mixed.G * 255.0);
+    result.B = static_cast<u8>(mixed.B * 255.0);
+    return {.Color = result, .Glow = key.Glow};
 }

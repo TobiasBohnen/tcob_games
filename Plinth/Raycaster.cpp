@@ -886,6 +886,8 @@ void raycaster::draw_voxel_objects(frame const& frame)
         f64 const  fxGlow {vo->Effect ? fxStrength * vo->Effect->TintGlow : 0.0};
         auto const fxTint {vo->Effect ? vo->Effect->Tint : COLOR_WHITE};
         f64 const  fxDissolved {vo->Effect ? vo->Effect->dissolved() : 0.0};
+        bool const fxSweep {vo->Effect && vo->Effect->Sweep};
+        f64 const  fxHeight {fxSweep ? std::max(vo->height(), EPSILON) : 1.0};
 
         auto const [left, right, top, bottom, nearest, maxWallDist] {*bounds};
 
@@ -991,9 +993,21 @@ void raycaster::draw_voxel_objects(frame const& frame)
                                               .Z = nearestHit.FaceAxis == 2 ? static_cast<f64>(nearestHit.FaceSign) : 0.0};
                     auto const   normal {Mat3Rotate(nearestView->Xf.Rotation, localNormal)};
 
+                    color base {nearestHit.Color};
+                    f64   glow {fxGlow};
+                    if (fxSweep) {
+                        // by the center of the voxel, so that it changes as a whole
+                        auto const center {nearestView->Xf.to_world({.X = nearestHit.Cell.X + 0.5, .Y = nearestHit.Cell.Y + 0.5, .Z = nearestHit.Cell.Z + 0.5})};
+                        f64 const  rise {std::clamp((center.Z - go.world_z()) / fxHeight, 0.0, 1.0)};
+                        auto const swept {vo->Effect->shade_voxel(base, VoxelNoise(nearestHit.Cell), rise)};
+                        base = swept.Color;
+                        glow = std::max(glow, swept.Glow);
+                    }
+
                     auto const tint {light_at(litPosXY, litPos.Z, normal) * aoFactor};
-                    u32 const  pixelColor {fxStrength > 0.0 ? EffectPixel(nearestHit.Color, fxTint, fxStrength, tint.lerp(COLOR_WHITE, fxGlow)) : ApplyTint(nearestHit.Color.R, nearestHit.Color.G, nearestHit.Color.B, tint)};
-                    bool const lit {IsVisiblyLit(tint)};
+                    auto const shade {tint.lerp(COLOR_WHITE, glow)};
+                    u32 const  pixelColor {fxStrength > 0.0 ? EffectPixel(base, fxTint, fxStrength, shade) : ApplyTint(base.R, base.G, base.B, shade)};
+                    bool const lit {IsVisiblyLit(shade)};
 
                     i32 const yBlockEnd {std::min(y + stride, bottom)};
                     for (i32 by {y}; by < yBlockEnd; ++by) {

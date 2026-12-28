@@ -60,30 +60,6 @@ auto light_effect::intensity_of(f64 own) const -> f64
 
 ////////////////////////////////////////////////////////////
 
-auto voxel_effect::fade() const -> f64 { return LifeTime > 0.0 ? std::max(1.0 - (Time / LifeTime), 0.0) : 1.0; }
-
-auto voxel_effect::finished() const -> bool { return LifeTime > 0.0 && Time >= LifeTime; }
-
-auto voxel_effect::dissolved() const -> f64 { return Dissolve && LifeTime > 0.0 ? std::min(Time / LifeTime, 1.0) : 0.0; }
-
-auto voxel_effect::tint_strength() const -> f64
-{
-    f64 const blink {BlinkRate > 0.0 && std::fmod(Time * BlinkRate, 1.0) >= 0.5 ? 1.0 - BlinkDepth : 1.0};
-    return TintAmount * fade() * blink;
-}
-
-auto voxel_effect::shake_offset() const -> vec3_d
-{
-    if (ShakeAmount <= 0.0) { return {}; }
-
-    // waves that do not line up, so the shaking does not look regular; mostly sideways
-    f64 const amount {ShakeAmount * fade()};
-    f64 const phase {Time * ShakeRate * TAU};
-    return {.X = amount * ((0.6 * std::sin(phase)) + (0.4 * std::sin((phase * 1.73) + 1.7))),
-            .Y = amount * ((0.6 * std::sin((phase * 1.31) + 0.9)) + (0.4 * std::sin((phase * 2.17) + 4.1))),
-            .Z = amount * 0.33 * ((0.6 * std::sin((phase * 1.57) + 2.3)) + (0.4 * std::sin((phase * 2.53) + 0.4)))};
-}
-
 ////////////////////////////////////////////////////////////
 
 // A part turns around its own pivot (voxel_transform turns around Pivot), then the whole object turns around the
@@ -109,14 +85,6 @@ auto voxel_object::make_transform(point3_d worldPos, voxel_part const& part) con
             .Pivot    = pivot,
             .BaseZ    = world.Z - (pivot.Z * partScale),
             .Scale    = partScale};
-}
-
-auto MakeFlipbook(string const& name, usize part, usize frames, f64 fps) -> voxel_clip
-{
-    part_track track {.Part = part};
-    for (usize i {0}; i < frames; ++i) { track.Frames.push_back({.Time = static_cast<f64>(i) / fps, .Frame = i}); }
-
-    return {.Name = name, .Length = static_cast<f64>(frames) / fps, .Tracks = {track}};
 }
 
 static auto BlendPose(part_pose const& a, part_pose const& b, f64 w) -> part_pose
@@ -317,7 +285,7 @@ void object_base::age(seconds dt)
         if (v->Effect) {
             v->Effect->Time += dt.count();
             if (v->Effect->finished()) {
-                if (v->Effect->Dissolve) {
+                if (v->Effect->removes_object()) {
                     kill();
                 } else {
                     v->Effect.reset();
