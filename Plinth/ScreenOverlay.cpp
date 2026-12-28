@@ -96,7 +96,7 @@ screen_overlay::screen_overlay(texture_cache& cache)
 {
 }
 
-void screen_overlay::update(milliseconds deltaTime)
+void screen_overlay::update(seconds deltaTime)
 {
     if (!_message.empty()) {
         _messageTimer -= deltaTime;

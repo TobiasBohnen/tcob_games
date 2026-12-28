@@ -17,12 +17,12 @@
 
 // how a kind of decal looks; registered under an index, see decals::set_style
 struct decal_style {
-    f64          Radius {0.0};    // world units
-    f64          Roughness {0.0}; // 0: a clean disc, 1: ragged and full of holes
-    color_d      Color {};
-    f64          Alpha {0.0};
-    milliseconds Life {0.0};
-    milliseconds FadeTime {0.0};
+    f64     Radius {0.0};    // world units
+    f64     Roughness {0.0}; // 0: a clean disc, 1: ragged and full of holes
+    color_d Color {};
+    f64     Alpha {0.0};
+    seconds Life {0.0};
+    seconds FadeTime {0.0};
 };
 
 enum class decal_plane : u8 {

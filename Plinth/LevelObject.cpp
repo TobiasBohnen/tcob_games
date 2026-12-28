@@ -309,13 +309,13 @@ void object_base::kill() { _dead = true; }
 
 auto object_base::life_time() const -> std::optional<milliseconds> { return _lifeTime; }
 
-void object_base::age(milliseconds dt)
+void object_base::age(seconds dt)
 {
     if (auto* v {voxel()}) {
-        v->animate(dt.count() / 1000.0);
+        v->animate(dt.count());
 
         if (v->Effect) {
-            v->Effect->Time += dt.count() / 1000.0;
+            v->Effect->Time += dt.count();
             if (v->Effect->finished()) {
                 if (v->Effect->Dissolve) {
                     kill();
@@ -447,37 +447,35 @@ static auto MoveObject(level& lvl, object_base& base, solid const& body, movable
     return collision_event {.Id = base.id(), .By = *hit, .At = point3_d::Lift(oldPos + (step.xy() * reach), oldZ + (step.Z * reach)), .Heading = step};
 }
 
-static auto Seconds(milliseconds delta) -> f64 { return delta.count() / 1000; }
-
-void enemy::update(level& lvl, milliseconds delta)
+void enemy::update(level& lvl, seconds delta)
 {
     age(delta);
     if (dead()) { return; }
 
-    if (auto const event {MoveObject(lvl, *this, *this, *this, _flying, Seconds(delta))}) { collide(lvl, *event); }
+    if (auto const event {MoveObject(lvl, *this, *this, *this, _flying, delta.count())}) { collide(lvl, *event); }
     enter(lvl, WorldToCell(position().xy()));
 }
 
-void projectile::update(level& lvl, milliseconds delta)
+void projectile::update(level& lvl, seconds delta)
 {
     age(delta);
     if (dead()) { return; }
 
-    f64 const dt {Seconds(delta)};
+    f64 const dt {delta.count()};
     if (Effect) { Effect->Time += dt; }
     if (auto const event {MoveObject(lvl, *this, *this, *this, true, dt)}) { collide(lvl, *event); }
     if (!Blocked) { emit_stream(lvl, *this, Direction, dt); }
     enter(lvl, WorldToCell(position().xy()));
 }
 
-void beam::update(level& lvl, milliseconds delta)
+void beam::update(level& lvl, seconds delta)
 {
     constexpr i32 REFINE_STEPS {5};
 
     age(delta);
     if (dead()) { return; }
 
-    f64 const dt {Seconds(delta)};
+    f64 const dt {delta.count()};
     if (Effect) { Effect->Time += dt; }
 
     if (!Motion) { return; } // static

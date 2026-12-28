@@ -32,7 +32,7 @@ void decals::set_style(u8 idx, decal_style const& newStyle)
 auto decals::expired(decal const& d, milliseconds now) const -> bool
 {
     auto const life {style(d.Style).Life};
-    return life > milliseconds::zero() && now - d.Born >= life;
+    return life > seconds::zero() && now - d.Born >= life;
 }
 
 auto decals::cells_of(decal const& d) const -> std::vector<point_i>
@@ -136,7 +136,7 @@ auto decals::coverage(decal const& d, f64 u, f64 v, milliseconds now) const -> f
     if (solid <= s.Roughness * HashUnit(tx, ty, d.Seed, 51)) { return 0.0; }
 
     f64 fade {1.0};
-    if (s.Life > milliseconds::zero()) { fade = std::clamp((s.Life - (now - d.Born)).count() / 1000 / std::max(s.FadeTime.count() / 1000.0, EPSILON), 0.0, 1.0); }
+    if (s.Life > seconds::zero()) { fade = std::clamp(seconds {s.Life - (now - d.Born)}.count() / std::max(s.FadeTime.count(), EPSILON), 0.0, 1.0); }
 
     return s.Alpha * std::min(solid * 3.0, 1.0) * fade;
 }

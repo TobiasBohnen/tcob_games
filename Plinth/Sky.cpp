@@ -22,11 +22,11 @@ void sky::set(sky_settings const& settings)
     _frame.Bodies.clear(); // rebuilt by the next update, so it never lags behind the bodies of the settings
 }
 
-void sky::update(milliseconds time)
+void sky::update(seconds time)
 {
     auto const& sky {_settings};
 
-    f64 const t {static_cast<f64>(time.count()) / 1000.0};
+    f64 const t {time.count()};
 
     auto const direction {[](radian_d azimuth, radian_d elevation) -> vec3_d {
         return {.X = elevation.cos() * azimuth.cos(), .Y = elevation.cos() * azimuth.sin(), .Z = elevation.sin()};

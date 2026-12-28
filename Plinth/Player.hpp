@@ -39,7 +39,7 @@ public:
     void move(level const& lvl, f64 forwardAmount, f64 strafeAmount, f64 rotateAmount);
     void tilt(f64 amount); // up for positive amounts, in radians
 
-    void update(milliseconds deltaTime, level const& lvl);
+    void update(seconds deltaTime, level const& lvl);
 
     auto bob_amount() const -> f64;
     void cycle_hand(bool next);

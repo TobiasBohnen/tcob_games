@@ -58,7 +58,7 @@ void player::move(level const& lvl, f64 forwardAmount, f64 strafeAmount, f64 rot
 
 void player::tilt(f64 amount) { Pitch = std::clamp(Pitch + amount, -Settings.MaxPitch, Settings.MaxPitch); }
 
-void player::update(milliseconds deltaTime, level const& lvl)
+void player::update(seconds deltaTime, level const& lvl)
 {
     constexpr static f64 EYE_HEIGHT {0.5}; // eye height above the floor under the player
     EyeZ = lvl.floor_z_at(Position) + EYE_HEIGHT;
@@ -67,7 +67,7 @@ void player::update(milliseconds deltaTime, level const& lvl)
 
     constexpr f64 bobSpeed {8.0};
 
-    auto const dt {deltaTime.count() / 1000};
+    f64 const dt {deltaTime.count()};
 
     if (_doBob) {
         _bobPhase += dt * bobSpeed;

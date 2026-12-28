@@ -1030,7 +1030,7 @@ void raycaster::draw_motes(frame const& frame)
 
     static auto frac {[](f64 v) -> f64 { return v - std::floor(v); }};
 
-    f64 const t {level.time().count() / 1000.0};
+    f64 const t {seconds {level.time()}.count()};
     f64 const lightRange {player.Settings.LightRange};
 
     i32 const  reach {static_cast<i32>(std::ceil(lightRange))};

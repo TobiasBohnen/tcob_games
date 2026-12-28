@@ -24,7 +24,7 @@ screen_effect::screen_effect(std::optional<milliseconds> duration)
 {
 }
 
-void screen_effect::update(milliseconds deltaTime)
+void screen_effect::update(seconds deltaTime)
 {
     _elapsed += deltaTime;
     if (_duration) { _elapsed = std::min(_elapsed, *_duration); }

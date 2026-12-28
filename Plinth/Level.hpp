@@ -44,7 +44,7 @@ class level {
 public:
     signal<std::vector<occupancy_event> const, level> Occupancies;
 
-    void update(milliseconds deltaTime, i32 lightLosSamples, i32 maxLights, player const& player);
+    void update(seconds deltaTime, i32 lightLosSamples, i32 maxLights, player const& player);
 
     void invalidate();
 

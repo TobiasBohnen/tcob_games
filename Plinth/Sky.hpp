@@ -86,7 +86,7 @@ struct sky_settings {
 class sky {
 public:
     void set(sky_settings const& settings);
-    void update(milliseconds time);
+    void update(seconds time);
 
     auto pixel(sky_context const& ctx, i32 skyY, vec_d rayDir) const -> u32;
     auto light() const -> color_d;

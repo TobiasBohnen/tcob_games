@@ -16,7 +16,7 @@ public:
 
     std::function<void(std::span<u32>)> ScreenEffect;
 
-    void update(milliseconds deltaTime);
+    void update(seconds deltaTime);
 
     auto draw(player const& player, std::span<screen_target const> targets, std::span<u32> screen, size_i screenSize) -> std::span<u32>;
 

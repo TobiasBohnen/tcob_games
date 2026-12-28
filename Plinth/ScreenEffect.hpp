@@ -20,7 +20,7 @@ public:
     explicit screen_effect(std::optional<milliseconds> duration = std::nullopt);
     virtual ~screen_effect() = default;
 
-    void update(milliseconds deltaTime);
+    void update(seconds deltaTime);
     void reset();
 
     auto elapsed() const -> milliseconds;

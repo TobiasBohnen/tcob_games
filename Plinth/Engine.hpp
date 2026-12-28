@@ -20,7 +20,7 @@ public:
 
     void generate_level(level& level, player& player);
 
-    auto update(milliseconds deltaTime) -> bool;
+    auto update(seconds deltaTime) -> bool;
 
 private:
     void create_env();

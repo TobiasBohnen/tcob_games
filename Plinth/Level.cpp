@@ -27,12 +27,12 @@
 #include "Sky.hpp"
 #include "Walls.hpp"
 
-void level::update(milliseconds deltaTime, i32 lightLosSamples, i32 maxLights, player const& player)
+void level::update(seconds deltaTime, i32 lightLosSamples, i32 maxLights, player const& player)
 {
     _time += deltaTime;
     _sky.update(_time);
 
-    f64 const dt {deltaTime.count() / 1000};
+    f64 const dt {deltaTime.count()};
 
     std::vector<occupancy_event> occupancies;
     occupancies.reserve(_objects.size() + 1);

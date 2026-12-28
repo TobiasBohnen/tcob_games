@@ -183,7 +183,7 @@ public:
 protected:
     object_base(uid id, object_desc const& desc);
 
-    void age(milliseconds dt); // counts the life time down and kills the object when it runs out; runs the effect of a voxel visual
+    void age(seconds dt); // counts the life time down and kills the object when it runs out; runs the effect of a voxel visual
 
 private:
     uid           _id;
@@ -298,7 +298,7 @@ public:
 
     auto flying() const -> bool { return _flying; }
 
-    void update(level& lvl, milliseconds delta);
+    void update(level& lvl, seconds delta);
 
 private:
     bool _flying;
@@ -313,7 +313,7 @@ public:
 
     static constexpr auto flying() -> bool { return true; }
 
-    void update(level& lvl, milliseconds delta);
+    void update(level& lvl, seconds delta);
 };
 
 class pickup final : public object_base, public solid, public emitter {
@@ -324,7 +324,7 @@ public:
 
     static constexpr auto flying() -> bool { return false; }
 
-    void update(level&, milliseconds delta) { age(delta); }
+    void update(level&, seconds delta) { age(delta); }
 };
 
 // a plain thing in the world: prop, decoration, torch
@@ -334,7 +334,7 @@ public:
 
     static constexpr auto flying() -> bool { return false; }
 
-    void update(level&, milliseconds delta) { age(delta); }
+    void update(level&, seconds delta) { age(delta); }
 };
 
 // how a beam travels: a segment of fixed Length flies from the object along Direction until it runs into something, then it is gone
@@ -363,7 +363,7 @@ public:
 
     static constexpr auto flying() -> bool { return true; }
 
-    void update(level& lvl, milliseconds delta);
+    void update(level& lvl, seconds delta);
 };
 
 ////////////////////////////////////////////////////////////

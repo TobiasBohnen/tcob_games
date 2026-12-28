@@ -64,9 +64,8 @@ void engine::generate_level(level& level, player& player)
     (*_table.get<function<void>>("generate_level"))(&level, &player);
 }
 
-auto engine::update(milliseconds /* deltaTime */) -> bool
+auto engine::update(seconds /* deltaTime */) -> bool
 {
-
     return true;
 }
 
