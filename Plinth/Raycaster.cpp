@@ -76,7 +76,7 @@ struct cell_cache {
     u8   FloorRisers {0};   // WALL_* of the sides where the floor steps up
     u8   CeilingRisers {0}; // WALL_* of the sides where the ceiling steps down
     bool WallsKnown {false};
-    bool Checked {false}; // whether it was looked at for being seen
+    bool Checked {false};   // whether it was looked at for being seen
 };
 
 struct raycaster::column_hit {
@@ -146,7 +146,23 @@ auto raycaster::draw(level& level, player const& player) -> std::span<u32>
         result = _output;
     }
 
-    return result;
+    u32 const weight {static_cast<u32>(std::clamp(_quality.SoftPixels, 0.0, 1.0) * 256.0)};
+    if (weight == 0) { return result; }
+
+    // from the drawing into the buffer that does not hold it
+    u32 const*  src {result.data()};
+    u32*        dst {src == _screen.data() ? _output.data() : _screen.data()};
+    isize const width {_outputSize.Width};
+    isize const lastRow {_outputSize.Height - 1};
+
+    _taskManager.run_parallel([&](par_task const& ctx) {
+        for (isize y {ctx.Start}; y < ctx.End; ++y) {
+            SoftenRow(dst + (y * width), src + (std::max<isize>(y - 1, 0) * width), src + (y * width), src + (std::min(y + 1, lastRow) * width), width, weight);
+        }
+    },
+                              _outputSize.Height);
+
+    return {dst, result.size()};
 }
 
 void raycaster::set_quality(quality_settings const& quality, f64 projPlaneDist)
@@ -279,7 +295,7 @@ void raycaster::draw_texel(frame const& frame, lit_texel const& texel)
     bool const close {toSurface.length_squared() < DITHER_MIN_DIST_SQ};
     auto const ditheredTint {close || !_quality.Dithering ? tint : DitherTint(tint, texel.Column, texel.Row)};
 
-    u32* screenBuf {_screen.data()};
+    u32*        screenBuf {_screen.data()};
     usize const idx {PixelIndex(_screenSize.Width, texel.Column, texel.Row)};
     if (texel.DecalAlpha <= 0.0) {
         CopyPixel(screenBuf, idx, texel.Texture, texel.Offset, ditheredTint);
@@ -929,7 +945,7 @@ void raycaster::draw_voxel_objects(frame const& frame)
             std::optional<lit_surface> surface;
             point_i                    surfaceCell {};
 
-            auto const                 light_at {[&](point_d pos, f64 z, vec3_d const& normal) {
+            auto const light_at {[&](point_d pos, f64 z, vec3_d const& normal) {
                 auto const cell {WorldToCell(pos)};
                 if (!surface || cell != surfaceCell) {
                     surface.emplace(frame.Level.lighting().surface_in_cell(frame.Level.map(), frame.Viewer, cell));

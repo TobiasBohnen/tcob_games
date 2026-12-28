@@ -63,6 +63,26 @@ inline auto DitherTint(color_d tint, isize x, isize y) -> color_d
     return color_d {.R = quantize(tint.R), .G = quantize(tint.G), .B = quantize(tint.B)};
 }
 
+inline auto AveragePixel(u32 a, u32 b) -> u32 { return (a & b) + (((a ^ b) & 0xFEFEFEFEu) >> 1); }
+
+inline void SoftenRow(u32* dst, u32 const* above, u32 const* row, u32 const* below, isize width, u32 weight)
+{
+    u32 const inv {256 - weight};
+
+    auto const soften {[&](isize x, isize left, isize right) {
+        u32 const own {row[x]};
+        u32 const side {AveragePixel(own, AveragePixel(row[left], row[right]))};
+        u32 const soft {AveragePixel(side, AveragePixel(side, AveragePixel(above[x], below[x])))};
+        u32 const rb {((((own & 0x00FF00FFu) * inv) + ((soft & 0x00FF00FFu) * weight)) >> 8) & 0x00FF00FFu};
+        u32 const g {((((own & 0x0000FF00u) * inv) + ((soft & 0x0000FF00u) * weight)) >> 8) & 0x0000FF00u};
+        return 0xFF000000u | rb | g;
+    }};
+
+    dst[0] = soften(0, 0, std::min<isize>(1, width - 1));
+    for (isize x {1}; x < width - 1; ++x) { dst[x] = soften(x, x - 1, x + 1); }
+    dst[width - 1] = soften(width - 1, std::max<isize>(width - 2, 0), width - 1);
+}
+
 inline auto AddPixel(u32 px, u32 add, f64 t) -> u32
 {
     u32 const w {static_cast<u32>(std::clamp(t, 0.0, 1.0) * 256.0)};
