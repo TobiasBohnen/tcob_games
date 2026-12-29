@@ -45,7 +45,7 @@ add_custom_target(PlinthScripts ALL
 )
 add_dependencies(Plinth PlinthScripts)
 
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/assets)
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/_assets)
     add_custom_target(PlinthAssets ALL
         COMMAND ${CMAKE_COMMAND} -E tar "cf" ${CMAKE_BINARY_DIR}/../../x64/plinth-assets.zip --format=zip -- "."
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/_assets
