@@ -1,4 +1,4 @@
-﻿// Copyright (c) 2026 Tobias Bohnen
+// Copyright (c) 2026 Tobias Bohnen
 //
 // This software is released under the MIT License.
 // https://opensource.org/licenses/MIT
@@ -224,6 +224,13 @@
         {.Azimuth = radian_d {2.4}, .Elevation = radian_d {0.35}, .Radius = radian_d {0.04}, .OrbitSpeed = radian_d {-0.02}, .Color = {.R = 0.6, .G = 0.9, .B = 1.0}},
         {.Azimuth = radian_d {4.2}, .Elevation = radian_d {0.1}, .Radius = radian_d {0.12}, .Ambient = 0.1, .Color = {.R = 0.9, .G = 0.55, .B = 0.3}}}};
 
+// side: -1 to the left, 1 to the right
+static auto MakeSlide(f64 side) -> player_move
+{
+    return {{.Duration = seconds {0.1}, .Roll = side * TAU / 8.0},
+            {.Duration = seconds {0.5}, .Strafe = side * 1.5}};
+}
+
 Plinth::Plinth(game& game)
     : scene {game}
     , _cache {std::make_unique<texture_cache>()}
@@ -442,11 +449,16 @@ void Plinth::move_player(milliseconds deltaTime)
 
         auto const& controller {input.first_controller()};
 
-        if (controller.is_button_pressed(input::controller::button::DPadUp)) { forwardAmount += moveSpeed; }
-        if (controller.is_button_pressed(input::controller::button::DPadDown)) { forwardAmount -= moveSpeed; }
+        auto const isDown {[&controller, this](game_action action) {
+            auto const it {_inputMapping.ControllerBindings.find(action)};
+            return it != _inputMapping.ControllerBindings.end() && controller.is_button_pressed(it->second);
+        }};
 
-        if (controller.is_button_pressed(input::controller::button::DPadLeft)) { strafeAmount += moveSpeed; }
-        if (controller.is_button_pressed(input::controller::button::DPadRight)) { strafeAmount -= moveSpeed; }
+        if (isDown(game_action::MoveForward)) { forwardAmount += moveSpeed; }
+        if (isDown(game_action::MoveBackward)) { forwardAmount -= moveSpeed; }
+
+        if (isDown(game_action::StrafeLeft)) { strafeAmount += moveSpeed; }
+        if (isDown(game_action::StrafeRight)) { strafeAmount -= moveSpeed; }
 
         forwardAmount -= normalizeAxis(controller.get_axis_value(input::controller::axis::LeftY)) * moveSpeed;
         strafeAmount -= normalizeAxis(controller.get_axis_value(input::controller::axis::LeftX)) * moveSpeed;
@@ -505,6 +517,8 @@ void Plinth::handle_action(game_action action)
     case game_action::ToggleMap:     action_toggle_map(); break;
     case game_action::CycleMapMode:  action_cycle_map_mode(); break;
     case game_action::CycleNextHand: _player.cycle_hand(true); break;
+    case game_action::SlideLeft:     _player.set_move(MakeSlide(-1)); break;
+    case game_action::SlideRight:    _player.set_move(MakeSlide(1)); break;
     default:
         break;
     }
@@ -566,7 +580,6 @@ void Plinth::on_key_down(input::keyboard::event const& ev)
         _startRecord = true;
         break;
 #ifdef TCOB_DEBUG
-
     case input::scan_code::Q: {
         _quality.SoftPixels = _quality.SoftPixels >= 1.0 ? 0.0 : _quality.SoftPixels + 0.125;
         set_quality(_quality);
@@ -616,12 +629,12 @@ void Plinth::on_controller_axis_motion(input::controller::axis_event const& ev)
 
 void Plinth::on_controller_button_down(input::controller::button_event const& ev)
 {
-    switch (ev.Button) {
-    case input::controller::button::A:    handle_action(game_action::Fire); break;
-    case input::controller::button::X:    handle_action(game_action::ToggleWall); break;
-    case input::controller::button::Back: handle_action(game_action::ToggleMap); break;
-    case input::controller::button::Y:    handle_action(game_action::CycleNextHand); break;
-    default:                              break;
+    auto const it {std::ranges::find_if(_inputMapping.ControllerBindings, [&ev](auto const& binding) {
+        return binding.second == ev.Button;
+    })};
+
+    if (it != _inputMapping.ControllerBindings.end()) {
+        handle_action(it->first);
     }
 }
 

@@ -7,6 +7,7 @@
 
 #include "Common.hpp"
 
+#include <array>
 #include <optional>
 #include <span>
 #include <utility>
@@ -74,8 +75,10 @@ private:
 
     auto is_hidden(isize column, usize pixel, f64 depth) const -> bool;
 
-    void update_view(f64 pitch);
-    void apply_pitch();
+    void update_view(f64 pitch, f64 roll);
+    void apply_view();
+    auto view_source(f64 right, f64 up) const -> point_d;
+    auto visible_rows(isize column) const -> std::pair<i32, i32>;
     auto to_output(screen_bounds const& bounds) const -> std::optional<screen_bounds>;
 
     std::vector<u32> _screen;
@@ -93,7 +96,11 @@ private:
     f64              _projPlaneDist {0};
     f64              _pitchCos {1.0};
     f64              _pitchSin {0.0};
+    f64              _rollCos {1.0};
+    f64              _rollSin {0.0};
     i32              _axisY {0};
+
+    std::array<point_d, 4> _viewCorners {};
 
     task_manager& _taskManager;
 

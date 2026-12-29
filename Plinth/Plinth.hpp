@@ -1,4 +1,3 @@
-
 // Copyright (c) 2026 Tobias Bohnen
 //
 // This software is released under the MIT License.
@@ -35,7 +34,9 @@ enum class game_action : u8 {
     ToggleWall,
     ToggleMap,
     CycleMapMode,
-    CycleNextHand
+    CycleNextHand,
+    SlideLeft,
+    SlideRight
 };
 
 struct input_mapping {
@@ -52,7 +53,21 @@ struct input_mapping {
         {game_action::ToggleWall, input::scan_code::SPACE},
         {game_action::ToggleMap, input::scan_code::TAB},
         {game_action::CycleMapMode, input::scan_code::M},
-        {game_action::CycleNextHand, input::scan_code::E}};
+        {game_action::CycleNextHand, input::scan_code::E},
+        {game_action::SlideLeft, input::scan_code::Z},
+        {game_action::SlideRight, input::scan_code::C}};
+
+    std::unordered_map<game_action, input::controller::button> ControllerBindings {
+        {game_action::MoveForward, input::controller::button::DPadUp},
+        {game_action::MoveBackward, input::controller::button::DPadDown},
+        {game_action::StrafeLeft, input::controller::button::DPadLeft},
+        {game_action::StrafeRight, input::controller::button::DPadRight},
+        {game_action::Fire, input::controller::button::A},
+        {game_action::ToggleWall, input::controller::button::X},
+        {game_action::ToggleMap, input::controller::button::Back},
+        {game_action::CycleNextHand, input::controller::button::Y},
+        {game_action::SlideLeft, input::controller::button::LeftShoulder},
+        {game_action::SlideRight, input::controller::button::RightShoulder}};
 };
 
 class Plinth final : public scene {

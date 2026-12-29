@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include <vector>
+
 #include "Common.hpp"
 
 struct player_settings {
@@ -24,6 +26,18 @@ enum class weapon_hand : u8 {
     Both
 };
 
+// a point of a special movement; values in between are eased
+struct move_key {
+    seconds Duration {};   // time from the key before
+    f64     Roll {0.0};    // radians, positive to the right
+    f64     Forward {0.0}; // cells from the start
+    f64     Strafe {0.0};  // cells to the right from the start
+    f64     Height {0.0};  // cells above the floor
+};
+
+// starts with all values at 0; the last key ends the movement
+using player_move = std::vector<move_key>;
+
 class player {
 public:
     player_settings Settings {};
@@ -38,10 +52,12 @@ public:
 
     void move(level const& lvl, f64 forwardAmount, f64 strafeAmount, f64 rotateAmount);
     void tilt(f64 amount);
+    void set_move(player_move move);
 
     void update(seconds deltaTime, level const& lvl);
 
     auto bob_amount() const -> f64;
+    auto roll_angle() const -> f64;
     void cycle_hand(bool next);
     auto hands() const -> weapon_hand;
 
@@ -62,4 +78,7 @@ private:
     f64         _bobAmount {0.0};
 
     milliseconds _fireCooldown {};
+
+    player_move _move {};
+    seconds     _moveTime {};
 };

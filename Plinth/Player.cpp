@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <utility>
 
 #include "Common.hpp"
 #include "Level.hpp"
@@ -21,6 +22,35 @@
 
 // what a shot is stopped by: the ball and the beam are this thick, and so is the line of sight that they are aimed along
 constexpr f64 SHOT_RADIUS {0.02};
+
+// slow at the start and at the end
+static auto Ease(f64 t) -> f64 { return t * t * (3.0 - (2.0 * t)); }
+
+static auto SampleMove(player_move const& keys, seconds time) -> move_key
+{
+    move_key prev {};
+    for (auto const& next : keys) {
+        if (time < next.Duration) {
+            f64 const t {Ease(time / next.Duration)};
+            return {.Roll    = helper::lerp(prev.Roll, next.Roll, t),
+                    .Forward = helper::lerp(prev.Forward, next.Forward, t),
+                    .Strafe  = helper::lerp(prev.Strafe, next.Strafe, t),
+                    .Height  = helper::lerp(prev.Height, next.Height, t)};
+        }
+
+        time -= next.Duration;
+        prev = next;
+    }
+
+    return prev;
+}
+
+static auto MoveLength(player_move const& keys) -> seconds
+{
+    seconds retValue {};
+    for (auto const& key : keys) { retValue += key.Duration; }
+    return retValue;
+}
 
 void player::move(level const& lvl, f64 forwardAmount, f64 strafeAmount, f64 rotateAmount)
 {
@@ -59,6 +89,11 @@ void player::move(level const& lvl, f64 forwardAmount, f64 strafeAmount, f64 rot
 
 void player::tilt(f64 amount) { Pitch = std::clamp(Pitch + amount, -Settings.MaxPitch, Settings.MaxPitch); }
 
+void player::set_move(player_move move)
+{
+    if (_move.empty()) { _move = std::move(move); }
+}
+
 void player::update(seconds deltaTime, level const& lvl)
 {
     constexpr static f64 EYE_HEIGHT {0.5}; // eye height above the floor under the player
@@ -69,6 +104,26 @@ void player::update(seconds deltaTime, level const& lvl)
     constexpr f64 bobSpeed {8.0};
 
     f64 const dt {deltaTime.count()};
+
+    if (!_move.empty()) {
+        auto const before {SampleMove(_move, _moveTime)};
+        _moveTime += deltaTime;
+        auto const after {SampleMove(_move, _moveTime)};
+
+        move(lvl, after.Forward - before.Forward, before.Strafe - after.Strafe, 0.0);
+        _doBob = false;
+
+        // a jump stays below the ceiling
+        constexpr f64 HEAD_GAP {0.05};
+        auto const    cell {WorldToCell(Position)};
+        f64 const     ceiling {HeightAt(lvl.map().slopes_at(cell).Ceiling, cell, Position)};
+        EyeZ = std::min(EyeZ + after.Height, ceiling - HEAD_GAP);
+
+        if (_moveTime >= MoveLength(_move)) {
+            _move.clear();
+            _moveTime = {};
+        }
+    }
 
     if (_doBob) {
         _bobPhase += dt * bobSpeed;
@@ -85,6 +140,11 @@ void player::update(seconds deltaTime, level const& lvl)
 auto player::bob_amount() const -> f64
 {
     return _bobAmount;
+}
+
+auto player::roll_angle() const -> f64
+{
+    return _move.empty() ? 0.0 : SampleMove(_move, _moveTime).Roll;
 }
 
 void player::cycle_hand(bool next)
