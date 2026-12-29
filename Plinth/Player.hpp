@@ -28,7 +28,7 @@ enum class weapon_hand : u8 {
 
 // a point of a special movement; values in between are eased
 struct move_key {
-    seconds Duration {};   // time from the key before
+    seconds Duration {};   // how long this key takes
     f64     Roll {0.0};    // radians, positive to the right
     f64     Forward {0.0}; // cells from the start
     f64     Strafe {0.0};  // cells to the right from the start

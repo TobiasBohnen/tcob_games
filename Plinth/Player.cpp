@@ -256,12 +256,11 @@ void player::fire(level& level, bool alt)
                         color_d const black {.R = 0.0, .G = 0.0, .B = 0.0};
 
                         voxel->Effect = voxel_effect {.LifeTime = 4.0,
-                                                      .Sweep    = voxel_sweep {.Keys        = {{.At = 0.0, .Color = yellow, .Glow = 1.0},
-                                                                                               {.At = 0.1, .Color = orange, .Glow = 1.0},
-                                                                                               {.At = 0.25, .Color = red, .Glow = 0.7},
-                                                                                               {.At = 0.5, .Color = black, .Mix = 0.88},
-                                                                                               {.At = 0.35, .Color = black, .Mix = 0.88},
-                                                                                               {.At = 0.5, .Color = black, .Mix = 0.0}},
+                                                      .Sweep    = voxel_sweep {.Keys        = {{.Color = yellow, .Glow = 1.0},
+                                                                                               {.Duration = seconds {0.4}, .Color = orange, .Glow = 1.0},
+                                                                                               {.Duration = seconds {0.6}, .Color = red, .Glow = 0.7},
+                                                                                               {.Duration = seconds {1.0}, .Color = black, .Mix = 0.88},
+                                                                                               {.Color = black, .Mix = 0.0}},
                                                                                .Spread      = 0.45,
                                                                                .Bias        = 0.6,
                                                                                .Flicker     = 0.05,

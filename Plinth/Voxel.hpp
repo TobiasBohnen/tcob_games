@@ -104,20 +104,20 @@ struct part_pose {
 };
 
 struct pose_key {
-    f64       Time {0.0}; // seconds from the start of the clip
+    seconds   Duration {}; // how long this key takes
     part_pose Pose {};
 };
 
 struct frame_key {
-    f64   Time {0.0};
-    usize Frame {0}; // index in voxel_part::Frames
+    seconds Duration {}; // how long this key takes
+    usize   Frame {0};   // index in voxel_part::Frames
 };
 
 // what happens to one part during a clip
 struct part_track {
     usize                  Part {0};  // index in voxel_object::Parts
-    std::vector<pose_key>  Poses {};  // the part moves from pose to pose; sorted by time
-    std::vector<frame_key> Frames {}; // the part shows the grid of a key from the time of the key on, until the next key; sorted by time
+    std::vector<pose_key>  Poses {};  // the part moves from pose to pose
+    std::vector<frame_key> Frames {}; // the part shows the grids of the keys one after the other; the last one stays
 };
 
 struct voxel_clip {
@@ -137,22 +137,22 @@ auto MakeFlipbook(string const& name, usize part, usize frames, f64 fps) -> voxe
 
 // how a voxel looks some time after the sweep has reached it
 struct voxel_key {
-    f64     At {0.0};   // part of LifeTime since the voxel was reached
+    seconds Duration {}; // how long this key takes
     color_d Color {};
-    f64     Mix {1.0};  // 0: the own color of the voxel, 1: Color
-    f64     Glow {0.0}; // 0..1: how much of the color ignores the light
+    f64     Mix {1.0};   // 0: the own color of the voxel, 1: Color
+    f64     Glow {0.0};  // 0..1: how much of the color ignores the light
 };
 
 // a front that moves over the object and takes the voxels it reaches through Keys, one after the other
 struct voxel_sweep {
-    std::vector<voxel_key> Keys {};           // ordered by At; the last one stays
-    f64                    Spread {0.5};      // part of LifeTime the front needs to reach every voxel
-    f64                    Bias {0.0};        // 0: random order, 1: from the bottom up or away from Origin, -1: the other way round
-    f64                    Flicker {0.0};     // part of LifeTime a voxel jumps back and forth in Keys
-    f64                    FlickerRate {2.0}; // times per second
-    bool                   Crumble {false};   // after Spread the voxels vanish, and the object is gone at the end
+    std::vector<voxel_key> Keys {};            // the last one stays
+    f64                    Spread {0.5};       // part of LifeTime the front needs to reach every voxel
+    f64                    Bias {0.0};         // 0: random order, 1: from the bottom up or away from Origin, -1: the other way round
+    f64                    Flicker {0.0};      // part of LifeTime a voxel jumps back and forth in Keys
+    f64                    FlickerRate {2.0};  // times per second
+    bool                   Crumble {false};    // after Spread the voxels vanish, and the object is gone at the end
 
-    std::optional<vec3_d> Origin {};          // in the object's space (see voxel_object::to_object); the front starts there
+    std::optional<vec3_d> Origin {};           // in the object's space (see voxel_object::to_object); the front starts there
 };
 
 struct voxel_shade {

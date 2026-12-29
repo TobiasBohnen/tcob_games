@@ -126,16 +126,15 @@ static auto BlendPose(part_pose const& a, part_pose const& b, f64 w) -> part_pos
 static void ApplyTrack(voxel_part& part, part_track const& track, f64 t)
 {
     if (!track.Poses.empty()) {
-        auto const next {std::ranges::find_if(track.Poses, [t](pose_key const& key) { return key.Time > t; })};
-
-        part_pose pose;
-        if (next == track.Poses.begin()) {
-            pose = next->Pose;
-        } else if (next == track.Poses.end()) {
-            pose = std::prev(next)->Pose;
-        } else {
-            auto const prev {std::prev(next)};
-            pose = BlendPose(prev->Pose, next->Pose, (t - prev->Time) / (next->Time - prev->Time));
+        auto    pose {track.Poses.front().Pose};
+        seconds left {std::max(t, 0.0)};
+        for (auto const& key : track.Poses) {
+            if (left < key.Duration) {
+                pose = BlendPose(pose, key.Pose, left / key.Duration);
+                break;
+            }
+            left -= key.Duration;
+            pose = key.Pose;
         }
 
         part.Offset = pose.Offset;
@@ -145,12 +144,15 @@ static void ApplyTrack(voxel_part& part, part_track const& track, f64 t)
         part.Scale  = pose.Scale;
     }
 
-    for (auto key {track.Frames.rbegin()}; key != track.Frames.rend(); ++key) {
-        if (key->Time > t) { continue; }
-
-        if (key->Frame < part.Frames.size()) { part.Grid = part.Frames[key->Frame]; }
-        break;
+    frame_key const* current {nullptr};
+    seconds          left {std::max(t, 0.0)};
+    for (auto const& key : track.Frames) {
+        current = &key;
+        if (left < key.Duration) { break; }
+        left -= key.Duration;
     }
+
+    if (current && current->Frame < part.Frames.size()) { part.Grid = part.Frames[current->Frame]; }
 }
 
 void voxel_object::play(string const& name, f64 speed)

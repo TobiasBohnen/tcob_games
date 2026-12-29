@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <iterator>
 #include <limits>
 #include <optional>
 #include <vector>
@@ -334,7 +333,7 @@ auto LoadVoxels(string const& path) -> std::optional<voxel_grid>
 auto MakeFlipbook(string const& name, usize part, usize frames, f64 fps) -> voxel_clip
 {
     part_track track {.Part = part};
-    for (usize i {0}; i < frames; ++i) { track.Frames.push_back({.Time = static_cast<f64>(i) / fps, .Frame = i}); }
+    for (usize i {0}; i < frames; ++i) { track.Frames.push_back({.Duration = seconds {1.0 / fps}, .Frame = i}); }
 
     return {.Name = name, .Length = static_cast<f64>(frames) / fps, .Tracks = {track}};
 }
@@ -379,23 +378,22 @@ auto voxel_effect::shade_voxel(color base, f64 noise, f64 along) const -> voxel_
 
     auto const& sweep {*Sweep};
     f64 const   order {sweep.Bias < 0.0 ? 1.0 - along : along};
-    f64         age {(Time / LifeTime) - (helper::lerp(noise, order, std::abs(sweep.Bias)) * sweep.Spread)};
+    f64         age {Time - (helper::lerp(noise, order, std::abs(sweep.Bias)) * sweep.Spread * LifeTime)}; // seconds since reached
     if (age < 0.0) { return {.Color = base}; }
 
     // every voxel flickers on its own
-    age += sweep.Flicker * std::sin((Time * sweep.FlickerRate * TAU) + (noise * 97.0));
+    age += sweep.Flicker * LifeTime * std::sin((Time * sweep.FlickerRate * TAU) + (noise * 97.0));
 
-    auto const next {std::ranges::find_if(sweep.Keys, [age](voxel_key const& k) { return k.At > age; })};
-
-    voxel_key key;
-    if (next == sweep.Keys.begin()) {
-        key = *next;
-    } else if (next == sweep.Keys.end()) {
-        key = sweep.Keys.back();
-    } else {
-        auto const prev {std::prev(next)};
-        f64 const  w {(age - prev->At) / (next->At - prev->At)};
-        key = {.Color = prev->Color.lerp(next->Color, w), .Mix = helper::lerp(prev->Mix, next->Mix, w), .Glow = helper::lerp(prev->Glow, next->Glow, w)};
+    auto    key {sweep.Keys.front()};
+    seconds left {std::max(age, 0.0)};
+    for (auto const& next : sweep.Keys) {
+        if (left < next.Duration) {
+            f64 const w {left / next.Duration};
+            key = {.Color = key.Color.lerp(next.Color, w), .Mix = helper::lerp(key.Mix, next.Mix, w), .Glow = helper::lerp(key.Glow, next.Glow, w)};
+            break;
+        }
+        left -= next.Duration;
+        key = next;
     }
 
     auto const mixed {ToColorD(base).lerp(key.Color, key.Mix)};
