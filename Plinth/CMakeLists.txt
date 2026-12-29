@@ -40,7 +40,7 @@ target_compile_options(Plinth PRIVATE
 
 add_custom_target(PlinthScripts ALL
     COMMAND ${CMAKE_COMMAND} -E tar "cf" ${CMAKE_BINARY_DIR}/../../x64/plinth-scripts.zip --format=zip -- "."
-    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/scripts
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/_scripts
     COMMENT "Creating plinth-scripts.zip..."
 )
 add_dependencies(Plinth PlinthScripts)
@@ -48,7 +48,7 @@ add_dependencies(Plinth PlinthScripts)
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/assets)
     add_custom_target(PlinthAssets ALL
         COMMAND ${CMAKE_COMMAND} -E tar "cf" ${CMAKE_BINARY_DIR}/../../x64/plinth-assets.zip --format=zip -- "."
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/assets
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/_assets
         COMMENT "Creating plinth-assets.zip..."
     )
     add_dependencies(Plinth PlinthAssets)
