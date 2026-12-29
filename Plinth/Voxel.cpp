@@ -379,7 +379,7 @@ auto voxel_effect::shade_voxel(color base, f64 noise, f64 along) const -> voxel_
 
     auto const& sweep {*Sweep};
     f64 const   order {sweep.Bias < 0.0 ? 1.0 - along : along};
-    f64         age {(Time / LifeTime) - (std::lerp(noise, order, std::abs(sweep.Bias)) * sweep.Spread)};
+    f64         age {(Time / LifeTime) - (helper::lerp(noise, order, std::abs(sweep.Bias)) * sweep.Spread)};
     if (age < 0.0) { return {.Color = base}; }
 
     // every voxel flickers on its own
@@ -395,7 +395,7 @@ auto voxel_effect::shade_voxel(color base, f64 noise, f64 along) const -> voxel_
     } else {
         auto const prev {std::prev(next)};
         f64 const  w {(age - prev->At) / (next->At - prev->At)};
-        key = {.Color = prev->Color.lerp(next->Color, w), .Mix = std::lerp(prev->Mix, next->Mix, w), .Glow = std::lerp(prev->Glow, next->Glow, w)};
+        key = {.Color = prev->Color.lerp(next->Color, w), .Mix = helper::lerp(prev->Mix, next->Mix, w), .Glow = helper::lerp(prev->Glow, next->Glow, w)};
     }
 
     auto const mixed {ToColorD(base).lerp(key.Color, key.Mix)};

@@ -337,7 +337,7 @@ auto map::line_of_sight(point_d from, point_d to, std::optional<std::pair<f64, f
         for (f64 const along : {entry, (entry + last) * 0.5, atLight ? entry : last}) {
             f64 const  t {std::clamp(along / dist, 0.0, 1.0)};
             auto const p {from + (diff * t)};
-            f64 const  z {std::lerp(heights->first, heights->second, t)};
+            f64 const  z {helper::lerp(heights->first, heights->second, t)};
             if (z < HeightAt(s.Floor, cell, p) - MARGIN || z > HeightAt(s.Ceiling, cell, p) + MARGIN) { return false; }
         }
         return true;

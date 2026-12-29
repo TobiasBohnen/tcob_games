@@ -114,13 +114,13 @@ auto voxel_object::make_transform(point3_d worldPos, voxel_part const& part) con
 
 static auto BlendPose(part_pose const& a, part_pose const& b, f64 w) -> part_pose
 {
-    auto const angle {[w](radian_d x, radian_d y) { return radian_d {std::lerp(x.Value, y.Value, w)}; }};
+    auto const angle {[w](radian_d x, radian_d y) { return radian_d {helper::lerp(x.Value, y.Value, w)}; }};
 
     return {.Offset = a.Offset + ((b.Offset - a.Offset) * w),
             .Yaw    = angle(a.Yaw, b.Yaw),
             .Pitch  = angle(a.Pitch, b.Pitch),
             .Roll   = angle(a.Roll, b.Roll),
-            .Scale  = std::lerp(a.Scale, b.Scale, w)};
+            .Scale  = helper::lerp(a.Scale, b.Scale, w)};
 }
 
 static void ApplyTrack(voxel_part& part, part_track const& track, f64 t)
