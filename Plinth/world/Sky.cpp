@@ -99,7 +99,7 @@ auto sky::pixel(sky_context const& ctx, i32 skyY, vec_d rayDir) const -> u32
     // stars: cells of StarSize screen pixels in (azimuth, sin elevation)
     if (fr.Stars) {
         f64 const azimuth {std::atan2(rayDir.Y, rayDir.X)};
-        f64 const cellsPerUnit {ctx.ProjPlaneDist / std::max(cfg.StarSize, 1.0)};
+        f64 const cellsPerUnit {ctx.ViewPlaneDist / std::max(cfg.StarSize, 1.0)};
         f64 const size {std::min(cfg.StarSize, 1.0)};
         i32 const gx {static_cast<i32>(std::floor((azimuth + std::numbers::pi) * cellsPerUnit))};
         i32 const gy {static_cast<i32>(std::floor(dir.Z * cellsPerUnit))};

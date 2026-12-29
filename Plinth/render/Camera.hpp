@@ -22,7 +22,7 @@ public:
         f64 ScreenX {};
     };
 
-    camera(player const& pl, i32 screenWidth, i32 viewWidth, f64 projPlaneDist, i32 screenCenterY);
+    camera(player const& pl, i32 screenWidth, f64 viewWidth, f64 projPlaneDist, i32 screenCenterY);
 
     auto project(point_d const& world) const -> projected;
     auto ray_dir(isize x) const -> vec_d;

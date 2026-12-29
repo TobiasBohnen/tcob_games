@@ -116,12 +116,12 @@ auto raycaster::draw(level& level, player const& player) -> std::span<u32>
     update_view(player.Pitch, player.roll_angle());
     std::fill_n(_objectDepthBuffer.begin(), _screenSize.area(), INFINITE_DIST);
 
-    i32 const screenCenterY {_axisY + static_cast<i32>(player.bob_amount())};
+    i32 const screenCenterY {_axisY + static_cast<i32>(player.bob_amount() * _pitchCos)};
 
     frame frame {.Level   = level,
                  .MapSize = level.map().size(),
                  .Player  = player,
-                 .Camera  = {player, _screenSize.Width, _outputSize.Width, _projPlaneDist, screenCenterY},
+                 .Camera  = {player, _screenSize.Width, _outputSize.Width * _pitchCos, _drawPlaneDist, screenCenterY},
                  .Viewer  = MakeViewer(player.Position, player.EyeZ, player.Settings.LightRange, player.Settings.LightIntensity)};
 
     _taskManager.run_parallel([&](par_task const& ctx) {
@@ -172,6 +172,7 @@ void raycaster::set_quality(quality_settings const& quality, f64 projPlaneDist)
     _outputSize    = _quality.Resolution;
     _screenSize    = _outputSize;
     _projPlaneDist = projPlaneDist;
+    _drawPlaneDist = projPlaneDist;
 
     _screen.assign(static_cast<usize>(_screenSize.area()), 0);
     _output.assign(static_cast<usize>(_outputSize.area()), 0);
@@ -193,15 +194,17 @@ void raycaster::update_view(f64 pitch, f64 roll)
         halfWidth = halfHeight = std::hypot(halfWidth, halfHeight);
     }
 
-    f64 const f {_projPlaneDist};
-    f64 const edge {halfHeight / f};
+    _drawPlaneDist = _projPlaneDist * _pitchCos;
+
+    f64 const f {_drawPlaneDist};
+    f64 const edge {halfHeight / _projPlaneDist};
 
     auto const height {[&](f64 y) { return ((y * _pitchCos) + _pitchSin) / (_pitchCos - (y * _pitchSin)); }};
     auto const stretch {[&](f64 y) { return 1.0 / (_pitchCos - (y * _pitchSin)); }};
 
     f64 const above {f * std::max(height(edge), height(-edge))};
     f64 const below {f * -std::min(height(edge), height(-edge))};
-    f64 const reach {halfWidth * std::max(stretch(edge), stretch(-edge))};
+    f64 const reach {halfWidth * _pitchCos * std::max(stretch(edge), stretch(-edge))};
 
     constexpr f64 ROUNDING {1e-6}; // keeps exact sizes from growing by a row
     _axisY = static_cast<i32>(std::ceil(above - ROUNDING));
@@ -224,11 +227,10 @@ void raycaster::update_view(f64 pitch, f64 roll)
 // the point of the drawing that is shown at the given offset from the center of the picture
 auto raycaster::view_source(f64 right, f64 up) const -> point_d
 {
-    f64 const f {_projPlaneDist};
-    f64 const y {((up * _rollCos) - (right * _rollSin)) / f};
+    f64 const y {((up * _rollCos) - (right * _rollSin)) / _projPlaneDist};
     f64 const stretch {1.0 / std::max(_pitchCos - (y * _pitchSin), EPSILON)};
-    return {(_screenSize.Width / 2.0) + (((right * _rollCos) + (up * _rollSin)) * stretch),
-            static_cast<f64>(_axisY) - (f * (((y * _pitchCos) + _pitchSin) * stretch))};
+    return {(_screenSize.Width / 2.0) + (((right * _rollCos) + (up * _rollSin)) * _pitchCos * stretch),
+            static_cast<f64>(_axisY) - (_drawPlaneDist * (((y * _pitchCos) + _pitchSin) * stretch))};
 }
 
 // the rows [first, second) of a column of the drawing that end up in the picture
@@ -269,12 +271,14 @@ auto raycaster::visible_rows(isize column) const -> std::pair<i32, i32>
 
 void raycaster::apply_view()
 {
-    f64 const f {_projPlaneDist};
+    constexpr i32 SPAN {16};       // the source is exact every this many pixels and stepped in between
+    constexpr f64 FIXED {65536.0}; // 16.16
+
     f64 const halfOutW {_outputSize.Width / 2.0};
     f64 const halfOutH {_outputSize.Height / 2.0};
-    f64 const halfDrawW {_screenSize.Width / 2.0};
     i32 const lastRow {_screenSize.Height - 1};
     i32 const lastCol {_screenSize.Width - 1};
+    i32 const span {_rollSin == 0.0 ? _outputSize.Width : SPAN}; // without roll, a row of the picture is a row of the drawing
 
     u32 const* screenBuf {_screen.data()};
     u32*       outputBuf {_output.data()};
@@ -284,16 +288,23 @@ void raycaster::apply_view()
             f64 const up {halfOutH - (static_cast<f64>(v) + 0.5)};
             u32*      dst {outputBuf + PixelIndex(_outputSize.Width, 0, v)};
 
-            for (i32 u {0}; u < _outputSize.Width; ++u) {
-                f64 const right {u + 0.5 - halfOutW};
-                f64 const y {((up * _rollCos) - (right * _rollSin)) / f};
-                f64 const stretch {1.0 / std::max(_pitchCos - (y * _pitchSin), EPSILON)};
-                f64 const row {static_cast<f64>(_axisY) - (f * (((y * _pitchCos) + _pitchSin) * stretch))};
-                f64 const col {halfDrawW + (((right * _rollCos) + (up * _rollSin)) * stretch)};
+            auto start {view_source(0.5 - halfOutW, up)};
+            for (i32 first {0}; first < _outputSize.Width; first += span) {
+                i32 const  count {std::min(span, _outputSize.Width - first)};
+                auto const end {view_source(first + count + 0.5 - halfOutW, up)};
 
-                i32 const srcRow {std::clamp(static_cast<i32>(std::floor(row)), 0, lastRow)};
-                i32 const srcCol {std::clamp(static_cast<i32>(std::floor(col)), 0, lastCol)};
-                dst[u] = screenBuf[PixelIndex(_screenSize.Width, srcCol, srcRow)];
+                i32       col {static_cast<i32>(start.X * FIXED)};
+                i32       row {static_cast<i32>(start.Y * FIXED)};
+                i32 const colStep {static_cast<i32>((end.X - start.X) * FIXED / count)};
+                i32 const rowStep {static_cast<i32>((end.Y - start.Y) * FIXED / count)};
+
+                for (i32 u {first}; u < first + count; ++u) {
+                    dst[u] = screenBuf[PixelIndex(_screenSize.Width, std::clamp(col >> 16, 0, lastCol), std::clamp(row >> 16, 0, lastRow))];
+                    col += colStep;
+                    row += rowStep;
+                }
+
+                start = end;
             }
         }
     },
@@ -310,8 +321,8 @@ auto raycaster::to_output(screen_bounds const& bounds) const -> std::optional<sc
     f64 top {INFINITE_DIST};
     f64 bottom {-INFINITE_DIST};
     for (auto const& [px, py] : {std::pair {bounds.Left, bounds.Top}, std::pair {bounds.Right, bounds.Top}, std::pair {bounds.Left, bounds.Bottom}, std::pair {bounds.Right, bounds.Bottom}}) {
-        f64 const side {(px - (_screenSize.Width / 2.0)) / f};
-        f64 const rise {(_axisY - py) / f};
+        f64 const side {(px - (_screenSize.Width / 2.0)) / _drawPlaneDist};
+        f64 const rise {(_axisY - py) / _drawPlaneDist};
         f64 const depth {std::max(_pitchCos + (rise * _pitchSin), EPSILON)};
 
         f64 const level {f * side / depth};
@@ -515,7 +526,8 @@ void raycaster::draw_flat_surface(frame const& frame, column_hit& col, bool isFl
 
     if (!isFloor && surface.CeilingTexture == SKY_TEXTURE) {
         sky_context const ctx {.Noise         = &_noise,
-                               .ProjPlaneDist = _projPlaneDist,
+                               .ProjPlaneDist = _drawPlaneDist,
+                               .ViewPlaneDist = _projPlaneDist,
                                .HorizonY      = static_cast<f64>(_axisY)};
         for (i32 y {from}; y < to; ++y) {
             screenBuf[PixelIndex(_screenSize.Width, col.X, y)] = frame.Level.sky().pixel(ctx, y, col.RayDir);
@@ -579,6 +591,24 @@ void raycaster::draw_flat_surface(frame const& frame, column_hit& col, bool isFl
     auto const glowColor {ToColorD(surface.FloorGlowColor)};
     u8 const*  wallTexPtr {isFloor && !col.Void && surface.FloorReflectivity > 0.0 ? _cache.texture(col.Hit.Texture, 0) : nullptr};
 
+    // how far up the wall the floor mirrors at distance t
+    auto const reflected_height {[&](f64 t, point_d const& pos) {
+        f64 const z {HeightAt(slope, cell, pos)};
+        return std::max(z - col.WallBase + ((player.EyeZ - z) * ((col.Hit.Distance / std::max(t, MIN_RAY_DIST)) - 1.0)), 0.0);
+    }};
+
+    f64 const  reflectionLimit {std::min(REFLECTION_HEIGHT, col.WallTop - col.WallBase)};
+    auto const wallPos {col.point_at(col.Hit.Distance)};
+
+    std::optional<lit_surface> wallLit;
+    if (wallTexPtr != nullptr) { wallLit.emplace(frame.Level.lighting().surface_in_cell(map, frame.Viewer, WorldToCell(wallPos))); }
+
+    light_ramp wallRamp {from, to - 1, LIGHT_ROW_STEP};
+    auto const wall_light_at_row {[&](i32 y) {
+        f64 const t {solve_at_row(y)};
+        return wallLit->at(wallPos, col.WallBase + std::min(reflected_height(t, col.point_at(t)), reflectionLimit));
+    }};
+
     light_ramp ramp {from, to - 1, LIGHT_ROW_STEP};
     for (i32 y {from}; y < to; ++y) {
         auto const light {ramp.at(y, light_at_row)};
@@ -622,16 +652,14 @@ void raycaster::draw_flat_surface(frame const& frame, column_hit& col, bool isFl
             }
         }
 
-        if (isFloor && surface.FloorReflectivity > 0.0 && wallTexPtr != nullptr) {
-            f64 const z {HeightAt(slope, cell, pos)};
-            f64 const mirrored {z - col.WallBase + ((player.EyeZ - z) * ((col.Hit.Distance / std::max(t, MIN_RAY_DIST)) - 1.0))};
-            f64 const height {std::max(mirrored, 0.0)};
-            if (height < std::min(REFLECTION_HEIGHT, col.WallTop - col.WallBase)) {
+        if (wallLit) {
+            f64 const height {reflected_height(t, pos)};
+            if (height < reflectionLimit) {
                 i32 const wallTexX {WallTexelX(col.Hit)};
                 i32 const wallTexY {WallTexelY(height)};
                 i32 const wallSrc {TexelOffset(wallTexX, wallTexY, WALL_SIZE.Width)};
 
-                auto const wallTint {accumulate_light(frame, col.point_at(col.Hit.Distance), col.WallBase + height, WorldToCell(col.point_at(col.Hit.Distance)))};
+                auto const wallTint {wallRamp.at(y, wall_light_at_row)};
                 auto const ditheredTint {_quality.Dithering ? DitherTint(wallTint, col.X, y) : wallTint};
                 u32 const  reflected {ApplyTint(wallTexPtr[wallSrc + 0], wallTexPtr[wallSrc + 1], wallTexPtr[wallSrc + 2], ditheredTint)};
 
@@ -734,7 +762,7 @@ void raycaster::draw_wall_column(frame const& frame, column_hit const& col)
     auto const& camera {frame.Camera};
 
     f64 const dist {std::max(hit.Distance, MIN_RAY_DIST)};
-    f64 const rowsPerUnit {_projPlaneDist / dist};
+    f64 const rowsPerUnit {_drawPlaneDist / dist};
     f64 const wallBottomRow {std::round(camera.row_at(col.WallBase, dist))};
 
     i32 const texX {WallTexelX(hit)};
@@ -1378,7 +1406,7 @@ void raycaster::draw_beams(frame const& frame)
                     usize const idx {PixelIndex(_screenSize.Width, x, y)};
                     if (depth >= _objectDepthBuffer[idx]) { continue; } // behind a wall, an object or the floor
 
-                    f64 const radius {std::max(v.Beam.Radius, MIN_PIXEL_RADIUS * depth / _projPlaneDist)};
+                    f64 const radius {std::max(v.Beam.Radius, MIN_PIXEL_RADIUS * depth / _drawPlaneDist)};
                     f64 const dist {((eye + (dir * depth)) - onBeam).length()};
                     if (dist >= radius) { continue; }
 

@@ -94,6 +94,7 @@ private:
     size_i           _screenSize;
     size_i           _outputSize;
     f64              _projPlaneDist {0};
+    f64              _drawPlaneDist {0};
     f64              _pitchCos {1.0};
     f64              _pitchSin {0.0};
     f64              _rollCos {1.0};

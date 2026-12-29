@@ -12,8 +12,9 @@
 struct sky_context {
     procgen::value_noise const* Noise {nullptr};
 
-    f64 ProjPlaneDist {1.0};
-    f64 HorizonY {0.0}; // the screen row of the horizon
+    f64 ProjPlaneDist {1.0}; // of the drawing
+    f64 ViewPlaneDist {1.0}; // of the picture
+    f64 HorizonY {0.0};      // the screen row of the horizon
 };
 
 // what `update` derives from the settings for the current time; `pixel` reads the rest from the settings

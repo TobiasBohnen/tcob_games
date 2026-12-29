@@ -11,7 +11,7 @@
 #include "Common.hpp"
 #include "Player.hpp"
 
-camera::camera(player const& pl, i32 screenWidth, i32 viewWidth, f64 projPlaneDist, i32 screenCenterY)
+camera::camera(player const& pl, i32 screenWidth, f64 viewWidth, f64 projPlaneDist, i32 screenCenterY)
     : _position {pl.Position}
     , _direction {pl.Direction}
     , _plane {pl.Plane}
