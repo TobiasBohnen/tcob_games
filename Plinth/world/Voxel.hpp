@@ -144,15 +144,15 @@ struct voxel_key {
 };
 
 // a front that moves over the object and takes the voxels it reaches through Keys, one after the other
-struct voxel_sweep {
-    std::vector<voxel_key> Keys {};            // the last one stays
-    f64                    Spread {0.5};       // part of LifeTime the front needs to reach every voxel
-    f64                    Bias {0.0};         // 0: random order, 1: from the bottom up or away from Origin, -1: the other way round
-    f64                    Flicker {0.0};      // part of LifeTime a voxel jumps back and forth in Keys
-    f64                    FlickerRate {2.0};  // times per second
-    bool                   Crumble {false};    // after Spread the voxels vanish, and the object is gone at the end
+struct voxel_effect_sweep {
+    std::vector<voxel_key> Keys {};           // the last one stays
+    seconds                Spread {1.0};      // time the front needs to reach every voxel
+    f64                    Bias {0.0};        // 0: random order, 1: from the bottom up or away from Origin, -1: the other way round
+    seconds                Flicker {0.0};     // how far a voxel jumps back and forth in Keys
+    f64                    FlickerRate {2.0}; // times per second
+    bool                   Crumble {false};   // after Spread the voxels vanish, and the object is gone at the end
 
-    std::optional<vec3_d> Origin {};           // in the object's space (see voxel_object::to_object); the front starts there
+    std::optional<vec3_d> Origin {};          // in the object's space (see voxel_object::to_object); the front starts there
 };
 
 struct voxel_shade {
@@ -160,21 +160,29 @@ struct voxel_shade {
     f64   Glow {0.0};
 };
 
+struct voxel_effect_tint {
+    color_d Color {COLOR_WHITE}; // the surface turns into this color times its own brightness
+    f64     Amount {1.0};        // 0..1: how far the surface goes toward the color
+    f64     Glow {0.0};          // 0..1: how much of the tinted color ignores the light, 1: full bright
+    f64     BlinkRate {0.0};     // blinks per second; 0: steady
+    f64     BlinkDepth {1.0};    // 0..1: how much of the tint the dark half of a blink takes away
+    seconds Duration {};         // the tint dies away over it; 0: it does not end
+};
+
+struct voxel_effect_shake {
+    f64     Amount {0.0}; // world units, how far the object is moved at most
+    f64     Rate {25.0};  // shakes per second
+    seconds Duration {};  // the shaking dies away over it; 0: it does not end
+};
+
 // tint, blinking, shaking, dissolving and sweeping of a voxel object over its life; its time runs with the object (see object_base::age)
 struct voxel_effect {
-    color_d Tint {COLOR_WHITE};          // the surface turns into this color times its own brightness
-    f64     TintAmount {0.0};            // 0..1: how far the surface goes toward the tinted color
-    f64     TintGlow {0.0};              // 0..1: how much of the tinted color ignores the light, 1: full bright
-    f64     BlinkRate {0.0};             // blinks per second; 0: steady
-    f64     BlinkDepth {1.0};            // 0..1: how much of the tint the dark half of a blink takes away
-    f64     ShakeAmount {0.0};           // world units, how far the object is moved at most
-    f64     ShakeRate {25.0};            // shakes per second
-    f64     LifeTime {0.0};              // seconds the effect lasts, tint and shaking die away over it; 0: it does not end
-    f64     Time {0.0};                  // seconds the effect has run
+    f64 Time {0.0}; // seconds the effect has run
 
-    std::optional<voxel_sweep> Sweep {}; // needs a LifeTime
+    std::optional<voxel_effect_tint>  Tint {};
+    std::optional<voxel_effect_shake> Shake {};
+    std::optional<voxel_effect_sweep> Sweep {};
 
-    auto fade() const -> f64;
     auto finished() const -> bool;
     auto dissolved() const -> f64;
     auto tint_strength() const -> f64;

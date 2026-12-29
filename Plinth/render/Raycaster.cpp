@@ -962,11 +962,16 @@ void raycaster::draw_voxel_objects(frame const& frame)
         if (!bounds) { continue; }
 
         // what the effect of the object does to its colors
-        f64 const  fxStrength {vo->Effect ? vo->Effect->tint_strength() : 0.0};
-        f64 const  fxGlow {vo->Effect ? fxStrength * vo->Effect->TintGlow : 0.0};
-        auto const fxTint {vo->Effect ? vo->Effect->Tint : COLOR_WHITE};
-        f64 const  fxDissolved {vo->Effect ? vo->Effect->dissolved() : 0.0};
-        bool const fxSweep {vo->Effect && vo->Effect->Sweep};
+        static voxel_effect const NO_EFFECT {};
+
+        auto const& fx {vo->Effect ? *vo->Effect : NO_EFFECT};
+        auto const  effectTint {fx.Tint.value_or(voxel_effect_tint {})};
+
+        f64 const  fxStrength {fx.tint_strength()};
+        f64 const  fxGlow {fxStrength * effectTint.Glow};
+        auto const fxTint {effectTint.Color};
+        f64 const  fxDissolved {fx.dissolved()};
+        bool const fxSweep {fx.Sweep};
         f64 const  fxHeight {fxSweep ? std::max(vo->height(), EPSILON) : 1.0};
 
         std::optional<point3_d> fxOrigin;

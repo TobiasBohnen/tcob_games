@@ -255,18 +255,17 @@ void player::fire(level& level, bool alt)
                         color_d const red {.R = 0.55, .G = 0.08, .B = 0.02};
                         color_d const black {.R = 0.0, .G = 0.0, .B = 0.0};
 
-                        voxel->Effect = voxel_effect {.LifeTime = 4.0,
-                                                      .Sweep    = voxel_sweep {.Keys        = {{.Color = yellow, .Glow = 1.0},
-                                                                                               {.Duration = seconds {0.4}, .Color = orange, .Glow = 1.0},
-                                                                                               {.Duration = seconds {0.6}, .Color = red, .Glow = 0.7},
-                                                                                               {.Duration = seconds {1.0}, .Color = black, .Mix = 0.88},
-                                                                                               {.Color = black, .Mix = 0.0}},
-                                                                               .Spread      = 0.45,
-                                                                               .Bias        = 0.6,
-                                                                               .Flicker     = 0.05,
-                                                                               .FlickerRate = 2.2,
-                                                                               .Crumble     = false,
-                                                                               .Origin      = voxel->to_object(base_of(*target).world_position(), ev.At)}};
+                        voxel->Effect = voxel_effect {.Sweep = voxel_effect_sweep {.Keys        = {{.Color = yellow, .Glow = 1.0},
+                                                                                                   {.Duration = seconds {0.4}, .Color = orange, .Glow = 1.0},
+                                                                                                   {.Duration = seconds {0.6}, .Color = red, .Glow = 0.7},
+                                                                                                   {.Duration = seconds {1.0}, .Color = black, .Mix = 0.88},
+                                                                                                   {.Color = black, .Mix = 0.0}},
+                                                                                   .Spread      = seconds {1.8},
+                                                                                   .Bias        = 0.6,
+                                                                                   .Flicker     = seconds {0.2},
+                                                                                   .FlickerRate = 2.2,
+                                                                                   .Crumble     = false,
+                                                                                   .Origin      = voxel->to_object(base_of(*target).world_position(), ev.At)}};
                     }
                 }
             }
@@ -314,12 +313,8 @@ void player::fire(level& level, bool alt)
             if (ev.By.Kind == block_kind::Object && ev.By.Object) {
                 if (auto* target {lvl.find_object(*ev.By.Object)}) {
                     if (auto* voxel {base_of(*target).voxel()}) {
-                        voxel->Effect = voxel_effect {.Tint        = {.R = 1.0, .G = 0.85, .B = 0.15},
-                                                      .TintAmount  = 1.0,
-                                                      .TintGlow    = 0.6,
-                                                      .BlinkRate   = 12.0,
-                                                      .ShakeAmount = 0.04,
-                                                      .LifeTime    = 0.3};
+                        voxel->Effect = voxel_effect {.Tint  = voxel_effect_tint {.Color = {.R = 1.0, .G = 0.85, .B = 0.15}, .Glow = 0.6, .BlinkRate = 12.0, .Duration = seconds {0.3}},
+                                                      .Shake = voxel_effect_shake {.Amount = 0.04, .Duration = seconds {0.3}}};
                     }
                 }
             }

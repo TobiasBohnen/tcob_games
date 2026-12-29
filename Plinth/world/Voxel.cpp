@@ -340,33 +340,54 @@ auto MakeFlipbook(string const& name, usize part, usize frames, f64 fps) -> voxe
 
 ////////////////////////////////////////////////////////////
 
-auto voxel_effect::fade() const -> f64 { return LifeTime > 0.0 ? std::max(1.0 - (Time / LifeTime), 0.0) : 1.0; }
+// 1 at the start, 0 after duration; a duration of 0 does not end
+static auto Fade(f64 time, seconds duration) -> f64
+{
+    return duration > seconds {} ? std::max(1.0 - (time / duration.count()), 0.0) : 1.0;
+}
 
-auto voxel_effect::finished() const -> bool { return LifeTime > 0.0 && Time >= LifeTime; }
+static auto SweepLength(voxel_effect_sweep const& sweep) -> seconds
+{
+    seconds retValue {sweep.Spread};
+    for (auto const& key : sweep.Keys) { retValue += key.Duration; }
+    return retValue;
+}
+
+auto voxel_effect::finished() const -> bool
+{
+    auto const over {[this](seconds duration) { return duration > seconds {} && Time >= duration.count(); }};
+
+    return (!Tint || over(Tint->Duration))
+        && (!Shake || over(Shake->Duration))
+        && (!Sweep || Time >= SweepLength(*Sweep).count());
+}
 
 auto voxel_effect::dissolved() const -> f64
 {
-    if (!removes_object() || LifeTime <= 0.0) { return 0.0; }
+    if (!removes_object()) { return 0.0; }
 
-    f64 const progress {std::min(Time / LifeTime, 1.0)};
-    return std::max(progress - Sweep->Spread, 0.0) / std::max(1.0 - Sweep->Spread, EPSILON);
+    f64 const spread {Sweep->Spread.count()};
+    f64 const rest {std::max(SweepLength(*Sweep).count() - spread, EPSILON)};
+    return std::clamp((Time - spread) / rest, 0.0, 1.0);
 }
 
 auto voxel_effect::removes_object() const -> bool { return Sweep && Sweep->Crumble; }
 
 auto voxel_effect::tint_strength() const -> f64
 {
-    f64 const blink {BlinkRate > 0.0 && std::fmod(Time * BlinkRate, 1.0) >= 0.5 ? 1.0 - BlinkDepth : 1.0};
-    return TintAmount * fade() * blink;
+    if (!Tint) { return 0.0; }
+
+    f64 const blink {Tint->BlinkRate > 0.0 && std::fmod(Time * Tint->BlinkRate, 1.0) >= 0.5 ? 1.0 - Tint->BlinkDepth : 1.0};
+    return Tint->Amount * Fade(Time, Tint->Duration) * blink;
 }
 
 auto voxel_effect::shake_offset() const -> vec3_d
 {
-    if (ShakeAmount <= 0.0) { return {}; }
+    if (!Shake) { return {}; }
 
     // waves that do not line up, so the shaking does not look regular; mostly sideways
-    f64 const amount {ShakeAmount * fade()};
-    f64 const phase {Time * ShakeRate * TAU};
+    f64 const amount {Shake->Amount * Fade(Time, Shake->Duration)};
+    f64 const phase {Time * Shake->Rate * TAU};
     return {.X = amount * ((0.6 * std::sin(phase)) + (0.4 * std::sin((phase * 1.73) + 1.7))),
             .Y = amount * ((0.6 * std::sin((phase * 1.31) + 0.9)) + (0.4 * std::sin((phase * 2.17) + 4.1))),
             .Z = amount * 0.33 * ((0.6 * std::sin((phase * 1.57) + 2.3)) + (0.4 * std::sin((phase * 2.53) + 0.4)))};
@@ -374,15 +395,15 @@ auto voxel_effect::shake_offset() const -> vec3_d
 
 auto voxel_effect::shade_voxel(color base, f64 noise, f64 along) const -> voxel_shade
 {
-    if (!Sweep || Sweep->Keys.empty() || LifeTime <= 0.0) { return {.Color = base}; }
+    if (!Sweep || Sweep->Keys.empty()) { return {.Color = base}; }
 
     auto const& sweep {*Sweep};
     f64 const   order {sweep.Bias < 0.0 ? 1.0 - along : along};
-    f64         age {Time - (helper::lerp(noise, order, std::abs(sweep.Bias)) * sweep.Spread * LifeTime)}; // seconds since reached
+    f64         age {Time - (helper::lerp(noise, order, std::abs(sweep.Bias)) * sweep.Spread.count())}; // seconds since reached
     if (age < 0.0) { return {.Color = base}; }
 
     // every voxel flickers on its own
-    age += sweep.Flicker * LifeTime * std::sin((Time * sweep.FlickerRate * TAU) + (noise * 97.0));
+    age += sweep.Flicker.count() * std::sin((Time * sweep.FlickerRate * TAU) + (noise * 97.0));
 
     auto    key {sweep.Keys.front()};
     seconds left {std::max(age, 0.0)};
