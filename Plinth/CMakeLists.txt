@@ -2,25 +2,25 @@ add_executable(Plinth)
 
 target_sources(Plinth PRIVATE
     main.cpp
-    Camera.cpp
-    CellWalk.cpp
-    Decals.cpp
-    Engine.cpp
-    Level.cpp
-    LevelObject.cpp
-    Lighting.cpp
-    Map.cpp
-    MapRenderer.cpp
-    Particles.cpp
-    Player.cpp
-    Plinth.cpp
-    Raycaster.cpp
-    ScreenEffect.cpp
-    ScreenOverlay.cpp
-    Sky.cpp
-    TextureCache.cpp
-    Voxel.cpp
-    Walls.cpp
+    game/Engine.cpp
+    game/Player.cpp
+    game/Plinth.cpp
+    world/CellWalk.cpp
+    world/Decals.cpp
+    world/Level.cpp
+    world/LevelObject.cpp
+    world/Lighting.cpp
+    world/Map.cpp
+    world/Particles.cpp
+    world/Sky.cpp
+    world/Voxel.cpp
+    world/Walls.cpp
+    render/Camera.cpp
+    render/MapRenderer.cpp
+    render/Raycaster.cpp
+    render/ScreenEffect.cpp
+    render/ScreenOverlay.cpp
+    render/TextureCache.cpp
 )
 
 set_target_properties(Plinth PROPERTIES
@@ -60,7 +60,7 @@ else()
     target_link_libraries(Plinth PRIVATE tcob_shared)
 endif()
 
-target_include_directories(Plinth PRIVATE ../../../tcob/include)
+target_include_directories(Plinth PRIVATE . game world render ../../../tcob/include)
 
 if(TCOB_BUILD_SHARED AND NOT TCOB_IS_CI)
     add_custom_command(TARGET Plinth POST_BUILD
