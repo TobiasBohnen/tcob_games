@@ -30,8 +30,9 @@
 #include "MapRenderer.hpp"
 #include "Motes.hpp"
 #include "Particles.hpp"
+#include "Player.hpp"
 #include "Quality.hpp"
-#include "Raycaster.hpp"
+#include "SceneRenderer.hpp"
 #include "ScreenEffect.hpp"
 #include "ScreenOverlay.hpp"
 #include "Sky.hpp"
@@ -234,7 +235,7 @@ static auto MakeSlide(f64 side) -> player_move
 Plinth::Plinth(game& game)
     : scene {game}
     , _cache {std::make_unique<texture_cache>()}
-    , _raycaster {*_cache}
+    , _sceneRenderer {*_cache}
     , _screenOverlay {*_cache}
 {
     // window().SystemCursorEnabled = false;
@@ -306,8 +307,8 @@ void Plinth::on_start()
 
 void Plinth::on_draw_to(gfx::render_target& target, transform const& /* xform */)
 {
-    auto screen {_raycaster.draw(*_level, _player)};
-    _screenOverlay.draw(_player, _raycaster.targets(), screen, _quality.Resolution);
+    auto screen {_sceneRenderer.draw(*_level, _player)};
+    _screenOverlay.draw(_player, _sceneRenderer.targets(), screen, _quality.Resolution);
 
     if (_drawMap) {
         _mapRenderer.draw(*_level, _player, screen, _quality.Resolution, _mapMode);
@@ -553,7 +554,7 @@ void Plinth::set_quality(quality_settings quality)
 
     _player.Settings.BobHeight = _quality.Resolution.Height / 60.0;
 
-    _raycaster.set_quality(_quality, (_quality.Resolution.Width / 2.0) / std::tan(fov / 2.0));
+    _sceneRenderer.set_quality(_quality, (_quality.Resolution.Width / 2.0) / std::tan(fov / 2.0));
 }
 
 void Plinth::on_key_down(input::keyboard::event const& ev)

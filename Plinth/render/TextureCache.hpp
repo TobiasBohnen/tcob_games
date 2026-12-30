@@ -22,6 +22,9 @@ inline constexpr i32 FONT_TEXTURE_NORMAL {815};
 
 ////////////////////////////////////////////////////////////
 
+// byte offset of a texel in a texture that is `width` texels wide
+inline auto TexelOffset(i32 x, i32 y, i32 width) -> i32 { return (x + (y * width)) * TEXTURE_BPP; }
+
 class texture_cache final {
 public:
     auto texture(i32 idx, i32 variant) -> u8*;

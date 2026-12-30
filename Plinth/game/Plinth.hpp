@@ -15,7 +15,7 @@
 #include "MapRenderer.hpp"
 #include "Player.hpp"
 #include "Quality.hpp"
-#include "Raycaster.hpp"
+#include "SceneRenderer.hpp"
 #include "ScreenEffect.hpp"
 #include "ScreenOverlay.hpp"
 #include "TextureCache.hpp"
@@ -106,7 +106,7 @@ private:
     std::unique_ptr<level>         _level;
     player                         _player;
 
-    raycaster                      _raycaster;
+    scene_renderer                 _sceneRenderer;
     screen_overlay                 _screenOverlay;
     map_renderer                   _mapRenderer;
     quality_settings               _quality;

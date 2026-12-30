@@ -16,11 +16,15 @@ target_sources(Plinth PRIVATE
     world/Voxel.cpp
     world/Walls.cpp
     render/Camera.cpp
+    render/EffectRenderer.cpp
     render/MapRenderer.cpp
+    render/ObjectRenderer.cpp
     render/Raycaster.cpp
+    render/SceneRenderer.cpp
     render/ScreenEffect.cpp
     render/ScreenOverlay.cpp
     render/TextureCache.cpp
+    render/ViewTransform.cpp
 )
 
 set_target_properties(Plinth PROPERTIES
