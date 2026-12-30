@@ -10,6 +10,7 @@
 #include <span>
 #include <vector>
 
+#include "Bloom.hpp"
 #include "DrawBuffer.hpp"
 #include "EffectRenderer.hpp"
 #include "Level.hpp"
@@ -35,6 +36,7 @@ private:
     object_renderer _objectRenderer;
     effect_renderer _effectRenderer;
     view_transform  _view;
+    bloom           _bloom;
 
     draw_buffer                _buffer;
     std::vector<u32>           _output;

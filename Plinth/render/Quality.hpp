@@ -23,4 +23,5 @@ struct quality_settings {
     bool   Dithering {};
     bool   ContactShadows {};
     f64    SoftPixels {};
+    f64    Bloom {};
 };

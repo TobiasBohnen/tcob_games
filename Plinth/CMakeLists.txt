@@ -15,6 +15,7 @@ target_sources(Plinth PRIVATE
     world/Sky.cpp
     world/Voxel.cpp
     world/Walls.cpp
+    render/Bloom.cpp
     render/Camera.cpp
     render/EffectRenderer.cpp
     render/MapRenderer.cpp

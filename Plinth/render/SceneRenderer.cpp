@@ -63,22 +63,25 @@ auto scene_renderer::draw(level& level, player const& player) -> std::span<u32>
     }
 
     u32 const weight {static_cast<u32>(std::clamp(_quality.SoftPixels, 0.0, 1.0) * 256.0)};
-    if (weight == 0) { return result; }
+    if (weight != 0) {
+        // from the drawing into the buffer that does not hold it
+        u32 const*  src {result.data()};
+        u32*        dst {src == _buffer.Pixels.data() ? _output.data() : _buffer.Pixels.data()};
+        isize const width {_outputSize.Width};
+        isize const lastRow {_outputSize.Height - 1};
 
-    // from the drawing into the buffer that does not hold it
-    u32 const*  src {result.data()};
-    u32*        dst {src == _buffer.Pixels.data() ? _output.data() : _buffer.Pixels.data()};
-    isize const width {_outputSize.Width};
-    isize const lastRow {_outputSize.Height - 1};
+        _taskManager.run_parallel([&](par_task const& ctx) {
+            for (isize y {ctx.Start}; y < ctx.End; ++y) {
+                SoftenRow(dst + (y * width), src + (std::max<isize>(y - 1, 0) * width), src + (y * width), src + (std::min(y + 1, lastRow) * width), width, weight);
+            }
+        },
+                                  _outputSize.Height);
 
-    _taskManager.run_parallel([&](par_task const& ctx) {
-        for (isize y {ctx.Start}; y < ctx.End; ++y) {
-            SoftenRow(dst + (y * width), src + (std::max<isize>(y - 1, 0) * width), src + (y * width), src + (std::min(y + 1, lastRow) * width), width, weight);
-        }
-    },
-                              _outputSize.Height);
+        result = {dst, result.size()};
+    }
 
-    return {dst, result.size()};
+    _bloom.apply(_taskManager, result.data(), _outputSize, _quality.Bloom);
+    return result;
 }
 
 void scene_renderer::set_quality(quality_settings const& quality, f64 projPlaneDist)
