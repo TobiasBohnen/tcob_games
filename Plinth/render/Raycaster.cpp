@@ -282,7 +282,9 @@ void raycaster::draw_flat_surface(render_context const& context, draw_buffer& bu
                                .ViewPlaneDist = context.View.proj_plane_dist(),
                                .HorizonY      = static_cast<f64>(context.View.axis_y())};
         for (i32 y {from}; y < to; ++y) {
-            screenBuf[PixelIndex(buffer.Size.Width, col.X, y)] = context.Level.sky().pixel(ctx, y, col.RayDir);
+            usize const idx {PixelIndex(buffer.Size.Width, col.X, y)};
+            screenBuf[idx]          = context.Level.sky().pixel(ctx, y, col.RayDir);
+            buffer.ObjectDepth[idx] = INFINITE_DIST;
         }
         col.Top = std::max(col.Top, to);
         return;

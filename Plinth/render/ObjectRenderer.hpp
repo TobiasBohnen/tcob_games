@@ -20,6 +20,7 @@ class object_renderer {
 public:
     object_renderer(texture_cache& cache, task_manager& taskManager);
 
+    void draw_contact_shadows(render_context const& context, draw_buffer& buffer);
     void draw_sprites(render_context const& context, draw_buffer& buffer);
     void draw_voxel_objects(render_context const& context, draw_buffer& buffer, std::vector<screen_target>& targets);
 

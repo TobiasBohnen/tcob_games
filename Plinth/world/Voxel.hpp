@@ -61,14 +61,19 @@ public:
     auto diagonal() const -> f64;
 
     auto occupied(i32 x, i32 y, i32 z) const -> bool;
+    auto contact_at(f64 x, f64 y) const -> f64;
+    auto contact_margin() const -> i32 { return _margin; }
 
 private:
     auto corner_ao(std::array<i32, 3> const& layer, i32 faceAxis, i32 cu, i32 cv) const -> i32;
 
+    void build_contact();
     auto color_at(i32 x, i32 y, i32 z) const -> color;
     auto flat_index(i32 x, i32 y, i32 z) const -> isize;
 
     std::vector<color> _cells;
+    std::vector<f32>   _contact;
+    i32                _margin {0};
 };
 
 auto LoadVoxels(string const& path) -> std::optional<voxel_grid>;

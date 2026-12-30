@@ -22,6 +22,7 @@ struct quality_settings {
     bool   VoxelAo {};
     bool   Dithering {};
     bool   ContactShadows {};
+    bool   ObjectShadows {};
     f64    SoftPixels {};
     f64    Bloom {};
 };

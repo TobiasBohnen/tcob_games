@@ -37,6 +37,8 @@ voxel_grid::voxel_grid(std::vector<voxel> const& voxels)
         c.A                                                                              = 255;
         _cells[static_cast<usize>(flat_index(v.Position.X, v.Position.Y, v.Position.Z))] = c;
     }
+
+    build_contact();
 }
 
 auto voxel_grid::flat_index(i32 x, i32 y, i32 z) const -> isize
@@ -48,6 +50,70 @@ auto voxel_grid::occupied(i32 x, i32 y, i32 z) const -> bool
 {
     if (x < 0 || y < 0 || z < 0 || x >= Size.X || y >= Size.Y || z >= Size.Z) { return false; }
     return _cells[static_cast<usize>(flat_index(x, y, z))].A != 0;
+}
+
+// how close each column around the grid is to the voxels that it stands on: 1 under them, 0 from the margin on
+void voxel_grid::build_contact()
+{
+    _margin = std::max(std::max(Size.X, Size.Y) / 4, 2);
+
+    i32 const width {Size.X + (2 * _margin)};
+    i32 const height {Size.Y + (2 * _margin)};
+    i32 const layers {(Size.Z / 8) + 1}; // the lowest voxels are the ones that touch
+
+    std::vector<f32> dist(static_cast<usize>(width) * static_cast<usize>(height), static_cast<f32>(_margin));
+    auto const       at {[&](i32 x, i32 y) -> f32& { return dist[static_cast<usize>(x + (y * width))]; }};
+
+    for (i32 y {0}; y < Size.Y; ++y) {
+        for (i32 x {0}; x < Size.X; ++x) {
+            for (i32 z {0}; z < layers; ++z) {
+                if (occupied(x, y, z)) { at(x + _margin, y + _margin) = 0.0f; }
+            }
+        }
+    }
+
+    // distance to the nearest of them: one sweep forward and one back
+    auto const relax {[&](i32 x, i32 y, i32 dir) {
+        auto const from {[&](i32 nx, i32 ny, f32 step) {
+            if (nx >= 0 && ny >= 0 && nx < width && ny < height) { at(x, y) = std::min(at(x, y), at(nx, ny) + step); }
+        }};
+
+        from(x - dir, y, 1.0f);
+        from(x, y - dir, 1.0f);
+        from(x - dir, y - dir, 1.414f);
+        from(x + dir, y - dir, 1.414f);
+    }};
+    for (i32 y {0}; y < height; ++y) {
+        for (i32 x {0}; x < width; ++x) { relax(x, y, 1); }
+    }
+    for (i32 y {height - 1}; y >= 0; --y) {
+        for (i32 x {width - 1}; x >= 0; --x) { relax(x, y, -1); }
+    }
+
+    _contact.resize(dist.size());
+    for (usize i {0}; i < dist.size(); ++i) { _contact[i] = 1.0f - (dist[i] / static_cast<f32>(_margin)); }
+}
+
+auto voxel_grid::contact_at(f64 x, f64 y) const -> f64
+{
+    i32 const width {Size.X + (2 * _margin)};
+    i32 const height {Size.Y + (2 * _margin)};
+
+    // between the centers of the four columns around the point
+    f64 const u {x + _margin - 0.5};
+    f64 const v {y + _margin - 0.5};
+    if (u < 0.0 || v < 0.0 || u >= width - 1 || v >= height - 1) { return 0.0; }
+
+    i32 const   u0 {static_cast<i32>(u)};
+    i32 const   v0 {static_cast<i32>(v)};
+    f64 const   fu {u - u0};
+    f64 const   fv {v - v0};
+    usize const idx {static_cast<usize>(u0 + (v0 * width))};
+    usize const next {idx + static_cast<usize>(width)};
+
+    f64 const upper {_contact[idx] + ((_contact[idx + 1] - _contact[idx]) * fu)};
+    f64 const lower {_contact[next] + ((_contact[next + 1] - _contact[next]) * fu)};
+    return upper + ((lower - upper) * fv);
 }
 
 auto voxel_grid::color_at(i32 x, i32 y, i32 z) const -> color

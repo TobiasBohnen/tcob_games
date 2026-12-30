@@ -47,6 +47,8 @@ public:
     std::vector<voxel_clip>       Clips {};
     std::optional<voxel_playback> Playing {};
 
+    bool ContactShadow {true};
+
     void play(string const& name, f64 speed = 1.0);
     void stop();
     void animate(f64 dt);

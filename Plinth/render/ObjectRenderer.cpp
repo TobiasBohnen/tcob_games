@@ -32,6 +32,129 @@ object_renderer::object_renderer(texture_cache& cache, task_manager& taskManager
 {
 }
 
+void object_renderer::draw_contact_shadows(render_context const& context, draw_buffer& buffer)
+{
+    constexpr static f64 GAP {0.15};     // an object this far above a surface no longer shades it
+    constexpr static f64 SUNK {0.02};    // how far a surface may reach into the object
+    constexpr static f64 STRENGTH {0.6}; // darkening where the object touches
+
+    player const& player {context.Player};
+    auto const&   camera {context.Camera};
+
+    // the bottom of a part: from world x and y to the columns of its grid
+    struct contact {
+        voxel_grid const* Grid;
+        point_d           Origin;
+        vec_d             AxisX;
+        vec_d             AxisY;
+        f64               Bottom {};
+    };
+    std::vector<contact> contacts;
+
+    for (auto& o : context.Level.objects()) {
+        auto&       go {base_of(o)};
+        auto const* vo {go.voxel()};
+        if (!vo || !vo->ContactShadow) { continue; }
+
+        contacts.clear();
+        f64 minX {INFINITE_DIST}, maxX {-INFINITE_DIST}, minY {INFINITE_DIST}, maxY {-INFINITE_DIST};
+        f64 lowest {INFINITE_DIST}, highest {-INFINITE_DIST};
+
+        for (auto const& part : vo->Parts) {
+            if (!part.Grid) { continue; }
+
+            auto const xf {vo->make_transform(go.world_position(), part)};
+
+            f64 base {INFINITE_DIST};
+            for (auto const& corner : part.Grid->corners()) { base = std::min(base, xf.to_world(corner).Z); }
+
+            // the box around the grid, widened by the margin of the shadow
+            f64 const margin {static_cast<f64>(part.Grid->contact_margin())};
+            for (auto const& corner : part.Grid->corners()) {
+                auto const world {xf.to_world({.X = corner.X > 0.0 ? corner.X + margin : -margin, .Y = corner.Y > 0.0 ? corner.Y + margin : -margin, .Z = corner.Z})};
+                minX = std::min(minX, world.X);
+                maxX = std::max(maxX, world.X);
+                minY = std::min(minY, world.Y);
+                maxY = std::max(maxY, world.Y);
+            }
+
+            auto const origin {xf.to_local({.X = 0.0, .Y = 0.0, .Z = base})};
+            auto const alongX {xf.to_local({.X = 1.0, .Y = 0.0, .Z = base})};
+            auto const alongY {xf.to_local({.X = 0.0, .Y = 1.0, .Z = base})};
+            contacts.push_back({.Grid   = part.Grid,
+                                .Origin = {origin.X, origin.Y},
+                                .AxisX  = {alongX.X - origin.X, alongX.Y - origin.Y},
+                                .AxisY  = {alongY.X - origin.X, alongY.Y - origin.Y},
+                                .Bottom = base});
+
+            lowest  = std::min(lowest, base - GAP);
+            highest = std::max(highest, base + SUNK);
+        }
+        if (contacts.empty()) { continue; }
+
+        // where everything that the object can shade lands on screen
+        f64 left {INFINITE_DIST}, right {-INFINITE_DIST}, top {INFINITE_DIST}, bottom {-INFINITE_DIST};
+        i32 behind {0};
+        for (i32 i {0}; i < 8; ++i) {
+            auto const projected {camera.project({(i & 1) != 0 ? maxX : minX, (i & 2) != 0 ? maxY : minY})};
+            if (projected.Depth <= EPSILON) {
+                ++behind;
+                continue;
+            }
+
+            f64 const row {camera.screen_y((i & 4) != 0 ? lowest : highest, projected)};
+            left   = std::min(left, projected.ScreenX);
+            right  = std::max(right, projected.ScreenX);
+            top    = std::min(top, row);
+            bottom = std::max(bottom, row);
+        }
+        if (behind == 8) { continue; }
+
+        // a box that reaches behind the camera has no bounds on screen
+        auto const clampTo {[](f64 value, i32 size) { return static_cast<i32>(std::clamp(value, 0.0, static_cast<f64>(size))); }};
+        i32 const  x0 {behind > 0 ? 0 : clampTo(left, buffer.Size.Width)};
+        i32 const  x1 {behind > 0 ? buffer.Size.Width : clampTo(right + 1.0, buffer.Size.Width)};
+        i32 const  y0 {behind > 0 ? 0 : clampTo(top, buffer.Size.Height)};
+        i32 const  y1 {behind > 0 ? buffer.Size.Height : clampTo(bottom + 1.0, buffer.Size.Height)};
+        if (x0 >= x1 || y0 >= y1) { continue; }
+
+        _taskManager.run_parallel([&](par_task const& ctx) {
+            for (isize row {ctx.Start}; row < ctx.End; ++row) {
+                i32 const y {y0 + static_cast<i32>(row)};
+                f64 const slope {camera.slope_at(y + 0.5)};
+
+                for (i32 x {x0}; x < x1; ++x) {
+                    usize const idx {PixelIndex(buffer.Size.Width, x, y)};
+
+                    // the point of the level that this pixel shows
+                    f64 const depth {buffer.ObjectDepth[idx]};
+                    f64 const z {player.EyeZ + (slope * depth)};
+                    if (z < lowest || z > highest) { continue; }
+
+                    auto const pos {player.Position + (camera.ray_dir(x) * depth)};
+                    if (pos.X < minX || pos.X > maxX || pos.Y < minY || pos.Y > maxY) { continue; }
+
+                    f64 strength {0.0};
+                    for (auto const& c : contacts) {
+                        f64 const gap {std::max(c.Bottom - z, 0.0)};
+                        if (z > c.Bottom + SUNK || gap >= GAP) { continue; }
+
+                        f64 const close {c.Grid->contact_at(c.Origin.X + (c.AxisX.X * pos.X) + (c.AxisY.X * pos.Y),
+                                                            c.Origin.Y + (c.AxisX.Y * pos.X) + (c.AxisY.Y * pos.Y))};
+                        strength = std::max(strength, STRENGTH * close * (1.0 - (gap / GAP)));
+                    }
+                    if (strength <= 0.0) { continue; }
+
+                    u32 const keep {256 - static_cast<u32>(strength * 256.0)};
+                    u32&      pixel {buffer.Pixels[idx]};
+                    pixel = 0xFF000000u | ((((pixel & 0x00FF00FFu) * keep) >> 8) & 0x00FF00FFu) | ((((pixel & 0x0000FF00u) * keep) >> 8) & 0x0000FF00u);
+                }
+            }
+        },
+                                  y1 - y0);
+    }
+}
+
 void object_renderer::draw_sprites(render_context const& context, draw_buffer& buffer)
 {
     auto&       level {context.Level};

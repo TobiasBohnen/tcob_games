@@ -45,6 +45,7 @@ auto scene_renderer::draw(level& level, player const& player) -> std::span<u32>
                             .Viewer  = MakeViewer(player.Position, player.EyeZ, player.Settings.LightRange, player.Settings.LightIntensity)};
 
     _raycaster.draw(context, _buffer);
+    if (_quality.ObjectShadows) { _objectRenderer.draw_contact_shadows(context, _buffer); }
     _objectRenderer.draw_sprites(context, _buffer);
     _objectRenderer.draw_voxel_objects(context, _buffer, _targets);
     _effectRenderer.draw_motes(context, _buffer);

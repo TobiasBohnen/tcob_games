@@ -30,6 +30,7 @@
 #include "MapRenderer.hpp"
 #include "Motes.hpp"
 #include "Particles.hpp"
+#include "Player.hpp"
 #include "Quality.hpp"
 #include "SceneRenderer.hpp"
 #include "ScreenEffect.hpp"
@@ -224,7 +225,6 @@
         {.Azimuth = radian_d {2.4}, .Elevation = radian_d {0.35}, .Radius = radian_d {0.04}, .OrbitSpeed = radian_d {-0.02}, .Color = {.R = 0.6, .G = 0.9, .B = 1.0}},
         {.Azimuth = radian_d {4.2}, .Elevation = radian_d {0.1}, .Radius = radian_d {0.12}, .Ambient = 0.1, .Color = {.R = 0.9, .G = 0.55, .B = 0.3}}}};
 
-// side: -1 to the left, 1 to the right
 static auto MakeSlide(f64 side) -> player_move
 {
     return {{.Duration = seconds {0.1}, .Roll = side * TAU / 8.0},
@@ -527,9 +527,9 @@ void Plinth::handle_action(game_action action)
 constexpr auto make_quality(quality_level level) -> quality_settings
 {
     switch (level) {
-    case quality_level::Low:    return {.Resolution = {320, 180}, .VoxelPixelBudget = 8000, .LightLosSamples = 1, .MaxLights = 64, .VoxelAo = false, .Dithering = false, .ContactShadows = false, .SoftPixels = 0.5f, .Bloom = 0.5};
-    case quality_level::Normal: return {.Resolution = {640, 360}, .VoxelPixelBudget = 20000, .LightLosSamples = 5, .MaxLights = 128, .VoxelAo = true, .Dithering = true, .ContactShadows = true, .SoftPixels = 0.5f, .Bloom = 1.0};
-    case quality_level::High:   return {.Resolution = {960, 540}, .VoxelPixelBudget = 40000, .LightLosSamples = 5, .MaxLights = 256, .VoxelAo = true, .Dithering = true, .ContactShadows = true, .SoftPixels = 0.5f, .Bloom = 0.5};
+    case quality_level::Low:    return {.Resolution = {320, 180}, .VoxelPixelBudget = 8000, .LightLosSamples = 1, .MaxLights = 64, .VoxelAo = false, .Dithering = false, .ContactShadows = false, .ObjectShadows = false, .SoftPixels = 0.5f, .Bloom = 0.5};
+    case quality_level::Normal: return {.Resolution = {640, 360}, .VoxelPixelBudget = 20000, .LightLosSamples = 5, .MaxLights = 128, .VoxelAo = true, .Dithering = true, .ContactShadows = true, .ObjectShadows = true, .SoftPixels = 0.5f, .Bloom = 0.5};
+    case quality_level::High:   return {.Resolution = {960, 540}, .VoxelPixelBudget = 40000, .LightLosSamples = 5, .MaxLights = 256, .VoxelAo = true, .Dithering = true, .ContactShadows = true, .ObjectShadows = true, .SoftPixels = 0.5f, .Bloom = 0.5};
     case quality_level::Custom: break;
     }
 
@@ -580,13 +580,9 @@ void Plinth::on_key_down(input::keyboard::event const& ev)
         _startRecord = true;
         break;
 #ifdef TCOB_DEBUG
-    case input::scan_code::Q: {
-        _quality.Bloom = _quality.Bloom >= 1.0 ? 0.0 : 1.0;
-        set_quality(_quality);
-    } break;
 
-    case input::scan_code::B: {
-        _quality.Bloom = _quality.Bloom >= 1.0 ? 0.0 : _quality.Bloom + 0.25;
+    case input::scan_code::Q: {
+        _quality.ObjectShadows = !_quality.ObjectShadows;
         set_quality(_quality);
     } break;
 
