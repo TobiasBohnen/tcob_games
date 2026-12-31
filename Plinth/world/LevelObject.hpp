@@ -44,14 +44,9 @@ public:
     std::vector<voxel_part>     Parts;
     std::optional<voxel_effect> Effect {};
 
-    std::vector<voxel_clip>       Clips {};
-    std::optional<voxel_playback> Playing {};
+    voxel_animation Animation {};
 
     bool ContactShadow {true};
-
-    void play(string const& name, f64 speed = 1.0);
-    void stop();
-    void animate(f64 dt);
 
     auto to_object(point3_d worldPos, point3_d world) const -> vec3_d;
     auto from_object(point3_d worldPos, vec3_d const& local) const -> point3_d;

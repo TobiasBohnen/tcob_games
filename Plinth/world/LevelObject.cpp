@@ -9,7 +9,6 @@
 #include <cassert>
 #include <cmath>
 #include <cstdlib>
-#include <iterator>
 #include <optional>
 #include <type_traits>
 #include <utility>
@@ -92,16 +91,16 @@ auto voxel_object::reach(point3_d worldPos, point3_d from) const -> f64
 auto voxel_object::make_transform(point3_d worldPos, voxel_part const& part) const -> voxel_transform
 {
     auto const objectRot {Mat3FromEuler(Yaw, Pitch, Roll)};
-    auto const rot {Mat3Multiply(objectRot, Mat3FromEuler(part.Yaw, part.Pitch, part.Roll))};
+    auto const rot {Mat3Multiply(objectRot, Mat3FromEuler(part.Pose.Yaw, part.Pose.Pitch, part.Pose.Roll))};
 
-    f64 const  partScale {Scale * part.Scale};
+    f64 const  partScale {Scale * part.Pose.Scale};
     auto const gridCenter {part.Grid->pivot()};
     auto const pivot {part.Pivot.value_or(gridCenter)};
 
     // where the part's joint sits in the object's space
-    vec3_d const joint {.X = part.Offset.X + ((pivot.X - gridCenter.X) * part.Scale),
-                        .Y = part.Offset.Y + ((pivot.Y - gridCenter.Y) * part.Scale),
-                        .Z = part.Offset.Z + (pivot.Z * part.Scale)};
+    vec3_d const joint {.X = part.Pose.Offset.X + ((pivot.X - gridCenter.X) * part.Pose.Scale),
+                        .Y = part.Pose.Offset.Y + ((pivot.Y - gridCenter.Y) * part.Pose.Scale),
+                        .Z = part.Pose.Offset.Z + (pivot.Z * part.Pose.Scale)};
 
     auto const world {worldPos + (Effect ? Effect->shake_offset() : vec3_d {}) + ((Pivot + Mat3Rotate(objectRot, joint - Pivot)) * Scale)};
 
@@ -112,95 +111,13 @@ auto voxel_object::make_transform(point3_d worldPos, voxel_part const& part) con
             .Scale    = partScale};
 }
 
-static auto BlendPose(part_pose const& a, part_pose const& b, f64 w) -> part_pose
-{
-    auto const angle {[w](radian_d x, radian_d y) { return radian_d {helper::lerp(x.Value, y.Value, w)}; }};
-
-    return {.Offset = a.Offset + ((b.Offset - a.Offset) * w),
-            .Yaw    = angle(a.Yaw, b.Yaw),
-            .Pitch  = angle(a.Pitch, b.Pitch),
-            .Roll   = angle(a.Roll, b.Roll),
-            .Scale  = helper::lerp(a.Scale, b.Scale, w)};
-}
-
-static void ApplyTrack(voxel_part& part, part_track const& track, f64 t)
-{
-    if (!track.Poses.empty()) {
-        auto    pose {track.Poses.front().Pose};
-        seconds left {std::max(t, 0.0)};
-        for (auto const& key : track.Poses) {
-            if (left < key.Duration) {
-                pose = BlendPose(pose, key.Pose, left / key.Duration);
-                break;
-            }
-            left -= key.Duration;
-            pose = key.Pose;
-        }
-
-        part.Offset = pose.Offset;
-        part.Yaw    = pose.Yaw;
-        part.Pitch  = pose.Pitch;
-        part.Roll   = pose.Roll;
-        part.Scale  = pose.Scale;
-    }
-
-    frame_key const* current {nullptr};
-    seconds          left {std::max(t, 0.0)};
-    for (auto const& key : track.Frames) {
-        current = &key;
-        if (left < key.Duration) { break; }
-        left -= key.Duration;
-    }
-
-    if (current && current->Frame < part.Frames.size()) { part.Grid = part.Frames[current->Frame]; }
-}
-
-void voxel_object::play(string const& name, f64 speed)
-{
-    auto const it {std::ranges::find(Clips, name, &voxel_clip::Name)};
-    if (it == Clips.end()) { return; }
-
-    usize const clip {static_cast<usize>(std::distance(Clips.begin(), it))};
-    if (Playing && Playing->Clip == clip) {
-        Playing->Speed = speed;
-        return;
-    }
-
-    Playing = voxel_playback {.Clip = clip, .Speed = speed};
-    animate(0.0);
-}
-
-void voxel_object::stop() { Playing.reset(); }
-
-void voxel_object::animate(f64 dt)
-{
-    if (!Playing) { return; }
-
-    voxel_clip const& clip {Clips[Playing->Clip]};
-
-    bool over {false};
-    Playing->Time += dt * Playing->Speed;
-    if (clip.Loop && clip.Length > 0.0) {
-        Playing->Time = std::fmod(Playing->Time, clip.Length);
-    } else if (Playing->Time >= clip.Length) {
-        Playing->Time = clip.Length;
-        over          = true;
-    }
-
-    for (auto const& track : clip.Tracks) {
-        if (track.Part < Parts.size()) { ApplyTrack(Parts[track.Part], track, Playing->Time); }
-    }
-
-    if (over) { Playing.reset(); } // the parts stay in the last pose
-}
-
-auto voxel_object::world_diagonal(voxel_part const& part) const -> f64 { return part.Grid->diagonal() * Scale * part.Scale; }
+auto voxel_object::world_diagonal(voxel_part const& part) const -> f64 { return part.Grid->diagonal() * Scale * part.Pose.Scale; }
 
 auto voxel_object::height() const -> f64
 {
     f64 top {0.0};
     for (auto const& part : Parts) {
-        if (part.Grid) { top = std::max(top, part.Offset.Z + (part.Grid->Size.Z * part.Scale)); }
+        if (part.Grid) { top = std::max(top, part.Pose.Offset.Z + (part.Grid->Size.Z * part.Pose.Scale)); }
     }
     return top * Scale;
 }
@@ -245,7 +162,7 @@ auto voxel_object::segment_hits(point3_d worldPos, point_d from, point_d to, f64
     }};
 
     return std::ranges::any_of(Parts, [&](voxel_part const& part) {
-        return part.Grid && part_hits(make_transform(worldPos, part), *part.Grid, Scale * part.Scale);
+        return part.Grid && part_hits(make_transform(worldPos, part), *part.Grid, Scale * part.Pose.Scale);
     });
 }
 
@@ -307,7 +224,7 @@ auto object_base::life_time() const -> std::optional<milliseconds> { return _lif
 void object_base::age(seconds dt)
 {
     if (auto* v {voxel()}) {
-        v->animate(dt.count());
+        v->Animation.animate(v->Parts, dt.count());
 
         if (v->Effect) {
             v->Effect->Time += dt.count();

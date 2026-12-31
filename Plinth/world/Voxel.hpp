@@ -83,27 +83,23 @@ auto IsDissolved(vec3_i cell, f64 amount) -> bool;
 
 ////////////////////////////////////////////////////////////
 
+// where a part is
+struct part_pose {
+    vec3_d   Offset {}; // bottom centre of the grid in the object's space, before the object's scale and rotation
+    radian_d Yaw {0.0};
+    radian_d Pitch {0.0};
+    radian_d Roll {0.0};
+    f64      Scale {1.0}; // on top of the object's scale
+};
+
 // one voxel grid of a voxel object, placed and oriented inside the object
 struct voxel_part {
     voxel_grid const* Grid {nullptr};         // what is drawn now
 
     std::vector<voxel_grid const*> Frames {}; // the grids that a clip switches Grid between, all of the size of Grid
 
-    vec3_d                  Offset {};        // bottom centre of the grid in the object's space, before the object's scale and rotation
     std::optional<point3_d> Pivot {};         // the joint the part turns around, in voxel coordinates of its grid; empty: the centre
-    radian_d                Yaw {0.0};
-    radian_d                Pitch {0.0};
-    radian_d                Roll {0.0};
-    f64                     Scale {1.0}; // on top of the object's scale
-};
-
-// where a part is: the fields of voxel_part that move it
-struct part_pose {
-    vec3_d   Offset {};
-    radian_d Yaw {0.0};
-    radian_d Pitch {0.0};
-    radian_d Roll {0.0};
-    f64      Scale {1.0};
+    part_pose               Pose {};
 };
 
 struct pose_key {
@@ -130,10 +126,22 @@ struct voxel_clip {
     std::vector<part_track> Tracks {};
 };
 
-struct voxel_playback {
-    usize Clip {0}; // index in voxel_object::Clips
-    f64   Time {0.0};
-    f64   Speed {1.0};
+class voxel_animation {
+public:
+    std::vector<voxel_clip> Clips {};
+
+    void play(string const& name, f64 speed = 1.0);
+    void stop();
+    void animate(std::vector<voxel_part>& parts, f64 dt);
+
+private:
+    struct playback {
+        usize Clip {0}; // index in Clips
+        f64   Time {0.0};
+        f64   Speed {1.0};
+    };
+
+    std::optional<playback> _playing {};
 };
 
 auto MakeFlipbook(string const& name, usize part, usize frames, f64 fps) -> voxel_clip;
