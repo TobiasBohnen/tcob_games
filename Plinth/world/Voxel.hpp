@@ -83,8 +83,6 @@ auto IsDissolved(vec3_i cell, f64 amount) -> bool;
 
 ////////////////////////////////////////////////////////////
 
-////////////////////////////////////////////////////////////
-
 // one voxel grid of a voxel object, placed and oriented inside the object
 struct voxel_part {
     voxel_grid const* Grid {nullptr};         // what is drawn now
