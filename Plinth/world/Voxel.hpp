@@ -9,6 +9,7 @@
 
 #include <array>
 #include <optional>
+#include <span>
 #include <vector>
 
 ////////////////////////////////////////////////////////////
@@ -83,47 +84,15 @@ auto IsDissolved(vec3_i cell, f64 amount) -> bool;
 
 ////////////////////////////////////////////////////////////
 
-// where a part is
-struct part_pose {
-    vec3_d   Offset {}; // bottom centre of the grid in the object's space, before the object's scale and rotation
-    radian_d Yaw {0.0};
-    radian_d Pitch {0.0};
-    radian_d Roll {0.0};
-    f64      Scale {1.0}; // on top of the object's scale
-};
-
-// one voxel grid of a voxel object, placed and oriented inside the object
-struct voxel_part {
-    voxel_grid const* Grid {nullptr};         // what is drawn now
-
-    std::vector<voxel_grid const*> Frames {}; // the grids that a clip switches Grid between, all of the size of Grid
-
-    std::optional<point3_d> Pivot {};         // the joint the part turns around, in voxel coordinates of its grid; empty: the centre
-    part_pose               Pose {};
-};
-
-struct pose_key {
-    seconds   Duration {}; // how long this key takes
-    part_pose Pose {};
-};
-
 struct frame_key {
-    seconds Duration {}; // how long this key takes
-    usize   Frame {0};   // index in voxel_part::Frames
-};
-
-// what happens to one part during a clip
-struct part_track {
-    usize                  Part {0};  // index in voxel_object::Parts
-    std::vector<pose_key>  Poses {};  // the part moves from pose to pose
-    std::vector<frame_key> Frames {}; // the part shows the grids of the keys one after the other; the last one stays
+    seconds           Duration {};    // how long this key takes
+    voxel_grid const* Grid {nullptr}; // what is shown during it
 };
 
 struct voxel_clip {
-    string                  Name {};
-    f64                     Length {1.0}; // seconds
-    bool                    Loop {true};  // a loop goes from its last key straight to its first: make them the same
-    std::vector<part_track> Tracks {};
+    string                 Name {};
+    bool                   Loop {true};
+    std::vector<frame_key> Frames {}; // shown one after the other; without Loop the last one stays
 };
 
 class voxel_animation {
@@ -132,7 +101,7 @@ public:
 
     void play(string const& name, f64 speed = 1.0);
     void stop();
-    void animate(std::vector<voxel_part>& parts, f64 dt);
+    void animate(voxel_grid const*& grid, f64 dt);
 
 private:
     struct playback {
@@ -144,7 +113,7 @@ private:
     std::optional<playback> _playing {};
 };
 
-auto MakeFlipbook(string const& name, usize part, usize frames, f64 fps) -> voxel_clip;
+auto MakeFlipbook(string const& name, std::span<voxel_grid const* const> grids, f64 fps) -> voxel_clip;
 
 // how a voxel looks some time after the sweep has reached it
 struct voxel_key {

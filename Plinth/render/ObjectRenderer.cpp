@@ -41,56 +41,37 @@ void object_renderer::draw_contact_shadows(render_context const& context, draw_b
     player const& player {context.Player};
     auto const&   camera {context.Camera};
 
-    // the bottom of a part: from world x and y to the columns of its grid
-    struct contact {
-        voxel_grid const* Grid;
-        point_d           Origin;
-        vec_d             AxisX;
-        vec_d             AxisY;
-        f64               Bottom {};
-    };
-    std::vector<contact> contacts;
-
     for (auto& o : context.Level.objects()) {
         auto&       go {base_of(o)};
         auto const* vo {go.voxel()};
-        if (!vo || !vo->ContactShadow) { continue; }
+        if (!vo || !vo->ContactShadow || !vo->Grid) { continue; }
 
-        contacts.clear();
-        f64 minX {INFINITE_DIST}, maxX {-INFINITE_DIST}, minY {INFINITE_DIST}, maxY {-INFINITE_DIST};
-        f64 lowest {INFINITE_DIST}, highest {-INFINITE_DIST};
+        voxel_grid const& grid {*vo->Grid};
+        auto const        xf {vo->make_transform(go.world_position())};
 
-        for (auto const& part : vo->Parts) {
-            if (!part.Grid) { continue; }
+        f64 base {INFINITE_DIST};
+        for (auto const& corner : grid.corners()) { base = std::min(base, xf.to_world(corner).Z); }
 
-            auto const xf {vo->make_transform(go.world_position(), part)};
-
-            f64 base {INFINITE_DIST};
-            for (auto const& corner : part.Grid->corners()) { base = std::min(base, xf.to_world(corner).Z); }
-
-            // the box around the grid, widened by the margin of the shadow
-            f64 const margin {static_cast<f64>(part.Grid->contact_margin())};
-            for (auto const& corner : part.Grid->corners()) {
-                auto const world {xf.to_world({.X = corner.X > 0.0 ? corner.X + margin : -margin, .Y = corner.Y > 0.0 ? corner.Y + margin : -margin, .Z = corner.Z})};
-                minX = std::min(minX, world.X);
-                maxX = std::max(maxX, world.X);
-                minY = std::min(minY, world.Y);
-                maxY = std::max(maxY, world.Y);
-            }
-
-            auto const origin {xf.to_local({.X = 0.0, .Y = 0.0, .Z = base})};
-            auto const alongX {xf.to_local({.X = 1.0, .Y = 0.0, .Z = base})};
-            auto const alongY {xf.to_local({.X = 0.0, .Y = 1.0, .Z = base})};
-            contacts.push_back({.Grid   = part.Grid,
-                                .Origin = {origin.X, origin.Y},
-                                .AxisX  = {alongX.X - origin.X, alongX.Y - origin.Y},
-                                .AxisY  = {alongY.X - origin.X, alongY.Y - origin.Y},
-                                .Bottom = base});
-
-            lowest  = std::min(lowest, base - GAP);
-            highest = std::max(highest, base + SUNK);
+        // the box around the grid, widened by the margin of the shadow
+        f64       minX {INFINITE_DIST}, maxX {-INFINITE_DIST}, minY {INFINITE_DIST}, maxY {-INFINITE_DIST};
+        f64 const margin {static_cast<f64>(grid.contact_margin())};
+        for (auto const& corner : grid.corners()) {
+            auto const world {xf.to_world({.X = corner.X > 0.0 ? corner.X + margin : -margin, .Y = corner.Y > 0.0 ? corner.Y + margin : -margin, .Z = corner.Z})};
+            minX = std::min(minX, world.X);
+            maxX = std::max(maxX, world.X);
+            minY = std::min(minY, world.Y);
+            maxY = std::max(maxY, world.Y);
         }
-        if (contacts.empty()) { continue; }
+
+        // from world x and y to the columns of the grid
+        auto const  origin {xf.to_local({.X = 0.0, .Y = 0.0, .Z = base})};
+        auto const  alongX {xf.to_local({.X = 1.0, .Y = 0.0, .Z = base})};
+        auto const  alongY {xf.to_local({.X = 0.0, .Y = 1.0, .Z = base})};
+        vec_d const axisX {alongX.X - origin.X, alongX.Y - origin.Y};
+        vec_d const axisY {alongY.X - origin.X, alongY.Y - origin.Y};
+
+        f64 const lowest {base - GAP};
+        f64 const highest {base + SUNK};
 
         // where everything that the object can shade lands on screen
         f64 left {INFINITE_DIST}, right {-INFINITE_DIST}, top {INFINITE_DIST}, bottom {-INFINITE_DIST};
@@ -134,15 +115,9 @@ void object_renderer::draw_contact_shadows(render_context const& context, draw_b
                     auto const pos {player.Position + (camera.ray_dir(x) * depth)};
                     if (pos.X < minX || pos.X > maxX || pos.Y < minY || pos.Y > maxY) { continue; }
 
-                    f64 strength {0.0};
-                    for (auto const& c : contacts) {
-                        f64 const gap {std::max(c.Bottom - z, 0.0)};
-                        if (z > c.Bottom + SUNK || gap >= GAP) { continue; }
-
-                        f64 const close {c.Grid->contact_at(c.Origin.X + (c.AxisX.X * pos.X) + (c.AxisY.X * pos.Y),
-                                                            c.Origin.Y + (c.AxisX.Y * pos.X) + (c.AxisY.Y * pos.Y))};
-                        strength = std::max(strength, STRENGTH * close * (1.0 - (gap / GAP)));
-                    }
+                    f64 const close {grid.contact_at(origin.X + (axisX.X * pos.X) + (axisY.X * pos.Y),
+                                                     origin.Y + (axisX.Y * pos.X) + (axisY.Y * pos.Y))};
+                    f64 const strength {STRENGTH * close * (1.0 - (std::max(base - z, 0.0) / GAP))};
                     if (strength <= 0.0) { continue; }
 
                     u32 const keep {256 - static_cast<u32>(strength * 256.0)};
@@ -247,23 +222,21 @@ void object_renderer::draw_voxel_objects(render_context const& context, draw_buf
         f64  minX {INFINITE_DIST}, maxX {-INFINITE_DIST}, minY {INFINITE_DIST}, maxY {-INFINITE_DIST}, minDepth {INFINITE_DIST};
         bool behindCamera {false};
 
-        for (auto const& part : vo->Parts) {
-            if (!part.Grid) { continue; }
+        if (!vo->Grid) { return std::nullopt; }
 
-            auto const xf {vo->make_transform(go.world_position(), part)};
-            for (auto const& corner : part.Grid->corners()) {
-                auto const s {project(xf.to_world(corner))};
-                if (s.Z <= 0.0) {
-                    behindCamera = true;
-                    continue;
-                }
-
-                minX     = std::min(minX, s.X);
-                maxX     = std::max(maxX, s.X);
-                minY     = std::min(minY, s.Y);
-                maxY     = std::max(maxY, s.Y);
-                minDepth = std::min(minDepth, s.Z);
+        auto const xf {vo->make_transform(go.world_position())};
+        for (auto const& corner : vo->Grid->corners()) {
+            auto const s {project(xf.to_world(corner))};
+            if (s.Z <= 0.0) {
+                behindCamera = true;
+                continue;
             }
+
+            minX     = std::min(minX, s.X);
+            maxX     = std::max(maxX, s.X);
+            minY     = std::min(minY, s.Y);
+            maxY     = std::max(maxY, s.Y);
+            minDepth = std::min(minDepth, s.Z);
         }
         if (minDepth == INFINITE_DIST) { return std::nullopt; } // no corner in front of the camera
 
@@ -358,20 +331,11 @@ void object_renderer::draw_voxel_objects(render_context const& context, draw_buf
         f64 const  maxSlope {std::max(std::abs(camera.slope_at(top)), std::abs(camera.slope_at(bottom)))};
         f64 const  maxReach {maxWallDist * std::sqrt(maxLenSq + (maxSlope * maxSlope))};
 
-        // every part is traced in its own space
-        struct part_view {
-            voxel_part const* Part;
-            voxel_transform   Xf;
-            point3_d          LocalOrigin;
-            f64               MaxT;
-        };
-        std::vector<part_view> views;
-        for (auto const& part : vo->Parts) {
-            if (!part.Grid) { continue; }
-
-            auto const xf {vo->make_transform(go.world_position(), part)};
-            views.push_back({.Part = &part, .Xf = xf, .LocalOrigin = xf.to_local(point3_d::Lift(player.Position, player.EyeZ)), .MaxT = maxReach + vo->world_diagonal(part)});
-        }
+        // the grid is traced in its own space
+        voxel_grid const& grid {*vo->Grid};
+        auto const        xf {vo->make_transform(go.world_position())};
+        auto const        localOrigin {xf.to_local(point3_d::Lift(player.Position, player.EyeZ))};
+        f64 const         maxT {maxReach + vo->world_diagonal()};
 
         i32 const stride {strides[oi]};
         i32 const strideCols {((right - bounds->Left) + stride - 1) / stride};
@@ -414,58 +378,41 @@ void object_renderer::draw_voxel_objects(render_context const& context, draw_buf
                     f64 const  rayDirZ {camera.slope_at(y + (0.5 * stride))};
                     auto const rayDir3D {vec3_d::Lift(rayDir2D, rayDirZ).normalized()};
 
-                    // the nearest hit of any part
-                    f64              depth {INFINITE_DIST};
-                    voxel_ray_hit    nearestHit {};
-                    part_view const* nearestView {nullptr};
-                    point3_d         nearestLocal {};
-                    point3_d         nearestWorld {};
+                    auto const localDir {xf.dir_to_local(rayDir3D)};
 
-                    for (auto const& v : views) {
-                        auto const localDir {v.Xf.dir_to_local(rayDir3D)};
+                    auto const hit {grid.raycast(localOrigin, localDir, maxT, fxDissolved)};
+                    if (!hit.Hit) { continue; }
 
-                        auto const hit {v.Part->Grid->raycast(v.LocalOrigin, localDir, v.MaxT, fxDissolved)};
-                        if (!hit.Hit) { continue; }
+                    auto const localHitPos {localOrigin + (localDir * hit.T)};
+                    auto const worldHit {xf.to_world(localHitPos)};
+                    f64 const  depth {project(worldHit).Z};
 
-                        auto const localHitPos {v.LocalOrigin + (localDir * hit.T)};
-                        auto const worldHit {v.Xf.to_world(localHitPos)};
-                        auto const partDepth {project(worldHit).Z};
+                    // blocks are cut to the walls of each of their columns when they are drawn
+                    if (depth <= 0.0 || depth >= blockWall) { continue; }
 
-                        // blocks are cut to the walls of each of their columns when they are drawn
-                        if (partDepth <= 0.0 || partDepth >= blockWall || partDepth >= depth) { continue; }
-
-                        depth        = partDepth;
-                        nearestHit   = hit;
-                        nearestView  = &v;
-                        nearestLocal = localHitPos;
-                        nearestWorld = worldHit;
-                    }
-                    if (!nearestView) { continue; }
-
-                    // only the part in front is shaded
-                    f64 const aoFactor {context.Quality.VoxelAo ? nearestView->Part->Grid->face_ao(nearestHit, nearestLocal) : 1.0};
+                    f64 const aoFactor {context.Quality.VoxelAo ? grid.face_ao(hit, localHitPos) : 1.0};
 
                     // nudged back toward the viewer so that lighting it never looks inside a wall
-                    auto const litPos {nearestWorld - (rayDir3D * SURFACE_LIGHT_BIAS)};
+                    auto const litPos {worldHit - (rayDir3D * SURFACE_LIGHT_BIAS)};
                     auto const litPosXY {litPos.xy()};
 
                     // the direction the hit face points, in the world
-                    vec3_d const localNormal {.X = nearestHit.FaceAxis == 0 ? static_cast<f64>(nearestHit.FaceSign) : 0.0,
-                                              .Y = nearestHit.FaceAxis == 1 ? static_cast<f64>(nearestHit.FaceSign) : 0.0,
-                                              .Z = nearestHit.FaceAxis == 2 ? static_cast<f64>(nearestHit.FaceSign) : 0.0};
-                    auto const   normal {Mat3Rotate(nearestView->Xf.Rotation, localNormal)};
+                    vec3_d const localNormal {.X = hit.FaceAxis == 0 ? static_cast<f64>(hit.FaceSign) : 0.0,
+                                              .Y = hit.FaceAxis == 1 ? static_cast<f64>(hit.FaceSign) : 0.0,
+                                              .Z = hit.FaceAxis == 2 ? static_cast<f64>(hit.FaceSign) : 0.0};
+                    auto const   normal {Mat3Rotate(xf.Rotation, localNormal)};
 
-                    color base {nearestHit.Color};
+                    color base {hit.Color};
                     f64   glow {fxGlow};
                     if (fxSweep) {
                         // by the center of the voxel, so that it changes as a whole
-                        auto const center {nearestView->Xf.to_world({.X = nearestHit.Cell.X + 0.5, .Y = nearestHit.Cell.Y + 0.5, .Z = nearestHit.Cell.Z + 0.5})};
+                        auto const center {xf.to_world({.X = hit.Cell.X + 0.5, .Y = hit.Cell.Y + 0.5, .Z = hit.Cell.Z + 0.5})};
                         f64        along {(center.Z - go.world_z()) / fxHeight};
                         if (fxOrigin) {
                             auto const d {center - *fxOrigin};
                             along = std::sqrt(d.dot(d)) / fxReach;
                         }
-                        auto const swept {vo->Effect->shade_voxel(base, VoxelNoise(nearestHit.Cell), std::clamp(along, 0.0, 1.0))};
+                        auto const swept {vo->Effect->shade_voxel(base, VoxelNoise(hit.Cell), std::clamp(along, 0.0, 1.0))};
                         base = swept.Color;
                         glow = std::max(glow, swept.Glow);
                     }

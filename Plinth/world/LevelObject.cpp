@@ -73,110 +73,86 @@ auto voxel_object::from_object(point3_d worldPos, vec3_d const& local) const -> 
 
 auto voxel_object::reach(point3_d worldPos, point3_d from) const -> f64
 {
-    f64 farthest {0.0};
-    for (auto const& part : Parts) {
-        if (!part.Grid) { continue; }
+    if (!Grid) { return 0.0; }
 
-        auto const xf {make_transform(worldPos, part)};
-        for (auto const& corner : part.Grid->corners()) {
-            auto const d {xf.to_world(corner) - from};
-            farthest = std::max(farthest, d.dot(d));
-        }
+    auto const xf {make_transform(worldPos)};
+    f64        farthest {0.0};
+    for (auto const& corner : Grid->corners()) {
+        auto const d {xf.to_world(corner) - from};
+        farthest = std::max(farthest, d.dot(d));
     }
     return std::sqrt(farthest);
 }
 
-// A part turns around its own pivot (voxel_transform turns around Pivot), then the whole object turns around the
-// object's Pivot: the part's own orientation is applied first, the object's second.
-auto voxel_object::make_transform(point3_d worldPos, voxel_part const& part) const -> voxel_transform
+// the grid stands with its bottom centre on the object's position, and the object turns around its Pivot
+auto voxel_object::make_transform(point3_d worldPos) const -> voxel_transform
 {
-    auto const objectRot {Mat3FromEuler(Yaw, Pitch, Roll)};
-    auto const rot {Mat3Multiply(objectRot, Mat3FromEuler(part.Pose.Yaw, part.Pose.Pitch, part.Pose.Roll))};
+    auto const rot {Mat3FromEuler(Yaw, Pitch, Roll)};
+    auto const pivot {Grid->pivot()};
 
-    f64 const  partScale {Scale * part.Pose.Scale};
-    auto const gridCenter {part.Grid->pivot()};
-    auto const pivot {part.Pivot.value_or(gridCenter)};
-
-    // where the part's joint sits in the object's space
-    vec3_d const joint {.X = part.Pose.Offset.X + ((pivot.X - gridCenter.X) * part.Pose.Scale),
-                        .Y = part.Pose.Offset.Y + ((pivot.Y - gridCenter.Y) * part.Pose.Scale),
-                        .Z = part.Pose.Offset.Z + (pivot.Z * part.Pose.Scale)};
-
-    auto const world {worldPos + (Effect ? Effect->shake_offset() : vec3_d {}) + ((Pivot + Mat3Rotate(objectRot, joint - Pivot)) * Scale)};
+    vec3_d const centre {.X = 0.0, .Y = 0.0, .Z = pivot.Z};
+    auto const   world {worldPos + (Effect ? Effect->shake_offset() : vec3_d {}) + ((Pivot + Mat3Rotate(rot, centre - Pivot)) * Scale)};
 
     return {.Rotation = rot,
             .Position = world.xy(),
             .Pivot    = pivot,
-            .BaseZ    = world.Z - (pivot.Z * partScale),
-            .Scale    = partScale};
+            .BaseZ    = world.Z - (pivot.Z * Scale),
+            .Scale    = Scale};
 }
 
-auto voxel_object::world_diagonal(voxel_part const& part) const -> f64 { return part.Grid->diagonal() * Scale * part.Pose.Scale; }
+auto voxel_object::world_diagonal() const -> f64 { return Grid->diagonal() * Scale; }
 
-auto voxel_object::height() const -> f64
-{
-    f64 top {0.0};
-    for (auto const& part : Parts) {
-        if (part.Grid) { top = std::max(top, part.Pose.Offset.Z + (part.Grid->Size.Z * part.Pose.Scale)); }
-    }
-    return top * Scale;
-}
+auto voxel_object::height() const -> f64 { return Grid ? Grid->Size.Z * Scale : 0.0; }
 
 auto voxel_object::segment_hits(point3_d worldPos, point_d from, point_d to, f64 z, f64 radius) const -> bool
 {
-    f64 const dissolved {Effect ? Effect->dissolved() : 0.0};
+    if (!Grid) { return false; }
 
-    auto const part_hits {[&](voxel_transform const& t, voxel_grid const& grid, f64 scale) -> bool {
-        f64 const r {radius / scale};
-        f64 const r2 {r * r};
+    f64 const  dissolved {Effect ? Effect->dissolved() : 0.0};
+    auto const xf {make_transform(worldPos)};
 
-        auto const a {t.to_local(point3_d::Lift(from, z))};
-        auto const b {t.to_local(point3_d::Lift(to, z))};
-        auto const d {b - a};
+    f64 const r {radius / Scale};
+    f64 const r2 {r * r};
 
-        i32 const steps {std::max(1, static_cast<i32>(std::ceil(std::sqrt(d.dot(d)) / 0.5)))};
+    auto const a {xf.to_local(point3_d::Lift(from, z))};
+    auto const b {xf.to_local(point3_d::Lift(to, z))};
+    auto const d {b - a};
 
-        auto const axis_gap {[](f64 c, i32 v) {
-            f64 const g {std::clamp(c, static_cast<f64>(v), v + 1.0) - c};
-            return g * g;
-        }};
+    i32 const steps {std::max(1, static_cast<i32>(std::ceil(std::sqrt(d.dot(d)) / 0.5)))};
 
-        for (i32 i {0}; i <= steps; ++i) {
-            auto const c {a + (d * (static_cast<f64>(i) / steps))};
+    auto const axis_gap {[](f64 c, i32 v) {
+        f64 const g {std::clamp(c, static_cast<f64>(v), v + 1.0) - c};
+        return g * g;
+    }};
 
-            i32 const minX {static_cast<i32>(std::floor(c.X - r))}, maxX {static_cast<i32>(std::floor(c.X + r))};
-            i32 const minY {static_cast<i32>(std::floor(c.Y - r))}, maxY {static_cast<i32>(std::floor(c.Y + r))};
-            i32 const minZ {static_cast<i32>(std::floor(c.Z - r))}, maxZ {static_cast<i32>(std::floor(c.Z + r))};
+    for (i32 i {0}; i <= steps; ++i) {
+        auto const c {a + (d * (static_cast<f64>(i) / steps))};
 
-            for (i32 vz {minZ}; vz <= maxZ; ++vz) {
-                for (i32 vy {minY}; vy <= maxY; ++vy) {
-                    for (i32 vx {minX}; vx <= maxX; ++vx) {
-                        if (!grid.occupied(vx, vy, vz) || IsDissolved({.X = vx, .Y = vy, .Z = vz}, dissolved)) { continue; }
+        i32 const minX {static_cast<i32>(std::floor(c.X - r))}, maxX {static_cast<i32>(std::floor(c.X + r))};
+        i32 const minY {static_cast<i32>(std::floor(c.Y - r))}, maxY {static_cast<i32>(std::floor(c.Y + r))};
+        i32 const minZ {static_cast<i32>(std::floor(c.Z - r))}, maxZ {static_cast<i32>(std::floor(c.Z + r))};
 
-                        if (axis_gap(c.X, vx) + axis_gap(c.Y, vy) + axis_gap(c.Z, vz) < r2) { return true; }
-                    }
+        for (i32 vz {minZ}; vz <= maxZ; ++vz) {
+            for (i32 vy {minY}; vy <= maxY; ++vy) {
+                for (i32 vx {minX}; vx <= maxX; ++vx) {
+                    if (!Grid->occupied(vx, vy, vz) || IsDissolved({.X = vx, .Y = vy, .Z = vz}, dissolved)) { continue; }
+
+                    if (axis_gap(c.X, vx) + axis_gap(c.Y, vy) + axis_gap(c.Z, vz) < r2) { return true; }
                 }
             }
         }
-        return false;
-    }};
-
-    return std::ranges::any_of(Parts, [&](voxel_part const& part) {
-        return part.Grid && part_hits(make_transform(worldPos, part), *part.Grid, Scale * part.Pose.Scale);
-    });
+    }
+    return false;
 }
 
 auto voxel_object::filled_at(point3_d worldPos, point_d pos, f64 z) const -> bool
 {
-    f64 const dissolved {Effect ? Effect->dissolved() : 0.0};
+    if (!Grid) { return false; }
 
-    return std::ranges::any_of(Parts, [&](voxel_part const& part) {
-        if (!part.Grid) { return false; }
-
-        auto const   l {make_transform(worldPos, part).to_local({.X = pos.X, .Y = pos.Y, .Z = z})};
-        vec3_i const cell {.X = static_cast<i32>(std::floor(l.X)), .Y = static_cast<i32>(std::floor(l.Y)), .Z = static_cast<i32>(std::floor(l.Z))};
-        return part.Grid->occupied(cell.X, cell.Y, cell.Z) && !IsDissolved(cell, dissolved);
-    });
+    f64 const    dissolved {Effect ? Effect->dissolved() : 0.0};
+    auto const   l {make_transform(worldPos).to_local({.X = pos.X, .Y = pos.Y, .Z = z})};
+    vec3_i const cell {.X = static_cast<i32>(std::floor(l.X)), .Y = static_cast<i32>(std::floor(l.Y)), .Z = static_cast<i32>(std::floor(l.Z))};
+    return Grid->occupied(cell.X, cell.Y, cell.Z) && !IsDissolved(cell, dissolved);
 }
 
 ////////////////////////////////////////////////////////////
@@ -224,7 +200,7 @@ auto object_base::life_time() const -> std::optional<milliseconds> { return _lif
 void object_base::age(seconds dt)
 {
     if (auto* v {voxel()}) {
-        v->Animation.animate(v->Parts, dt.count());
+        v->Animation.animate(v->Grid, dt.count());
 
         if (v->Effect) {
             v->Effect->Time += dt.count();

@@ -11,6 +11,7 @@
 #include <iterator>
 #include <limits>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "Common.hpp"
@@ -397,45 +398,6 @@ auto LoadVoxels(string const& path) -> std::optional<voxel_grid>
 
 ////////////////////////////////////////////////////////////
 
-static auto BlendPose(part_pose const& a, part_pose const& b, f64 w) -> part_pose
-{
-    auto const angle {[w](radian_d x, radian_d y) { return radian_d {helper::lerp(x.Value, y.Value, w)}; }};
-
-    return {.Offset = a.Offset + ((b.Offset - a.Offset) * w),
-            .Yaw    = angle(a.Yaw, b.Yaw),
-            .Pitch  = angle(a.Pitch, b.Pitch),
-            .Roll   = angle(a.Roll, b.Roll),
-            .Scale  = helper::lerp(a.Scale, b.Scale, w)};
-}
-
-static void ApplyTrack(voxel_part& part, part_track const& track, f64 t)
-{
-    if (!track.Poses.empty()) {
-        auto    pose {track.Poses.front().Pose};
-        seconds left {std::max(t, 0.0)};
-        for (auto const& key : track.Poses) {
-            if (left < key.Duration) {
-                pose = BlendPose(pose, key.Pose, left / key.Duration);
-                break;
-            }
-            left -= key.Duration;
-            pose = key.Pose;
-        }
-
-        part.Pose = pose;
-    }
-
-    frame_key const* current {nullptr};
-    seconds          left {std::max(t, 0.0)};
-    for (auto const& key : track.Frames) {
-        current = &key;
-        if (left < key.Duration) { break; }
-        left -= key.Duration;
-    }
-
-    if (current && current->Frame < part.Frames.size()) { part.Grid = part.Frames[current->Frame]; }
-}
-
 void voxel_animation::play(string const& name, f64 speed)
 {
     auto const it {std::ranges::find(Clips, name, &voxel_clip::Name)};
@@ -452,34 +414,41 @@ void voxel_animation::play(string const& name, f64 speed)
 
 void voxel_animation::stop() { _playing.reset(); }
 
-void voxel_animation::animate(std::vector<voxel_part>& parts, f64 dt)
+void voxel_animation::animate(voxel_grid const*& grid, f64 dt)
 {
     if (!_playing) { return; }
 
     voxel_clip const& clip {Clips[_playing->Clip]};
 
+    seconds length {};
+    for (auto const& key : clip.Frames) { length += key.Duration; }
+
     bool over {false};
     _playing->Time += dt * _playing->Speed;
-    if (clip.Loop && clip.Length > 0.0) {
-        _playing->Time = std::fmod(_playing->Time, clip.Length);
-    } else if (_playing->Time >= clip.Length) {
-        _playing->Time = clip.Length;
-        over          = true;
+    if (clip.Loop && length > seconds {}) {
+        _playing->Time = std::fmod(_playing->Time, length.count());
+    } else if (_playing->Time >= length.count()) {
+        _playing->Time = length.count();
+        over           = true;
     }
 
-    for (auto const& track : clip.Tracks) {
-        if (track.Part < parts.size()) { ApplyTrack(parts[track.Part], track, _playing->Time); }
+    frame_key const* current {nullptr};
+    seconds          left {std::max(_playing->Time, 0.0)};
+    for (auto const& key : clip.Frames) {
+        current = &key;
+        if (left < key.Duration) { break; }
+        left -= key.Duration;
     }
+    if (current && current->Grid) { grid = current->Grid; }
 
-    if (over) { _playing.reset(); } // the parts stay in the last pose
+    if (over) { _playing.reset(); } // the last frame stays
 }
 
-auto MakeFlipbook(string const& name, usize part, usize frames, f64 fps) -> voxel_clip
+auto MakeFlipbook(string const& name, std::span<voxel_grid const* const> grids, f64 fps) -> voxel_clip
 {
-    part_track track {.Part = part};
-    for (usize i {0}; i < frames; ++i) { track.Frames.push_back({.Duration = seconds {1.0 / fps}, .Frame = i}); }
-
-    return {.Name = name, .Length = static_cast<f64>(frames) / fps, .Tracks = {track}};
+    voxel_clip retValue {.Name = name};
+    for (auto const* grid : grids) { retValue.Frames.push_back({.Duration = seconds {1.0 / fps}, .Grid = grid}); }
+    return retValue;
 }
 
 ////////////////////////////////////////////////////////////

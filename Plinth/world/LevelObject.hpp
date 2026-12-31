@@ -34,14 +34,14 @@ public:
 
 class voxel_object {
 public:
-    f64 Scale {1.0};   // the whole object: scale, pivot and orientation apply to every part
+    f64 Scale {1.0};
 
-    vec3_d   Pivot {}; // the point in the object's space that Yaw, Pitch and Roll turn the whole object around
+    vec3_d   Pivot {}; // the point in the object's space that Yaw, Pitch and Roll turn the object around
     radian_d Yaw {0.0};
     radian_d Pitch {0.0};
     radian_d Roll {0.0};
 
-    std::vector<voxel_part>     Parts;
+    voxel_grid const*           Grid {nullptr}; // what is drawn now
     std::optional<voxel_effect> Effect {};
 
     voxel_animation Animation {};
@@ -51,8 +51,8 @@ public:
     auto to_object(point3_d worldPos, point3_d world) const -> vec3_d;
     auto from_object(point3_d worldPos, vec3_d const& local) const -> point3_d;
     auto reach(point3_d worldPos, point3_d from) const -> f64;
-    auto make_transform(point3_d worldPos, voxel_part const& part) const -> voxel_transform;
-    auto world_diagonal(voxel_part const& part) const -> f64;
+    auto make_transform(point3_d worldPos) const -> voxel_transform;
+    auto world_diagonal() const -> f64;
     auto height() const -> f64;
     auto segment_hits(point3_d worldPos, point_d from, point_d to, f64 z, f64 radius) const -> bool;
     auto filled_at(point3_d worldPos, point_d pos, f64 z) const -> bool;
