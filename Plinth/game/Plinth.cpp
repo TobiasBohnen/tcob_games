@@ -525,9 +525,9 @@ void Plinth::handle_action(game_action action)
 constexpr auto make_quality(quality_level level) -> quality_settings
 {
     switch (level) {
-    case quality_level::Low:    return {.Resolution = {320, 180}, .VoxelPixelBudget = 8000, .LightLosSamples = 1, .MaxLights = 64, .VoxelAo = false, .Dithering = false, .ContactShadows = false, .ObjectShadows = false, .SoftPixels = 0.5f, .Bloom = 0.5};
-    case quality_level::Normal: return {.Resolution = {640, 360}, .VoxelPixelBudget = 20000, .LightLosSamples = 5, .MaxLights = 128, .VoxelAo = true, .Dithering = true, .ContactShadows = true, .ObjectShadows = true, .SoftPixels = 0.5f, .Bloom = 0.5};
-    case quality_level::High:   return {.Resolution = {960, 540}, .VoxelPixelBudget = 40000, .LightLosSamples = 5, .MaxLights = 256, .VoxelAo = true, .Dithering = true, .ContactShadows = true, .ObjectShadows = true, .SoftPixels = 0.5f, .Bloom = 0.5};
+    case quality_level::Low:    return {.Resolution = {320, 180}, .VoxelPixelBudget = 8000, .LightLosSamples = 1, .MaxLights = 64, .VoxelAo = false, .Dithering = false, .ContactShadows = false, .ObjectShadows = false, .HalfColumns = true, .SoftPixels = 0.5f, .Bloom = 0.5};
+    case quality_level::Normal: return {.Resolution = {640, 360}, .VoxelPixelBudget = 20000, .LightLosSamples = 5, .MaxLights = 128, .VoxelAo = true, .Dithering = true, .ContactShadows = true, .ObjectShadows = true, .HalfColumns = false, .SoftPixels = 0.5f, .Bloom = 0.5};
+    case quality_level::High:   return {.Resolution = {960, 540}, .VoxelPixelBudget = 40000, .LightLosSamples = 5, .MaxLights = 256, .VoxelAo = true, .Dithering = true, .ContactShadows = true, .ObjectShadows = true, .HalfColumns = false, .SoftPixels = 0.5f, .Bloom = 0.5};
     case quality_level::Custom: break;
     }
 
@@ -580,7 +580,7 @@ void Plinth::on_key_down(input::keyboard::event const& ev)
 #ifdef TCOB_DEBUG
 
     case input::scan_code::Q: {
-        _quality.ObjectShadows = !_quality.ObjectShadows;
+        _quality.HalfColumns = !_quality.HalfColumns;
         set_quality(_quality);
     } break;
 

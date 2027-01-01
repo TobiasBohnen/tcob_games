@@ -138,9 +138,12 @@ void raycaster::draw_texel(render_context const& context, draw_buffer& buffer, l
     auto tint {texel.Light * texel.Shade};
     if (texel.Glow > 0.0) { tint = tint.lerp(texel.GlowColor, texel.Glow); } // glows by itself, not lit by the level
 
+    // columns that are drawn in pairs share a column of the dither pattern
+    isize const ditherColumn {context.Quality.HalfColumns ? texel.Column / 2 : texel.Column};
+
     auto const toSurface {texel.WorldPos - player.Position};
     bool const close {toSurface.length_squared() < DITHER_MIN_DIST_SQ};
-    auto const ditheredTint {close || !context.Quality.Dithering ? tint : DitherTint(tint, texel.Column, texel.Row)};
+    auto const ditheredTint {close || !context.Quality.Dithering ? tint : DitherTint(tint, ditherColumn, texel.Row)};
 
     u32*        screenBuf {buffer.Pixels.data()};
     usize const idx {PixelIndex(buffer.Size.Width, texel.Column, texel.Row)};
@@ -167,9 +170,12 @@ void raycaster::draw_columns(render_context const& context, draw_buffer& buffer,
 
     std::vector<cell_cache> cells(static_cast<usize>(context.MapSize.area()));
 
-    std::vector<cutout_hit> cutouts; // the see-through walls the ray of a column passes, nearest first
+    std::vector<cutout_hit> cutouts;                      // the see-through walls the ray of a column passes, nearest first
 
-    for (isize x {columnStart}; x < columnEnd; x++) {
+    i32 const step {context.Quality.HalfColumns ? 2 : 1}; // how many columns share one ray
+
+    // a pair belongs to the task that has its first column
+    for (isize x {columnStart + (columnStart % step)}; x < columnEnd; x += step) {
         auto const rayDir {context.Camera.ray_dir(x)};
 
         // Walk the cells in order. The first one is the player's own: the ray starts inside it, so its
@@ -214,7 +220,14 @@ void raycaster::draw_columns(render_context const& context, draw_buffer& buffer,
         auto const baseSlope {map.slopes_at(baseCell)};
         auto const hitPoint {player.Position + (rayDir * hitResult->Distance)};
 
-        auto const [top, bottom] {context.View.visible_rows(x)};
+        bool const doubled {step == 2 && x + 1 < buffer.Size.Width};
+
+        auto [top, bottom] {context.View.visible_rows(x)};
+        if (doubled) {
+            auto const [nextTop, nextBottom] {context.View.visible_rows(x + 1)};
+            top    = std::min(top, nextTop);
+            bottom = std::max(bottom, nextBottom);
+        }
 
         column_hit col {.X        = x,
                         .Origin   = player.Position,
@@ -238,6 +251,16 @@ void raycaster::draw_columns(render_context const& context, draw_buffer& buffer,
 
         draw_floor_ceiling_column(context, buffer, col);
         draw_wall_column(context, buffer, col);
+
+        if (doubled) {
+            buffer.WallDepth[x + 1] = buffer.WallDepth[x];
+            for (i32 y {top}; y < bottom; ++y) {
+                usize const from {PixelIndex(buffer.Size.Width, x, y)};
+                usize const to {PixelIndex(buffer.Size.Width, x + 1, y)};
+                buffer.Pixels[to]      = buffer.Pixels[from];
+                buffer.ObjectDepth[to] = buffer.ObjectDepth[from];
+            }
+        }
     }
 }
 
@@ -465,7 +488,7 @@ void raycaster::draw_flat_surface(render_context const& context, draw_buffer& bu
                 i32 const wallSrc {TexelOffset(wallTexX, wallTexY, WALL_SIZE.Width)};
 
                 auto const wallTint {wallRamp.at(y, wall_light_at_row)};
-                auto const ditheredTint {context.Quality.Dithering ? DitherTint(wallTint, col.X, y) : wallTint};
+                auto const ditheredTint {context.Quality.Dithering ? DitherTint(wallTint, context.Quality.HalfColumns ? col.X / 2 : col.X, y) : wallTint};
                 u32 const  reflected {ApplyTint(wallTexPtr[wallSrc + 0], wallTexPtr[wallSrc + 1], wallTexPtr[wallSrc + 2], ditheredTint)};
 
                 pixel = BlendPixel(pixel, reflected, surface.FloorReflectivity * (1.0 - (height / REFLECTION_HEIGHT)));
