@@ -192,7 +192,7 @@ private:
     bool                        _inBlocker;
     std::span<cell_light const> _entries;
 
-    bool             _resolved {false};
-    std::vector<u32> _reaching {};
-    color_d          _glow {};
+    bool    _resolved {false};
+    u64     _reaching {0}; // one bit per entry
+    color_d _glow {};
 };

@@ -7,6 +7,8 @@
 
 #include "Common.hpp"
 
+#include <vector>
+
 #include "DrawBuffer.hpp"
 #include "RenderContext.hpp"
 #include "Walls.hpp"
@@ -48,6 +50,8 @@ private:
 
     texture_cache& _cache;
     task_manager&  _taskManager;
+
+    std::vector<f64> _inverseRowSlopes;
 
     procgen::value_noise _noise {{16, 16}, 0.05f};
 };

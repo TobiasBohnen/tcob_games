@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <numbers>
 #include <optional>
@@ -173,6 +174,8 @@ void lighting::rebuild_cells(map const& map, bool moving)
 // lists the lights `first` to `last` in the cells they reach
 void lighting::add_lights_to_cells(map const& map, usize first, usize last)
 {
+    constexpr static usize MAX_CELL_LIGHTS {64}; // a lit surface keeps one bit for each
+
     auto const mapSize {map.size()};
 
     constexpr static f64 CELL_DIAGONAL_HALF {std::numbers::sqrt2 / 2}; // max distance from a cell's center to its farthest corner
@@ -206,10 +209,11 @@ void lighting::add_lights_to_cells(map const& map, usize first, usize last)
 
                 for (i32 cx {sweep.CxMin}; cx <= sweep.CxMax; ++cx) {
                     point_i const cell {cx, cy};
-                    if (!IsBrightInCell(map, _lights[li], _params[li], cell)) { continue; }
+                    auto&         listed {_cellLights[PixelIndex(mapSize.Width, cx, cy)]};
+                    if (listed.size() >= MAX_CELL_LIGHTS || !IsBrightInCell(map, _lights[li], _params[li], cell)) { continue; }
 
                     if (auto const mask {SightMask(map, _losSamples, cell, _lights[li].Position)}) {
-                        _cellLights[PixelIndex(mapSize.Width, cx, cy)].push_back({.Light = static_cast<u32>(li), .Seen = *mask});
+                        listed.push_back({.Light = static_cast<u32>(li), .Seen = *mask});
                     }
                 }
             }
@@ -419,8 +423,8 @@ lit_surface::lit_surface(lighting const& owner, map const& map, light_viewer con
     auto const visibleFrom {seen_from(pos)};
     _glow = owner.glow_at(_mapSize, visibleFrom);
 
-    for (auto const& entry : _entries) {
-        if (reaches(pos, visibleFrom, entry)) { _reaching.push_back(entry.Light); }
+    for (usize i {0}; i < _entries.size(); ++i) {
+        if (reaches(pos, visibleFrom, _entries[i])) { _reaching |= u64 {1} << i; }
     }
 }
 
@@ -494,7 +498,7 @@ auto lit_surface::at(point_d pos, f64 z, std::optional<vec3_d> const& normal) co
 
     if (_resolved) {
         total += _glow;
-        for (u32 index : _reaching) { add_light_contribution(_lighting._params[index], pos, z, normal, total); }
+        for (u64 mask {_reaching}; mask != 0; mask &= mask - 1) { add_light_contribution(_lighting._params[_entries[std::countr_zero(mask)].Light], pos, z, normal, total); }
     } else {
         auto const visibleFrom {seen_from(pos)};
 

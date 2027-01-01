@@ -6,6 +6,7 @@
 #include "TextureCache.hpp"
 
 #include "Common.hpp"
+#include "Walls.hpp"
 
 #include <cassert>
 

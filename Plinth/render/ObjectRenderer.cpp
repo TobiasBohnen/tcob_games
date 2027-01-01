@@ -6,6 +6,7 @@
 #include "ObjectRenderer.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <optional>
@@ -349,6 +350,14 @@ void object_renderer::draw_voxel_objects(render_context const& context, draw_buf
             std::optional<lit_surface> surface;
             point_i                    surfaceCell {};
 
+            // a face of a voxel is lit once, at its center, for all the pixels that show it
+            struct face_light {
+                vec3_i  Cell {};
+                i32     Face {-1};
+                color_d Light {};
+            };
+            std::array<face_light, 64> faces {};
+
             auto const light_at {[&](point_d pos, f64 z, vec3_d const& normal) {
                 auto const cell {WorldToCell(pos)};
                 if (!surface || cell != surfaceCell) {
@@ -392,16 +401,6 @@ void object_renderer::draw_voxel_objects(render_context const& context, draw_buf
 
                     f64 const aoFactor {context.Quality.VoxelAo ? grid.face_ao(hit, localHitPos) : 1.0};
 
-                    // nudged back toward the viewer so that lighting it never looks inside a wall
-                    auto const litPos {worldHit - (rayDir3D * SURFACE_LIGHT_BIAS)};
-                    auto const litPosXY {litPos.xy()};
-
-                    // the direction the hit face points, in the world
-                    vec3_d const localNormal {.X = hit.FaceAxis == 0 ? static_cast<f64>(hit.FaceSign) : 0.0,
-                                              .Y = hit.FaceAxis == 1 ? static_cast<f64>(hit.FaceSign) : 0.0,
-                                              .Z = hit.FaceAxis == 2 ? static_cast<f64>(hit.FaceSign) : 0.0};
-                    auto const   normal {Mat3Rotate(xf.Rotation, localNormal)};
-
                     color base {hit.Color};
                     f64   glow {fxGlow};
                     if (fxSweep) {
@@ -417,7 +416,25 @@ void object_renderer::draw_voxel_objects(render_context const& context, draw_buf
                         glow = std::max(glow, swept.Glow);
                     }
 
-                    auto const tint {light_at(litPosXY, litPos.Z, normal) * aoFactor};
+                    i32 const   face {(hit.FaceAxis * 2) + (hit.FaceSign > 0 ? 1 : 0)};
+                    usize const slot {static_cast<usize>((hit.Cell.X * 31) + (hit.Cell.Y * 17) + (hit.Cell.Z * 7) + face) % faces.size()};
+                    auto&       cached {faces[slot]};
+                    if (cached.Face != face || cached.Cell.X != hit.Cell.X || cached.Cell.Y != hit.Cell.Y || cached.Cell.Z != hit.Cell.Z) {
+                        // the direction the face points, in the grid and in the world
+                        vec3_d const localNormal {.X = hit.FaceAxis == 0 ? static_cast<f64>(hit.FaceSign) : 0.0,
+                                                  .Y = hit.FaceAxis == 1 ? static_cast<f64>(hit.FaceSign) : 0.0,
+                                                  .Z = hit.FaceAxis == 2 ? static_cast<f64>(hit.FaceSign) : 0.0};
+                        auto const   normal {Mat3Rotate(xf.Rotation, localNormal)};
+                        auto const   faceCenter {xf.to_world({.X = hit.Cell.X + 0.5 + (localNormal.X * 0.5),
+                                                              .Y = hit.Cell.Y + 0.5 + (localNormal.Y * 0.5),
+                                                              .Z = hit.Cell.Z + 0.5 + (localNormal.Z * 0.5)})};
+
+                        // nudged away from the voxel
+                        auto const litPos {faceCenter + (normal * SURFACE_LIGHT_BIAS)};
+                        cached = {.Cell = hit.Cell, .Face = face, .Light = light_at(litPos.xy(), litPos.Z, normal)};
+                    }
+
+                    auto const tint {cached.Light * aoFactor};
                     auto const shade {tint.lerp(COLOR_WHITE, glow)};
                     u32 const  pixelColor {fxStrength > 0.0 ? EffectPixel(base, fxTint, fxStrength, shade) : ApplyTint(base.R, base.G, base.B, shade)};
                     bool const lit {IsVisiblyLit(shade)};

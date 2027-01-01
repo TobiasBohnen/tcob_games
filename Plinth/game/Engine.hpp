@@ -13,7 +13,7 @@
 
 class engine {
 public:
-    engine();
+    explicit engine(texture_cache const& cache);
     ~engine();
 
     void run(string const& file);
@@ -32,4 +32,6 @@ private:
     std::vector<scripting::native_closure_unique_ptr> _funcs;
 
     rng _rng;
+
+    texture_cache const& _cache;
 };

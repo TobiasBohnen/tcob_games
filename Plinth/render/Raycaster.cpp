@@ -91,6 +91,7 @@ struct raycaster::column_hit {
     f64      WallTop {};            // world z of the top of the wall
     i32      Top {};                // rows [Top, Bottom) are still undrawn; the spans shrink this window, the wall fills what is left
     i32      Bottom {};
+    bool     Masked {false};        // see-through walls are drawn already: what lies behind them leaves their pixels alone
 
     std::span<entry const> Crossed; // every cell the ray passed through, in order; the last one is the hit cell
     std::span<cell_cache>  Cells;   // by cell, of the whole map
@@ -115,6 +116,13 @@ raycaster::raycaster(texture_cache& cache, task_manager& taskManager)
 
 void raycaster::draw(render_context const& context, draw_buffer& buffer)
 {
+    // the distance to a flat surface only takes a multiplication with these
+    _inverseRowSlopes.resize(static_cast<usize>(buffer.Size.Height));
+    for (i32 y {0}; y < buffer.Size.Height; ++y) {
+        f64 const slope {-context.Camera.slope_at(y)};
+        _inverseRowSlopes[static_cast<usize>(y)] = std::abs(slope) > 1e-9 ? 1.0 / slope : INFINITE_DIST;
+    }
+
     _taskManager.run_parallel([&](par_task const& ctx) {
         draw_columns(context, buffer, static_cast<i32>(ctx.Start), static_cast<i32>(ctx.End));
     },
@@ -221,10 +229,15 @@ void raycaster::draw_columns(render_context const& context, draw_buffer& buffer,
                         .Crossed  = crossed,
                         .Cells    = cells};
 
+        // the see-through walls come first, so that nothing is shaded behind their solid parts
+        if (!cutouts.empty()) {
+            col.Masked = true;
+            for (i32 y {top}; y < bottom; ++y) { buffer.ObjectDepth[PixelIndex(buffer.Size.Width, x, y)] = INFINITE_DIST; }
+            for (auto const& cutout : cutouts) { draw_cutout_column(context, buffer, col, cutout, top, bottom); }
+        }
+
         draw_floor_ceiling_column(context, buffer, col);
         draw_wall_column(context, buffer, col);
-
-        for (auto const& cutout : cutouts) { draw_cutout_column(context, buffer, col, cutout, top, bottom); }
     }
 }
 
@@ -270,13 +283,16 @@ void raycaster::draw_surface_riser(render_context const& context, draw_buffer& b
 
     light_ramp ramp {from, to - 1, LIGHT_ROW_STEP};
     for (i32 y {from}; y < to; ++y) {
+        usize const idx {PixelIndex(buffer.Size.Width, col.X, y)};
+        if (col.Masked && buffer.ObjectDepth[idx] < t) { continue; }
+
         i32 const  texY {WallTexelY(height_at(y))};
         auto const light {ramp.at(y, [&](i32 row) { return lit.at(litPos, height_at(row)); })};
 
         auto const overlay {context.Level.decals().overlay_at(faceDecals, along, height_at(y), context.Level.time())};
 
         draw_texel(context, buffer, {.Column = col.X, .Row = y, .Texture = tex, .Offset = TexelOffset(texX, texY, WALL_SIZE.Width), .WorldPos = litPos, .Light = light, .Decal = overlay.Color, .DecalAlpha = overlay.Alpha});
-        buffer.ObjectDepth[PixelIndex(buffer.Size.Width, col.X, y)] = t;
+        buffer.ObjectDepth[idx] = t;
     }
 
     if (isFloor) {
@@ -309,6 +325,8 @@ void raycaster::draw_flat_surface(render_context const& context, draw_buffer& bu
                                .HorizonY      = static_cast<f64>(context.View.axis_y())};
         for (i32 y {from}; y < to; ++y) {
             usize const idx {PixelIndex(buffer.Size.Width, col.X, y)};
+            if (col.Masked && buffer.ObjectDepth[idx] < INFINITE_DIST) { continue; }
+
             screenBuf[idx]          = context.Level.sky().pixel(ctx, y, col.RayDir);
             buffer.ObjectDepth[idx] = INFINITE_DIST;
         }
@@ -334,9 +352,12 @@ void raycaster::draw_flat_surface(render_context const& context, draw_buffer& bu
     f64 const  b {((slope.TR - slope.TL) * vx) + ((slope.BL - slope.TL) * vy) + (d * ((dp.X * vy) + (dp.Y * vx)))};
     f64 const  c {slope.TL + ((slope.TR - slope.TL) * dp.X) + ((slope.BL - slope.TL) * dp.Y) + (d * dp.X * dp.Y)};
     bool const linear {std::abs(a) < 1e-12};
+    bool const flat {linear && b == 0.0};
 
     // Ray distance t within [tIn, tOut] where the ray for screen row y meets the slope.
     auto const solve_at_row {[&](i32 y) -> f64 {
+        if (flat) { return std::clamp((player.EyeZ - c) * _inverseRowSlopes[static_cast<usize>(y)], tIn, tOut); }
+
         f64 const s {-camera.slope_at(y)}; // downward, the way the surface drops
         f64 const term {s + b};
 
@@ -391,13 +412,17 @@ void raycaster::draw_flat_surface(render_context const& context, draw_buffer& bu
 
     light_ramp ramp {from, to - 1, LIGHT_ROW_STEP};
     for (i32 y {from}; y < to; ++y) {
+        usize const pxIdx {PixelIndex(buffer.Size.Width, col.X, y)};
+        // covered for sure if it is nearer than anything this surface can reach
+        if (col.Masked && buffer.ObjectDepth[pxIdx] < tIn) { continue; }
+
         auto const light {ramp.at(y, light_at_row)};
         f64 const  t {y == sampledRow ? sampledT : solve_at_row(y)};
-        auto const pos {col.point_at(t)};
+        if (col.Masked && buffer.ObjectDepth[pxIdx] < t) { continue; }
 
-        i32 const   texX {WrapTexel(pos.X, WALL_SIZE.Width)};
-        i32 const   texY {WrapTexel(pos.Y, WALL_SIZE.Height)};
-        usize const pxIdx {PixelIndex(buffer.Size.Width, col.X, y)};
+        auto const pos {col.point_at(t)};
+        i32 const  texX {WrapTexel(pos.X, WALL_SIZE.Width)};
+        i32 const  texY {WrapTexel(pos.Y, WALL_SIZE.Height)};
 
         auto const overlay {context.Level.decals().overlay_at(surfaceDecals, pos.X, pos.Y, context.Level.time())};
 
@@ -529,6 +554,8 @@ void raycaster::draw_wall_column(render_context const& context, draw_buffer& buf
         u32 const voidPixel {PackABGR(0, 0, 0)};
         for (i32 y {col.Top}; y < col.Bottom; ++y) {
             usize const idx {PixelIndex(buffer.Size.Width, col.X, y)};
+            if (col.Masked && buffer.ObjectDepth[idx] < hit.Distance) { continue; }
+
             buffer.Pixels[idx]      = voidPixel;
             buffer.ObjectDepth[idx] = hit.Distance;
         }
@@ -583,18 +610,21 @@ void raycaster::draw_wall_column(render_context const& context, draw_buffer& buf
         i32 const texY {static_cast<i32>(std::floor(texPos)) & (WALL_SIZE.Height - 1)};
         texPos += texStep;
 
+        usize const idx {PixelIndex(buffer.Size.Width, col.X, y)};
+        if (col.Masked && buffer.ObjectDepth[idx] < hit.Distance) { continue; }
+
         auto const light {ramp.at(y, [&](i32 row) { return lit.at(surfacePos, height_at(row), normal); })};
         f64 const  shade {1.0 - OcclusionShade(1.0 - cornerShade, light)};
 
         auto const overlay {context.Level.decals().overlay_at(faceDecals, hit.Face.Along, height_at(y), context.Level.time())};
 
         draw_texel(context, buffer, {.Column = col.X, .Row = y, .Texture = tex, .Offset = TexelOffset(texX, texY, WALL_SIZE.Width), .WorldPos = surfacePos, .Light = light, .Shade = shade, .Decal = overlay.Color, .DecalAlpha = overlay.Alpha});
-        buffer.ObjectDepth[PixelIndex(buffer.Size.Width, col.X, y)] = hit.Distance;
+        buffer.ObjectDepth[idx] = hit.Distance;
     }
 }
 
 // The holes go straight through the slab, so for every pixel the ray is walked over the texels of the part of it that lies inside,
-// until it meets a solid one. Everything behind the slab is drawn already, and the depth test leaves it in place where the ray gets through.
+// until it meets a solid one. Where the ray gets through, the pixel is left to what is behind the slab, which is drawn afterwards.
 void raycaster::draw_cutout_column(render_context const& context, draw_buffer& buffer, column_hit const& col, cutout_hit const& cutout, i32 top, i32 bottom)
 {
     constexpr static f64 SIDE_SHADE {0.6};  // the sides of the holes that face along the wall
@@ -636,15 +666,38 @@ void raycaster::draw_cutout_column(render_context const& context, draw_buffer& b
     auto const   lit {context.Level.lighting().surface_at(map, context.Viewer, litPos)};
     auto const   light_at_row {[&](i32 row) { return lit.at(litPos, std::clamp(player.EyeZ + (camera.slope_at(row) * tIn), floorZ, ceilingZ), normal); }};
 
+    // the column of texels the ray meets on the front is the same for every row
+    i32 const frontU {std::clamp(static_cast<i32>(std::floor((crossStart + (crossDir * tIn)) * WALL_SIZE.Width)), 0, WALL_SIZE.Width - 1)};
+
+    auto const texel_at {[&](i32 tu, i32 tv) { return TexelOffset(tu & (WALL_SIZE.Width - 1), (WALL_SIZE.Height - 1) - (tv & (WALL_SIZE.Height - 1)), WALL_SIZE.Width); }};
+
     light_ramp ramp {from, to - 1, LIGHT_ROW_STEP};
+    auto const draw_solid {[&](i32 y, usize idx, i32 offset, f64 t, f64 shade) {
+        draw_texel(context, buffer, {.Column = col.X, .Row = y, .Texture = tex, .Offset = offset, .WorldPos = col.point_at(t), .Light = ramp.at(y, light_at_row), .Shade = shade});
+        buffer.ObjectDepth[idx] = t;
+    }};
+
     for (i32 y {from}; y < to; ++y) {
         usize const idx {PixelIndex(buffer.Size.Width, col.X, y)};
-        if (tIn >= buffer.ObjectDepth[idx]) { continue; }
+        if (tIn >= buffer.ObjectDepth[idx]) { continue; } // a nearer slab is in the way
+
+        f64 const slope {camera.slope_at(y)};
+
+        // most pixels meet a solid part of the front, which needs no walk through the slab
+        if (entersFace) {
+            f64 const z {player.EyeZ + (slope * tIn)};
+            if (z >= floorZ && z <= ceilingZ) {
+                i32 const offset {texel_at(frontU, static_cast<i32>(std::floor(z * WALL_SIZE.Height)))};
+                if (!IsMagenta(tex, offset)) {
+                    draw_solid(y, idx, offset, tIn, 1.0);
+                    continue;
+                }
+            }
+        }
 
         // the part of the ray that is inside the slab and between floor and ceiling
-        f64 const slope {camera.slope_at(y)};
-        f64       t {tIn};
-        f64       end {std::min(tOut, buffer.ObjectDepth[idx])};
+        f64 t {tIn};
+        f64 end {tOut};
         if (slope != 0.0) {
             f64 const atFloor {(floorZ - player.EyeZ) / slope};
             f64 const atCeiling {(ceilingZ - player.EyeZ) / slope};
@@ -672,8 +725,6 @@ void raycaster::draw_cutout_column(render_context const& context, draw_buffer& b
         i32 const uStep {uSpeed > 0.0 ? 1 : -1};
         i32 const vStep {vSpeed > 0.0 ? 1 : -1};
 
-        auto const texel_at {[&](i32 tu, i32 tv) { return TexelOffset(tu & (WALL_SIZE.Width - 1), (WALL_SIZE.Height - 1) - (tv & (WALL_SIZE.Height - 1)), WALL_SIZE.Width); }};
-
         texel_side side {entersFace ? texel_side::Face : texel_side::Wall};
         for (;;) {
             i32 offset {texel_at(u, v)};
@@ -692,8 +743,7 @@ void raycaster::draw_cutout_column(render_context const& context, draw_buffer& b
                     if (!IsMagenta(tex, bent)) { offset = bent; } // a part thinner than the slab is deep keeps its edge
                 }
 
-                draw_texel(context, buffer, {.Column = col.X, .Row = y, .Texture = tex, .Offset = offset, .WorldPos = col.point_at(t), .Light = ramp.at(y, light_at_row), .Shade = shade});
-                buffer.ObjectDepth[idx] = t;
+                draw_solid(y, idx, offset, t, shade);
                 break;
             }
 

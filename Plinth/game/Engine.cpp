@@ -13,11 +13,13 @@
 #include "Common.hpp"
 #include "Level.hpp"
 #include "Player.hpp"
+#include "TextureCache.hpp"
 #include "Walls.hpp"
 
 using namespace scripting;
 
-engine::engine()
+engine::engine(texture_cache const& cache)
+    : _cache {cache}
 {
     _script.open_libraries(library::Table, library::String, library::Math);
     _script.open_addons();
@@ -104,7 +106,7 @@ void engine::create_env()
         if (size.Width <= 0 || size.Width > 256 || size.Height <= 0 || size.Height > 256) { return; } // TODO: warning
         level->map().set_size(size);
     };
-    levelWrapper["set_cell"] = [](level* level, i32 x, i32 y, table const& cellTable) {
+    levelWrapper["set_cell"] = [this](level* level, i32 x, i32 y, table const& cellTable) {
         point_i const pos {x, y};
         auto&         map {level->map()};
 
@@ -164,6 +166,7 @@ void engine::create_env()
                 cellTable.try_get(c.Orientation, "Orientation");
                 cellTable.try_get(c.Thickness, "Thickness");
                 read_surfaces(c);
+                c.Holes = _cache.holes(c.Texture);
                 map.set_cell(pos, c);
             }
         }
