@@ -20,6 +20,7 @@ public:
 
 private:
     struct column_hit;
+    struct cutout_hit;
 
     struct lit_texel {
         isize     Column {};
@@ -43,6 +44,7 @@ private:
     void draw_flat_surface(render_context const& context, draw_buffer& buffer, column_hit& col, bool isFloor, point_i cell, cell_surface const& surface, f64 tIn, f64 tOut, u32 walls);
 
     void draw_wall_column(render_context const& context, draw_buffer& buffer, column_hit const& col);
+    void draw_cutout_column(render_context const& context, draw_buffer& buffer, column_hit const& col, cutout_hit const& cutout, i32 top, i32 bottom);
 
     texture_cache& _cache;
     task_manager&  _taskManager;

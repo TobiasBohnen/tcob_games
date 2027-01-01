@@ -43,10 +43,10 @@ local PREFABS = {
     },
     { -- small room with a real door (guards the only entrance)
         rows            = {
-            "44444",
-            "4GGG4",
-            "4GPG4",
-            "4GGG4",
+            "UUUUU",
+            "UGGGU",
+            "UGPGU",
+            "UGGGU",
             "##D##",
         },
         wall_texture    = 2,
@@ -160,7 +160,12 @@ local cell_factories = {
     ["#"] = function(prefab)
         return wall_cell(prefab.wall_texture)
     end,
-
+    U = function(prefab)
+        return with_surfaces(prefab, {
+            type = "cutout_wall",
+            Texture = 15
+        })
+    end,
     D = function(prefab, _, y)
         return with_surfaces(prefab, {
             type         = "door_wall",

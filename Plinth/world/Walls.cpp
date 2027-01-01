@@ -10,7 +10,9 @@
 #include <cstdlib>
 #include <numbers>
 #include <optional>
+#include <utility>
 
+#include "CellWalk.hpp"
 #include "Common.hpp"
 
 static auto ClosestPointInCell(point_i cellPos, point_d pos) -> point_d
@@ -339,4 +341,90 @@ auto diagonal_wall::closest_point(point_i cellPos, point_d pos) const -> std::op
     point_d const ab {b.X - a.X, b.Y - a.Y};
     f64 const     t {std::clamp(((pos.X - a.X) * ab.X + (pos.Y - a.Y) * ab.Y) / (ab.X * ab.X + ab.Y * ab.Y), 0.0, 1.0)};
     return point_d {a.X + (t * ab.X), a.Y + (t * ab.Y)};
+}
+
+// the two corners of the slab
+auto cutout_wall::bounds(point_i cellPos) const -> std::pair<point_d, point_d>
+{
+    f64 const cX {static_cast<f64>(cellPos.X)};
+    f64 const cY {static_cast<f64>(cellPos.Y)};
+    f64 const start {0.5 - (Thickness * 0.5)};
+    f64 const end {0.5 + (Thickness * 0.5)};
+
+    if (Orientation == orientation::BlocksNorthSouth) { return {{cX, cY + start}, {cX + 1.0, cY + end}}; }
+    return {{cX + start, cY}, {cX + end, cY + 1.0}};
+}
+
+auto cutout_wall::span(cell_intersect const& ci) const -> std::optional<slab_span>
+{
+    auto const [low, high] {bounds(ci.Cell)};
+
+    slab_span result {.In = 0.0, .Out = INFINITE_DIST};
+
+    // cuts the ray down to what lies between two opposite sides
+    auto const clip {[&](f64 origin, f64 dir, f64 from, f64 to, vec_i axis) {
+        if (dir == 0.0) { return origin >= from && origin <= to; }
+
+        f64 const t0 {((dir > 0.0 ? from : to) - origin) / dir};
+        f64 const t1 {((dir > 0.0 ? to : from) - origin) / dir};
+        if (t0 > result.In) {
+            result.In     = t0;
+            result.Normal = dir > 0.0 ? vec_i {-axis.X, -axis.Y} : axis;
+        }
+        result.Out = std::min(result.Out, t1);
+        return true;
+    }};
+
+    if (!clip(ci.RayOrigin.X, ci.RayDir.X, low.X, high.X, {1, 0}) || !clip(ci.RayOrigin.Y, ci.RayDir.Y, low.Y, high.Y, {0, 1})) { return std::nullopt; }
+    if (result.In >= result.Out) { return std::nullopt; }
+
+    return result;
+}
+
+auto cutout_wall::intersect(cell_intersect const& ci) const -> std::optional<wall_hit>
+{
+    auto const slab {span(ci)};
+    if (!slab) { return std::nullopt; }
+
+    auto const hitPoint {ci.RayOrigin + (ci.RayDir * slab->In)};
+    f64 const  cross {Orientation == orientation::BlocksNorthSouth ? hitPoint.X - ci.Cell.X : hitPoint.Y - ci.Cell.Y};
+
+    return wall_hit {.Distance = slab->In, .SegmentT = cross, .Texture = Texture, .Face = {.Normal = slab->Normal, .Along = AlongFace(slab->Normal, hitPoint)}};
+}
+
+auto cutout_wall::closest_point(point_i cellPos, point_d pos) const -> std::optional<point_d>
+{
+    auto const [low, high] {bounds(cellPos)};
+    return point_d {std::clamp(pos.X, low.X, high.X), std::clamp(pos.Y, low.Y, high.Y)};
+}
+
+// whether a sphere touches a solid part of the slab; the holes run straight through, so only the distance to the slab counts across it
+auto cutout_wall::touches_sphere(point_i cellPos, point_d pos, f64 z, f64 radius) const -> bool
+{
+    auto const [low, high] {bounds(cellPos)};
+    bool const isNS {Orientation == orientation::BlocksNorthSouth};
+
+    f64 const leaf {isNS ? pos.Y : pos.X};
+    f64 const depthGap {std::max({(isNS ? low.Y : low.X) - leaf, leaf - (isNS ? high.Y : high.X), 0.0})};
+    f64 const reachSq {(radius * radius) - (depthGap * depthGap)};
+    if (reachSq <= 0.0) { return false; }
+
+    // in texels from here on: along the wall (u) and up (v)
+    f64 const reach {std::sqrt(reachSq) * WALL_SIZE.Width};
+    f64 const centerU {(isNS ? pos.X - cellPos.X : pos.Y - cellPos.Y) * WALL_SIZE.Width};
+    f64 const centerV {z * WALL_SIZE.Height};
+
+    i32 const firstU {std::max(static_cast<i32>(std::floor(centerU - reach)), 0)};
+    i32 const lastU {std::min(static_cast<i32>(std::floor(centerU + reach)), WALL_SIZE.Width - 1)};
+    for (i32 v {static_cast<i32>(std::floor(centerV - reach))}; v <= static_cast<i32>(std::floor(centerV + reach)); ++v) {
+        u64 const row {(*Holes)[static_cast<usize>((WALL_SIZE.Height - 1) - (v & (WALL_SIZE.Height - 1)))]};
+        f64 const gapV {std::clamp(centerV, static_cast<f64>(v), v + 1.0) - centerV};
+        for (i32 u {firstU}; u <= lastU; ++u) {
+            if (((row >> u) & 1) != 0) { continue; }
+
+            f64 const gapU {std::clamp(centerU, static_cast<f64>(u), u + 1.0) - centerU};
+            if ((gapU * gapU) + (gapV * gapV) < reach * reach) { return true; }
+        }
+    }
+    return false;
 }

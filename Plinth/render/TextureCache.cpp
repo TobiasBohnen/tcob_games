@@ -32,6 +32,15 @@ void texture_cache::load_image(i32 idx, i32 variant, string const& file)
     variants[static_cast<usize>(variant)] = {.Offset = _textures.size(), .Size = img.info().Size};
 
     _textures.append_range(gfx::filters::alpha_remover {}(img).data());
+
+    if (variant != 0 || img.info().Size != WALL_SIZE) { return; }
+
+    u8 const* tex {_textures.data() + variants[0].Offset};
+    for (i32 y {0}; y < WALL_SIZE.Height; ++y) {
+        for (i32 x {0}; x < WALL_SIZE.Width; ++x) {
+            if (IsMagenta(tex, TexelOffset(x, y, WALL_SIZE.Width))) { _holes[idx][static_cast<usize>(y)] |= u64 {1} << x; }
+        }
+    }
 }
 
 auto texture_cache::texture(i32 idx, i32 variant) -> u8*
@@ -42,6 +51,12 @@ auto texture_cache::texture(i32 idx, i32 variant) -> u8*
 auto texture_cache::texture_size(i32 idx, i32 variant) const -> size_i
 {
     return get_entry(idx, variant).Size;
+}
+
+auto texture_cache::holes(i32 idx) const -> hole_mask const*
+{
+    auto const it {_holes.find(idx)};
+    return it != _holes.end() ? &it->second : nullptr;
 }
 
 void texture_cache::load()

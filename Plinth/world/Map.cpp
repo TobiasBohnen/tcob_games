@@ -22,7 +22,7 @@
 template <typename T>
 static auto BlocksLight(T const& c) -> bool
 {
-    if constexpr (std::is_same_v<T, floor_cell>) {
+    if constexpr (std::is_same_v<T, floor_cell> || std::is_same_v<T, cutout_wall>) {
         return false;
     } else if constexpr (requires { c.State; }) {
         return c.State != wall_state::Open; // doors/push walls: open = passable
@@ -400,6 +400,9 @@ auto map::terrain_blocker(point_d from, point_d to, f64 radius, f64 height, f64 
         return all_cells_in_box(pos, [&](point_i cell, point_d /* closest */) {
             failedCell = cell;
             if (!_cells.size().contains(cell)) { return false; }
+
+            // what flies fits through the holes of a see-through wall if it is small enough
+            if (auto const* cutout {std::get_if<cutout_wall>(&get_cell(cell))}; cutout && flying && cutout->Holes) { return !cutout->touches_sphere(cell, pos, z, radius); }
 
             auto const wall {std::visit([&](auto const& w) { return w.closest_point(cell, pos); }, get_cell(cell))};
             return !wall || (pos - *wall).length_squared() >= radius * radius;

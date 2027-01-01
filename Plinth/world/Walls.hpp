@@ -7,7 +7,9 @@
 
 #include "Common.hpp"
 
+#include <array>
 #include <optional>
+#include <utility>
 #include <variant>
 
 ////////////////////////////////////////////////////////////
@@ -144,7 +146,38 @@ struct diagonal_wall {
     auto closest_point(point_i cellPos, point_d pos) const -> std::optional<point_d>;
 };
 
-using cell = std::variant<floor_cell, normal_wall, door_wall, push_wall, pillar, diagonal_wall>;
+// which texels of a wall texture are holes: by row, a set bit per column
+using hole_mask = std::array<u64, WALL_SIZE.Height>;
+
+// the stretch of a ray that lies inside a slab
+struct slab_span {
+    f64   In {0.0};
+    f64   Out {0.0};
+    vec_i Normal {}; // of the side the ray enters through
+};
+
+// a slab through the middle of its cell that can be looked through where its texture is magenta; the holes go through its whole thickness
+struct cutout_wall {
+    using orientation = door_wall::orientation;
+
+    orientation Orientation {orientation::BlocksNorthSouth};
+    f64         Thickness {0.125}; // cells
+
+    i32          Texture {0};
+    cell_surface Surface {};
+
+    hole_mask const* Holes {nullptr}; // those of Texture, for what flies through them; without them the slab is solid
+
+    auto span(cell_intersect const& ci) const -> std::optional<slab_span>;
+    auto intersect(cell_intersect const& ci) const -> std::optional<wall_hit>;
+    auto closest_point(point_i cellPos, point_d pos) const -> std::optional<point_d>;
+    auto touches_sphere(point_i cellPos, point_d pos, f64 z, f64 radius) const -> bool;
+
+private:
+    auto bounds(point_i cellPos) const -> std::pair<point_d, point_d>;
+};
+
+using cell = std::variant<floor_cell, normal_wall, door_wall, push_wall, pillar, diagonal_wall, cutout_wall>;
 
 using map_grid = grid<cell>;
 

@@ -19,6 +19,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "CellWalk.hpp"
@@ -27,6 +28,7 @@
 #include "Level.hpp"
 #include "LevelObject.hpp"
 #include "Lighting.hpp"
+#include "Map.hpp"
 #include "MapRenderer.hpp"
 #include "Motes.hpp"
 #include "Particles.hpp"
@@ -38,6 +40,7 @@
 #include "Sky.hpp"
 #include "TextureCache.hpp"
 #include "Voxel.hpp"
+#include "Walls.hpp"
 
 // PLACEHOLDER START
 
@@ -243,8 +246,22 @@ Plinth::Plinth(game& game)
     _material->first_pass().Texture = _texture;
     _engine.run("res/main.lua");
 
+    _cache->load();
     _level = std::make_unique<level>();
     _engine.generate_level(*_level, _player);
+
+    // see-through walls need the holes of their texture, for what flies through them
+    auto&      map {_level->map()};
+    auto const mapSize {map.size()};
+    for (i32 y {0}; y < mapSize.Height; ++y) {
+        for (i32 x {0}; x < mapSize.Width; ++x) {
+            if (auto const* current {std::get_if<cutout_wall>(&map.get_cell({x, y}))}) {
+                cutout_wall cutout {*current};
+                cutout.Holes = _cache->holes(cutout.Texture);
+                map.set_cell({x, y}, cutout);
+            }
+        }
+    }
     _level->motes().set(0, {});
     _level->motes().set(1, MOTES_RAIN);
     _level->particles().set_style(0, PARTICLES_BALL_TRAIL);
@@ -298,11 +315,6 @@ Plinth::Plinth(game& game)
 }
 
 Plinth::~Plinth() = default;
-
-void Plinth::on_start()
-{
-    _cache->load();
-}
 
 void Plinth::on_draw_to(gfx::render_target& target, transform const& /* xform */)
 {

@@ -28,7 +28,8 @@ static auto get_color(map const& map, point_i cell) -> color
         [](push_wall const&) -> color { return colors::DimGray; },
         [](normal_wall const&) -> color { return colors::DimGray; },
         [](pillar const&) -> color { return colors::CadetBlue; },
-        [](diagonal_wall const&) -> color { return colors::DimGray; })};
+        [](diagonal_wall const&) -> color { return colors::DimGray; },
+        [](cutout_wall const&) -> color { return colors::DimGray; })};
 
     if (state == tile_visibility::Visible) { return c; }
 

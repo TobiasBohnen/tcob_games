@@ -6,7 +6,9 @@
 #pragma once
 
 #include "Common.hpp"
+#include "Walls.hpp"
 
+#include <unordered_map>
 #include <vector>
 
 ////////////////////////////////////////////////////////////
@@ -29,6 +31,7 @@ class texture_cache final {
 public:
     auto texture(i32 idx, i32 variant) -> u8*;
     auto texture_size(i32 idx, i32 variant) const -> size_i;
+    auto holes(i32 idx) const -> hole_mask const*;
 
     void load();
 
@@ -45,4 +48,6 @@ private:
     std::vector<u8> _textures;
 
     std::vector<std::vector<texture_entry>> _directory {};
+
+    std::unordered_map<i32, hole_mask> _holes; // of the wall textures that have magenta texels
 };

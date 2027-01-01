@@ -158,6 +158,13 @@ void engine::create_env()
                 cellTable.try_get(dg.Orientation, "Orientation");
                 read_surfaces(dg);
                 map.set_cell(pos, dg);
+            } else if (type == "cutout_wall") {
+                cutout_wall c {};
+                cellTable.try_get(c.Texture, "Texture");
+                cellTable.try_get(c.Orientation, "Orientation");
+                cellTable.try_get(c.Thickness, "Thickness");
+                read_surfaces(c);
+                map.set_cell(pos, c);
             }
         }
     };

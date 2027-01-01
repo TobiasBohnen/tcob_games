@@ -59,6 +59,13 @@ static auto IsSelfLit(cell_surface const& surface) -> bool { return surface.Floo
 
 ////////////////////////////////////////////////////////////
 
+// the side of a texel of a see-through wall that a ray meets
+enum class texel_side : u8 {
+    Face, // the front of the slab
+    Wall, // a side of a hole that runs from the front to the back
+    Ledge // the bottom or top of a hole
+};
+
 // what the columns of one task find out about a cell, so that the next column that crosses it does not do it again
 struct cell_cache {
     u8   Walls {0};         // WALL_* of the cells around it, once known
@@ -92,6 +99,12 @@ struct raycaster::column_hit {
 
     // the point at distance t, nudged back toward the open side so that lighting it never looks inside a wall
     auto lit_point_at(f64 t) const -> point_d { return point_at(std::max(t - SURFACE_LIGHT_BIAS, 0.0)); }
+};
+
+struct raycaster::cutout_hit {
+    cutout_wall const* Wall {nullptr};
+    point_i            Cell;
+    slab_span          Span;
 };
 
 raycaster::raycaster(texture_cache& cache, task_manager& taskManager)
@@ -146,6 +159,8 @@ void raycaster::draw_columns(render_context const& context, draw_buffer& buffer,
 
     std::vector<cell_cache> cells(static_cast<usize>(context.MapSize.area()));
 
+    std::vector<cutout_hit> cutouts; // the see-through walls the ray of a column passes, nearest first
+
     for (isize x {columnStart}; x < columnEnd; x++) {
         auto const rayDir {context.Camera.ray_dir(x)};
 
@@ -157,11 +172,20 @@ void raycaster::draw_columns(render_context const& context, draw_buffer& buffer,
         auto const intersect {[&](auto&& c) { return c.intersect({walk.cell(), player.Position, rayDir, walk.side(), walk.entry()}); }};
 
         crossed.clear();
+        cutouts.clear();
         for (;;) {
             crossed.push_back({.Cell = walk.cell(), .Dist = walk.entry()});
 
-            hitResult = std::visit(intersect, map.get_cell(walk.cell()));
-            if (hitResult) { break; }
+            auto const& current {map.get_cell(walk.cell())};
+            if (auto const* cutout {std::get_if<cutout_wall>(&current)}) {
+                // the ray goes on: what is behind shows through the holes
+                if (auto const span {cutout->span({walk.cell(), player.Position, rayDir, walk.side(), walk.entry()})}) {
+                    cutouts.push_back({.Wall = cutout, .Cell = walk.cell(), .Span = *span});
+                }
+            } else {
+                hitResult = std::visit(intersect, current);
+                if (hitResult) { break; }
+            }
 
             walk.advance();
             if (!context.MapSize.contains(walk.cell())) { break; }
@@ -199,6 +223,8 @@ void raycaster::draw_columns(render_context const& context, draw_buffer& buffer,
 
         draw_floor_ceiling_column(context, buffer, col);
         draw_wall_column(context, buffer, col);
+
+        for (auto const& cutout : cutouts) { draw_cutout_column(context, buffer, col, cutout, top, bottom); }
     }
 }
 
@@ -564,5 +590,126 @@ void raycaster::draw_wall_column(render_context const& context, draw_buffer& buf
 
         draw_texel(context, buffer, {.Column = col.X, .Row = y, .Texture = tex, .Offset = TexelOffset(texX, texY, WALL_SIZE.Width), .WorldPos = surfacePos, .Light = light, .Shade = shade, .Decal = overlay.Color, .DecalAlpha = overlay.Alpha});
         buffer.ObjectDepth[PixelIndex(buffer.Size.Width, col.X, y)] = hit.Distance;
+    }
+}
+
+// The holes go straight through the slab, so for every pixel the ray is walked over the texels of the part of it that lies inside,
+// until it meets a solid one. Everything behind the slab is drawn already, and the depth test leaves it in place where the ray gets through.
+void raycaster::draw_cutout_column(render_context const& context, draw_buffer& buffer, column_hit const& col, cutout_hit const& cutout, i32 top, i32 bottom)
+{
+    constexpr static f64 SIDE_SHADE {0.6};  // the sides of the holes that face along the wall
+    constexpr static f64 LEDGE_SHADE {0.8}; // and those that face up or down
+
+    auto const* tex {_cache.texture(cutout.Wall->Texture, 0)};
+    if (tex == nullptr) { return; }
+
+    auto&       map {context.Level.map()};
+    auto const& player {context.Player};
+    auto const& camera {context.Camera};
+    auto const [tIn, tOut, entryNormal] {cutout.Span};
+
+    auto const slopes {map.slopes_at(cutout.Cell)};
+    auto const frontPoint {col.point_at(tIn)};
+    f64 const  floorZ {HeightAt(slopes.Floor, cutout.Cell, frontPoint)};
+    f64 const  ceilingZ {HeightAt(slopes.Ceiling, cutout.Cell, frontPoint)};
+
+    i32 const from {std::max(std::min(ClampedRow(camera, ceilingZ, tIn, buffer.Size.Height), ClampedRow(camera, ceilingZ, tOut, buffer.Size.Height)), top)};
+    i32 const to {std::min(std::max(ClampedRow(camera, floorZ, tIn, buffer.Size.Height), ClampedRow(camera, floorZ, tOut, buffer.Size.Height)) + 1, bottom)};
+    if (from >= to) { return; }
+
+    bool const isNS {cutout.Wall->Orientation == cutout_wall::orientation::BlocksNorthSouth};
+    bool const entersFace {isNS ? entryNormal.Y != 0 : entryNormal.X != 0};
+
+    // the texture runs along the wall with the world, so it is the same from both sides
+    f64 const crossStart {isNS ? player.Position.X - cutout.Cell.X : player.Position.Y - cutout.Cell.Y};
+    f64 const crossDir {isNS ? col.RayDir.X : col.RayDir.Y};
+
+    // how deep in the slab the ray is, from the side that is turned to the player
+    f64 const leafStart {isNS ? player.Position.Y - cutout.Cell.Y : player.Position.X - cutout.Cell.X};
+    f64 const leafDir {isNS ? col.RayDir.Y : col.RayDir.X};
+    f64 const front {0.5 - (std::copysign(cutout.Wall->Thickness, leafDir) * 0.5)};
+
+    // lit like the face that is turned to the player
+    vec3_d const normal {isNS ? vec3_d {.X = 0.0, .Y = col.RayDir.Y > 0.0 ? -1.0 : 1.0, .Z = 0.0}
+                              : vec3_d {.X = col.RayDir.X > 0.0 ? -1.0 : 1.0, .Y = 0.0, .Z = 0.0}};
+    auto const   litPos {col.lit_point_at(tIn)};
+    auto const   lit {context.Level.lighting().surface_at(map, context.Viewer, litPos)};
+    auto const   light_at_row {[&](i32 row) { return lit.at(litPos, std::clamp(player.EyeZ + (camera.slope_at(row) * tIn), floorZ, ceilingZ), normal); }};
+
+    light_ramp ramp {from, to - 1, LIGHT_ROW_STEP};
+    for (i32 y {from}; y < to; ++y) {
+        usize const idx {PixelIndex(buffer.Size.Width, col.X, y)};
+        if (tIn >= buffer.ObjectDepth[idx]) { continue; }
+
+        // the part of the ray that is inside the slab and between floor and ceiling
+        f64 const slope {camera.slope_at(y)};
+        f64       t {tIn};
+        f64       end {std::min(tOut, buffer.ObjectDepth[idx])};
+        if (slope != 0.0) {
+            f64 const atFloor {(floorZ - player.EyeZ) / slope};
+            f64 const atCeiling {(ceilingZ - player.EyeZ) / slope};
+            t   = std::max(t, std::min(atFloor, atCeiling));
+            end = std::min(end, std::max(atFloor, atCeiling));
+        } else if (player.EyeZ < floorZ || player.EyeZ > ceilingZ) {
+            continue;
+        }
+        if (t >= end) { continue; }
+
+        // the texel the ray is in, along the wall (u) and up (v), and where it gets to the next one
+        f64 const uStart {(crossStart + (crossDir * t)) * WALL_SIZE.Width};
+        f64 const vStart {(player.EyeZ + (slope * t)) * WALL_SIZE.Height};
+        f64 const uSpeed {crossDir * WALL_SIZE.Width};
+        f64 const vSpeed {slope * WALL_SIZE.Height};
+
+        i32 u {std::clamp(static_cast<i32>(std::floor(uStart)), 0, WALL_SIZE.Width - 1)};
+        i32 v {static_cast<i32>(std::floor(vStart))};
+
+        f64 const uDelta {uSpeed != 0.0 ? std::abs(1.0 / uSpeed) : INFINITE_DIST};
+        f64 const vDelta {vSpeed != 0.0 ? std::abs(1.0 / vSpeed) : INFINITE_DIST};
+        f64       uNext {uSpeed != 0.0 ? t + (((uSpeed > 0.0 ? u + 1.0 : u) - uStart) / uSpeed) : INFINITE_DIST};
+        f64       vNext {vSpeed != 0.0 ? t + (((vSpeed > 0.0 ? v + 1.0 : v) - vStart) / vSpeed) : INFINITE_DIST};
+
+        i32 const uStep {uSpeed > 0.0 ? 1 : -1};
+        i32 const vStep {vSpeed > 0.0 ? 1 : -1};
+
+        auto const texel_at {[&](i32 tu, i32 tv) { return TexelOffset(tu & (WALL_SIZE.Width - 1), (WALL_SIZE.Height - 1) - (tv & (WALL_SIZE.Height - 1)), WALL_SIZE.Width); }};
+
+        texel_side side {entersFace ? texel_side::Face : texel_side::Wall};
+        for (;;) {
+            i32 offset {texel_at(u, v)};
+            if (!IsMagenta(tex, offset)) {
+                f64 shade {1.0};
+                if (side != texel_side::Face) {
+                    bool const ledge {side == texel_side::Ledge};
+                    shade = ledge ? LEDGE_SHADE : SIDE_SHADE;
+
+                    // the texture bends around the edge: on the side of a hole it goes on from the nearer face into the solid part,
+                    // which looks the same from both sides of the wall
+                    f64 const inside {std::clamp((leafStart + (leafDir * t) - front) * std::copysign(1.0, leafDir), 0.0, cutout.Wall->Thickness)};
+                    i32 const depth {static_cast<i32>(std::min(inside, cutout.Wall->Thickness - inside) * WALL_SIZE.Width)};
+
+                    i32 const bent {ledge ? texel_at(u, v + (vStep * depth)) : texel_at(u + (uStep * depth), v)};
+                    if (!IsMagenta(tex, bent)) { offset = bent; } // a part thinner than the slab is deep keeps its edge
+                }
+
+                draw_texel(context, buffer, {.Column = col.X, .Row = y, .Texture = tex, .Offset = offset, .WorldPos = col.point_at(t), .Light = ramp.at(y, light_at_row), .Shade = shade});
+                buffer.ObjectDepth[idx] = t;
+                break;
+            }
+
+            if (uNext < vNext) {
+                t = uNext;
+                u += uStep;
+                uNext += uDelta;
+                side = texel_side::Wall;
+                if (u < 0 || u >= WALL_SIZE.Width) { break; }
+            } else {
+                t = vNext;
+                v += vStep;
+                vNext += vDelta;
+                side = texel_side::Ledge;
+            }
+            if (t >= end) { break; }
+        }
     }
 }
