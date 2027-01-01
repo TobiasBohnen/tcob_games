@@ -328,7 +328,7 @@ auto map::line_of_sight(point_d from, point_d to, std::optional<std::pair<f64, f
 
     // the line must stay between the floor and the ceiling of `cell` where it enters, in the middle and where it leaves, up to distance `last`
     auto const between_surfaces {[&](point_i cell, f64 entry, f64 last, bool atLight) -> bool {
-        constexpr static f64 MARGIN {0.02};
+        static constexpr f64 MARGIN {0.02};
 
         if (!heights || !_cells.size().contains(cell)) { return true; }
 
@@ -374,7 +374,7 @@ auto map::has_line_of_sight_from_surface(point_d surface, point_d light) const -
 
 auto map::terrain_blocker(point_d from, point_d to, f64 radius, f64 height, f64 z, bool flying) const -> std::optional<terrain_hit>
 {
-    constexpr static f64 MAX_CLIMB {0.25};
+    static constexpr f64 MAX_CLIMB {0.25};
 
     // the cell that failed the last test, for the result
     point_i failedCell {};
@@ -443,7 +443,7 @@ auto map::terrain_blocker(point_d from, point_d to, f64 radius, f64 height, f64 
     // a flying object is a sphere centered at `centerZ`. Its center and eight points on its rim are tested against the floor and ceiling
     // of the cell they are in: a slope under the rim touches the sphere before the center sees any rise.
     auto const fits_vertically {[&](point_d pos, f64 centerZ) -> bool {
-        constexpr static f64 DIAG {0.7071067811865476};
+        static constexpr f64 DIAG {0.7071067811865476};
 
         std::array<vec_d, 9> const samples {{{0.0, 0.0}, {1.0, 0.0}, {-1.0, 0.0}, {0.0, 1.0}, {0.0, -1.0}, {DIAG, DIAG}, {DIAG, -DIAG}, {-DIAG, DIAG}, {-DIAG, -DIAG}}};
 

@@ -36,7 +36,7 @@ effect_renderer::effect_renderer(task_manager& taskManager)
 
 void effect_renderer::draw_motes(render_context const& context, draw_buffer& buffer) const
 {
-    constexpr static f64 MIN_LIGHT {0.04}; // motes in less light than this are skipped
+    static constexpr f64 MIN_LIGHT {0.04}; // motes in less light than this are skipped
 
     auto const& level {context.Level};
     auto const& map {level.map()};
@@ -134,7 +134,7 @@ void effect_renderer::draw_motes(render_context const& context, draw_buffer& buf
 
 void effect_renderer::draw_particles(render_context const& context, draw_buffer& buffer) const
 {
-    constexpr static f64 NEAR_DEPTH {0.05};
+    static constexpr f64 NEAR_DEPTH {0.05};
 
     auto const& camera {context.Camera};
     auto const& store {context.Level.particles()};
@@ -169,8 +169,8 @@ void effect_renderer::draw_particles(render_context const& context, draw_buffer&
 
 void effect_renderer::draw_beams(render_context const& context, draw_buffer& buffer) const
 {
-    constexpr static f64 NEAR_DEPTH {0.05};
-    constexpr static f64 MIN_PIXEL_RADIUS {0.75}; // a beam is never thinner than this many pixels, so far away it does not break up
+    static constexpr f64 NEAR_DEPTH {0.05};
+    static constexpr f64 MIN_PIXEL_RADIUS {0.75}; // a beam is never thinner than this many pixels, so far away it does not break up
 
     // a beam, clipped to the front of the camera and projected
     struct beam_view {

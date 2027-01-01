@@ -100,7 +100,7 @@ void player::set_move(player_move move)
 
 void player::update(seconds deltaTime, level const& lvl)
 {
-    constexpr static f64 EYE_HEIGHT {0.5}; // eye height above the floor under the player
+    static constexpr f64 EYE_HEIGHT {0.5}; // eye height above the floor under the player
     EyeZ = lvl.floor_z_at(Position) + EYE_HEIGHT;
 
     _fireCooldown -= deltaTime;
@@ -210,7 +210,7 @@ auto player::shot_direction(level const& lvl) const -> vec3_d
 
 void player::fire(level& level, bool alt)
 {
-    constexpr static f64 FLASH_TIME {0.125};
+    static constexpr f64 FLASH_TIME {0.125};
 
     if (_fireCooldown > 0s) { return; }
     _fireCooldown = 200ms;

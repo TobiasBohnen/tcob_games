@@ -12,7 +12,7 @@
 #include "Common.hpp"
 #include "Shading.hpp"
 
-constexpr static f64 TEXTURE_SIZE {64.0};
+static constexpr f64 TEXTURE_SIZE {64.0};
 
 static auto SnapToTexels(f64 v, f64 texelsPerUnit) -> f64 { return std::floor(v * texelsPerUnit) / texelsPerUnit; }
 

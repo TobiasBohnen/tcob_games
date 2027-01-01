@@ -35,9 +35,9 @@ object_renderer::object_renderer(texture_cache& cache, task_manager& taskManager
 
 void object_renderer::draw_contact_shadows(render_context const& context, draw_buffer& buffer)
 {
-    constexpr static f64 GAP {0.15};     // an object this far above a surface no longer shades it
-    constexpr static f64 SUNK {0.02};    // how far a surface may reach into the object
-    constexpr static f64 STRENGTH {0.6}; // darkening where the object touches
+    static constexpr f64 GAP {0.15};     // an object this far above a surface no longer shades it
+    static constexpr f64 SUNK {0.02};    // how far a surface may reach into the object
+    static constexpr f64 STRENGTH {0.6}; // darkening where the object touches
 
     player const& player {context.Player};
     auto const&   camera {context.Camera};

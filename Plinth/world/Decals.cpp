@@ -14,7 +14,7 @@
 #include "Common.hpp"
 #include "Shading.hpp"
 
-constexpr static f64 TEXELS_PER_UNIT {static_cast<f64>(WALL_SIZE.Width)};
+static constexpr f64 TEXELS_PER_UNIT {static_cast<f64>(WALL_SIZE.Width)};
 
 static auto CellKey(point_i cell) -> u64 { return (static_cast<u64>(static_cast<u32>(cell.X)) << 32) | static_cast<u32>(cell.Y); }
 

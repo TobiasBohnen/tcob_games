@@ -133,7 +133,7 @@ static auto SightMask(map const& map, usize losSamples, point_i cell, point3_d c
 // whether a light is strong enough to be worth listing for a cell: the point of the cell nearest to the light decides
 static auto IsBrightInCell(map const& map, light_source const& lt, light_params const& params, point_i cell) -> bool
 {
-    constexpr static f64 MIN_CELL_LIGHT {1.0 / 512.0}; // a light weaker than this, at the nearest point of a cell, is not worth listing for it
+    static constexpr f64 MIN_CELL_LIGHT {1.0 / 512.0}; // a light weaker than this, at the nearest point of a cell, is not worth listing for it
 
     auto const toLight {params.Position - point_d {cell.X + 0.5, cell.Y + 0.5}};
 
@@ -174,11 +174,11 @@ void lighting::rebuild_cells(map const& map, bool moving)
 // lists the lights `first` to `last` in the cells they reach
 void lighting::add_lights_to_cells(map const& map, usize first, usize last)
 {
-    constexpr static usize MAX_CELL_LIGHTS {64}; // a lit surface keeps one bit for each
+    static constexpr usize MAX_CELL_LIGHTS {64}; // a lit surface keeps one bit for each
 
     auto const mapSize {map.size()};
 
-    constexpr static f64 CELL_DIAGONAL_HALF {std::numbers::sqrt2 / 2}; // max distance from a cell's center to its farthest corner
+    static constexpr f64 CELL_DIAGONAL_HALF {std::numbers::sqrt2 / 2}; // max distance from a cell's center to its farthest corner
 
     struct light_sweep {                                               // the cells a light can reach; by default none
         i32 CxMin {0};
@@ -489,7 +489,7 @@ auto lit_surface::at(point_d pos, f64 z, std::optional<vec3_d> const& normal) co
 
     static auto tone_map {[](f64 x) -> f64 { return x / (1.0 + x); }};
 
-    constexpr static f64 VIEWER_LIGHT_YIELD {0.85}; // how much of the viewer's own light the other lights push out where they are strong
+    static constexpr f64 VIEWER_LIGHT_YIELD {0.85}; // how much of the viewer's own light the other lights push out where they are strong
 
     color_d total {};
     color_d viewerLight {};

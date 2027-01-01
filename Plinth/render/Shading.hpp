@@ -50,9 +50,9 @@ inline void CopyPixel(u32* dst, usize dstIdx, u8 const* src, usize srcIdx, color
 
 inline auto DitherTint(color_d tint, isize x, isize y) -> color_d
 {
-    constexpr static f64 DITHERING_LIGHT_BANDS {8};
+    static constexpr f64 DITHERING_LIGHT_BANDS {8};
 
-    constexpr static std::array<f64, 16> BAYER_4X4 {0.03125, 0.53125, 0.15625, 0.65625,
+    static constexpr std::array<f64, 16> BAYER_4X4 {0.03125, 0.53125, 0.15625, 0.65625,
                                                     0.78125, 0.28125, 0.90625, 0.40625,
                                                     0.21875, 0.71875, 0.09375, 0.59375,
                                                     0.96875, 0.46875, 0.84375, 0.34375};

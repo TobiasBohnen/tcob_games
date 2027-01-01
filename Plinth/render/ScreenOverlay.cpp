@@ -251,8 +251,8 @@ void screen_overlay::draw_target(std::span<screen_target const> targets) const
 
 void screen_overlay::draw_weapon(player const& player) const
 {
-    constexpr static f64 REFERENCE_HEIGHT {360};
-    constexpr static f64 BOB_MULTIPLIER {2.0};
+    static constexpr f64 REFERENCE_HEIGHT {360};
+    static constexpr f64 BOB_MULTIPLIER {2.0};
 
     auto* const tex {_cache.texture(handTexture, 0)};
     auto const  texSize {_cache.texture_size(handTexture, 0)};

@@ -41,7 +41,7 @@ static auto get_color(map const& map, point_i cell) -> color
 
 auto map_renderer::ShownSize(size_i mapSize, map_mode mode) -> size_i
 {
-    constexpr static i32 NEAR_MIN_CELLS {32};
+    static constexpr i32 NEAR_MIN_CELLS {32};
 
     if (mode == map_mode::Full) { return mapSize; }
 

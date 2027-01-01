@@ -501,10 +501,10 @@ auto world_beam(level_object const& o) -> std::optional<light_beam>
 // so their spacing follows the range.
 static void AddBeamLights(light_beam const& beam, std::vector<light_source>& lights)
 {
-    constexpr static f64 SPACING_PER_RANGE {0.35};
-    constexpr static f64 MIN_SPACING {0.1};
-    constexpr static i32 MAX_SAMPLES {48};
-    constexpr static f64 MIN_PART {0.05};
+    static constexpr f64 SPACING_PER_RANGE {0.35};
+    static constexpr f64 MIN_SPACING {0.1};
+    static constexpr i32 MAX_SAMPLES {48};
+    static constexpr f64 MIN_PART {0.05};
 
     auto const seg {beam.End - beam.Start};
     f64 const  length {seg.length()};

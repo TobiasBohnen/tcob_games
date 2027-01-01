@@ -239,7 +239,7 @@ auto voxel_grid::corners() const -> std::array<point3_d, 8>
 }
 
 // the two axes that span a face, by the axis of its normal
-constexpr static std::array<std::array<usize, 2>, 3> FACE_AXES {{{1, 2}, {0, 2}, {0, 1}}};
+static constexpr std::array<std::array<usize, 2>, 3> FACE_AXES {{{1, 2}, {0, 2}, {0, 1}}};
 
 auto voxel_grid::face_ao(voxel_ray_hit const& hit, point3_d const& localHitPos) const -> f64
 {

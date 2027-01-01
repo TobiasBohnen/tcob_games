@@ -131,7 +131,7 @@ void raycaster::draw(render_context const& context, draw_buffer& buffer)
 
 void raycaster::draw_texel(render_context const& context, draw_buffer& buffer, lit_texel const& texel)
 {
-    constexpr static f64 DITHER_MIN_DIST_SQ {0.5}; // closer than this, surfaces are drawn smooth
+    static constexpr f64 DITHER_MIN_DIST_SQ {0.5}; // closer than this, surfaces are drawn smooth
 
     auto const& player {context.Player};
 
@@ -566,8 +566,8 @@ void raycaster::draw_floor_ceiling_column(render_context const& context, draw_bu
 
 void raycaster::draw_wall_column(render_context const& context, draw_buffer& buffer, column_hit const& col)
 {
-    constexpr static f64 CORNER_WIDTH {0.25}; // world units from an inside corner
-    constexpr static f64 CORNER_STRENGTH {0.6};
+    static constexpr f64 CORNER_WIDTH {0.25}; // world units from an inside corner
+    static constexpr f64 CORNER_STRENGTH {0.6};
 
     auto const& hit {col.Hit};
 
@@ -650,8 +650,8 @@ void raycaster::draw_wall_column(render_context const& context, draw_buffer& buf
 // until it meets a solid one. Where the ray gets through, the pixel is left to what is behind the slab, which is drawn afterwards.
 void raycaster::draw_cutout_column(render_context const& context, draw_buffer& buffer, column_hit const& col, cutout_hit const& cutout, i32 top, i32 bottom)
 {
-    constexpr static f64 SIDE_SHADE {0.6};  // the sides of the holes that face along the wall
-    constexpr static f64 LEDGE_SHADE {0.8}; // and those that face up or down
+    static constexpr f64 SIDE_SHADE {0.6};  // the sides of the holes that face along the wall
+    static constexpr f64 LEDGE_SHADE {0.8}; // and those that face up or down
 
     auto const* tex {_cache.texture(cutout.Wall->Texture, 0)};
     if (tex == nullptr) { return; }
