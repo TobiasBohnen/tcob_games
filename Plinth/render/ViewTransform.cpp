@@ -35,7 +35,9 @@ void view_transform::update(f64 pitch, f64 roll)
         halfWidth = halfHeight = std::hypot(halfWidth, halfHeight);
     }
 
-    _drawPlaneDist = _projPlaneDist * _pitchCos;
+    // pitched, the drawing is scaled down so that its widest row is no wider than the level picture
+    _scale         = _pitchCos - (std::abs(_pitchSin) * (_outputSize.Height / 2.0) / _projPlaneDist);
+    _drawPlaneDist = _projPlaneDist * _scale;
 
     f64 const f {_drawPlaneDist};
     f64 const edge {halfHeight / _projPlaneDist};
@@ -45,7 +47,7 @@ void view_transform::update(f64 pitch, f64 roll)
 
     f64 const above {f * std::max(height(edge), height(-edge))};
     f64 const below {f * -std::min(height(edge), height(-edge))};
-    f64 const reach {halfWidth * _pitchCos * std::max(stretch(edge), stretch(-edge))};
+    f64 const reach {halfWidth * _scale * std::max(stretch(edge), stretch(-edge))};
 
     constexpr f64 ROUNDING {1e-6}; // keeps exact sizes from growing by a row
     _axisY = static_cast<i32>(std::ceil(above - ROUNDING));
@@ -63,7 +65,7 @@ auto view_transform::view_source(f64 right, f64 up) const -> point_d
 {
     f64 const y {((up * _rollCos) - (right * _rollSin)) / _projPlaneDist};
     f64 const stretch {1.0 / std::max(_pitchCos - (y * _pitchSin), EPSILON)};
-    return {(_drawingSize.Width / 2.0) + (((right * _rollCos) + (up * _rollSin)) * _pitchCos * stretch),
+    return {(_drawingSize.Width / 2.0) + (((right * _rollCos) + (up * _rollSin)) * _scale * stretch),
             static_cast<f64>(_axisY) - (_drawPlaneDist * (((y * _pitchCos) + _pitchSin) * stretch))};
 }
 

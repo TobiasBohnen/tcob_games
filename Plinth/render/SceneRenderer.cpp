@@ -34,12 +34,12 @@ auto scene_renderer::draw(level& level, player const& player) -> std::span<u32>
     _buffer.fit(_view.drawing_size());
     std::fill_n(_buffer.ObjectDepth.begin(), _buffer.Size.area(), INFINITE_DIST);
 
-    i32 const screenCenterY {_view.axis_y() + static_cast<i32>(player.bob_amount() * _view.pitch_cos())};
+    i32 const screenCenterY {_view.axis_y() + static_cast<i32>(player.bob_amount() * _view.drawing_scale())};
 
     render_context context {.Level   = level,
                             .MapSize = level.map().size(),
                             .Player  = player,
-                            .Camera  = {player, _buffer.Size.Width, _outputSize.Width * _view.pitch_cos(), _view.draw_plane_dist(), screenCenterY},
+                            .Camera  = {player, _buffer.Size.Width, _outputSize.Width * _view.drawing_scale(), _view.draw_plane_dist(), screenCenterY},
                             .View    = _view,
                             .Quality = _quality,
                             .Viewer  = MakeViewer(player.Position, player.EyeZ, player.Settings.LightRange, player.Settings.LightIntensity)};

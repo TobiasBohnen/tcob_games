@@ -20,7 +20,7 @@ public:
     auto drawing_size() const -> size_i { return _drawingSize; }
     auto draw_plane_dist() const -> f64 { return _drawPlaneDist; }
     auto proj_plane_dist() const -> f64 { return _projPlaneDist; }
-    auto pitch_cos() const -> f64 { return _pitchCos; }
+    auto drawing_scale() const -> f64 { return _scale; }
     auto axis_y() const -> i32 { return _axisY; }
 
     void apply(task_manager& taskManager, u32 const* drawing, u32* picture) const;
@@ -36,6 +36,7 @@ private:
     f64    _drawPlaneDist {0};
     f64    _pitchCos {1.0};
     f64    _pitchSin {0.0};
+    f64    _scale {1.0};
     f64    _rollCos {1.0};
     f64    _rollSin {0.0};
     i32    _axisY {0};

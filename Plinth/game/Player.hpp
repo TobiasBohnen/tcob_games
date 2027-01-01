@@ -11,7 +11,6 @@
 
 struct player_settings {
     f64 MoveSpeed {4.0};
-    f64 MaxPitch {0.35}; // radians, how far up and down the player can look
 
     f64 BobHeight {0};
 
