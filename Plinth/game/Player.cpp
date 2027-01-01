@@ -89,7 +89,7 @@ void player::move(level const& lvl, f64 forwardAmount, f64 strafeAmount, f64 rot
 
 void player::tilt(f64 amount)
 {
-    static constexpr f64 MAX_PITCH {0.85};
+    static constexpr f64 MAX_PITCH {0.6};
     Pitch = std::clamp(Pitch + amount, -MAX_PITCH, MAX_PITCH);
 }
 
