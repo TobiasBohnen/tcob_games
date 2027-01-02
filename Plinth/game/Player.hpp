@@ -9,6 +9,17 @@
 
 #include "Common.hpp"
 
+enum class crosshair_type : u8 {
+    Cross,
+    Dot,
+    CrossDot,
+    Diagonal,
+    Circle,
+    Diamond,
+    Chevron,
+    Corners
+};
+
 struct player_settings {
     f64 MoveSpeed {4.0};
 
@@ -16,6 +27,9 @@ struct player_settings {
 
     f64 LightRange {6.0};
     f64 LightIntensity {2.0};
+
+    crosshair_type Crosshair {crosshair_type::Cross};
+    bool           Cheater {false};
 };
 
 // which hand holds the weapon; with both, what is fired comes out of the middle
@@ -46,8 +60,6 @@ public:
     vec_d   Direction {};
     vec_d   Plane {};
     f64     Pitch {0.0}; // radians, positive looks up
-
-    bool Cheater {false};
 
     void move(level const& lvl, f64 forwardAmount, f64 strafeAmount, f64 rotateAmount);
     void tilt(f64 amount);

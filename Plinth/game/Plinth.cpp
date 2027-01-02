@@ -584,6 +584,10 @@ void Plinth::on_key_down(input::keyboard::event const& ev)
         set_quality(_quality);
     } break;
 
+    case input::scan_code::X: {
+        _player.Settings.Crosshair = static_cast<crosshair_type>((static_cast<i32>(_player.Settings.Crosshair) + 1) % 8);
+    } break;
+
     case input::scan_code::K: {
         if (!_screenOverlay.ScreenEffect) {
             if (!_effect) {
@@ -663,7 +667,7 @@ void Plinth::on_text_input(input::keyboard::text_input_event const& ev)
         _level->map().reveal_map();
         _screenOverlay.show_message("MAP REVEALED");
         _keyCache.clear();
-        _player.Cheater = true;
+        _player.Settings.Cheater = true;
         //   _screenOverlay->ScreenEffect = cheaterEffect;
     }
 }

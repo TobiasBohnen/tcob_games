@@ -6,6 +6,7 @@
 #include "ScreenOverlay.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <chrono>
 #include <cmath>
@@ -113,7 +114,7 @@ auto screen_overlay::draw(player const& player, std::span<screen_target const> t
 
     draw_target(targets);
     draw_weapon(player);
-    draw_crosshair();
+    draw_crosshair(player);
 
     draw_screen_effect();
 
@@ -281,30 +282,136 @@ void screen_overlay::draw_weapon(player const& player) const
     if (hands != weapon_hand::Right) { draw_hand(0.5 - spread, true); }
 }
 
-void screen_overlay::draw_crosshair() const
+void screen_overlay::draw_crosshair(player const& player) const
 {
     constexpr u32 COLOR {0xFFE6E6E6u};
-    constexpr i32 GAP {2};
-    constexpr i32 ARM {4};
+    constexpr i32 SIZE {13};
 
-    i32 const scale {UIScale(_screenSize)};
-    i32 const centerX {_screenSize.Width / 2};
-    i32 const centerY {_screenSize.Height / 2};
-    i32 const inner {GAP * scale};
-    i32 const length {ARM * scale};
-    i32 const half {scale / 2};
+    // in the order of crosshair_type
+    static constexpr std::array<std::array<string_view, SIZE>, 8> SHAPES {{
+    {// Cross
+     "......#......",
+     "......#......",
+     "......#......",
+     "......#......",
+     ".............",
+     ".............",
+     "####.....####",
+     ".............",
+     ".............",
+     "......#......",
+     "......#......",
+     "......#......",
+     "......#......"},
+    {// Dot
+     ".............",
+     ".............",
+     ".............",
+     ".............",
+     ".............",
+     "......#......",
+     ".....###.....",
+     "......#......",
+     ".............",
+     ".............",
+     ".............",
+     ".............",
+     "............."},
+    {// CrossDot
+     "......#......",
+     "......#......",
+     "......#......",
+     "......#......",
+     ".............",
+     ".............",
+     "####..#..####",
+     ".............",
+     ".............",
+     "......#......",
+     "......#......",
+     "......#......",
+     "......#......"},
+    {// Diagonal
+     ".............",
+     ".#.........#.",
+     "..#.......#..",
+     "...#.....#...",
+     "....#...#....",
+     ".............",
+     ".............",
+     ".............",
+     "....#...#....",
+     "...#.....#...",
+     "..#.......#..",
+     ".#.........#.",
+     "............."},
+    {// Circle
+     ".............",
+     "....#####....",
+     "..##.....##..",
+     "..#.......#..",
+     ".#.........#.",
+     ".#.........#.",
+     ".#....#....#.",
+     ".#.........#.",
+     ".#.........#.",
+     "..#.......#..",
+     "..##.....##..",
+     "....#####....",
+     "............."},
+    {// Diamond
+     ".............",
+     "......#......",
+     ".....#.#.....",
+     "....#...#....",
+     "...#.....#...",
+     "..#.......#..",
+     ".#....#....#.",
+     "..#.......#..",
+     "...#.....#...",
+     "....#...#....",
+     ".....#.#.....",
+     "......#......",
+     "............."},
+    {// Chevron
+     ".............",
+     ".............",
+     ".............",
+     ".............",
+     ".............",
+     ".............",
+     "......#......",
+     ".....#.#.....",
+     "....#...#....",
+     "...#.....#...",
+     "..#.......#..",
+     ".............",
+     "............."},
+    {// Corners
+     ".............",
+     ".###.....###.",
+     ".#.........#.",
+     ".#.........#.",
+     ".............",
+     ".............",
+     "......#......",
+     ".............",
+     ".............",
+     ".#.........#.",
+     ".#.........#.",
+     ".###.....###.",
+     "............."}}};
 
-    auto const fill {[&](i32 x, i32 y, i32 w, i32 h) {
-        for (i32 py {y}; py < y + h; ++py) {
-            for (i32 px {x}; px < x + w; ++px) { _screen[PixelIndex(_screenSize.Width, px, py)] = COLOR; }
+    i32 const   scale {UIScale(_screenSize)};
+    i32 const   left {(_screenSize.Width - (SIZE * scale)) / 2};
+    i32 const   top {(_screenSize.Height - (SIZE * scale)) / 2};
+    auto const& shape {SHAPES[static_cast<usize>(player.Settings.Crosshair)]};
+
+    for (i32 y {0}; y < SIZE * scale; ++y) {
+        for (i32 x {0}; x < SIZE * scale; ++x) {
+            if (shape[static_cast<usize>(y / scale)][static_cast<usize>(x / scale)] == '#') { _screen[PixelIndex(_screenSize.Width, left + x, top + y)] = COLOR; }
         }
-    }};
-
-    // four arms around an empty middle
-    fill(centerX - inner - length, centerY - half, length, scale);
-    fill(centerX + inner, centerY - half, length, scale);
-    fill(centerX - half, centerY - inner - length, scale, length);
-    fill(centerX - half, centerY + inner, scale, length);
+    }
 }
 
 void screen_overlay::draw_compass(player const& player) const
