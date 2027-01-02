@@ -109,6 +109,9 @@ void player::update(seconds deltaTime, level const& lvl)
 
     f64 const dt {deltaTime.count()};
 
+    static constexpr f64 LIGHT_FOLLOW_RATE {5.0}; // lower: the light trails further behind
+    _lightDirection = _lightDirection + ((look_direction() - _lightDirection) * (1.0 - std::exp(-LIGHT_FOLLOW_RATE * dt)));
+
     if (!_move.empty()) {
         auto const before {SampleMove(_move, _moveTime)};
         _moveTime += deltaTime;
@@ -128,6 +131,10 @@ void player::update(seconds deltaTime, level const& lvl)
             _moveTime = {};
         }
     }
+
+    static constexpr f64 SWAY_EASE_RATE {8.0}; // how fast the swinging of the light starts and stops
+    _swayAmount += ((_doBob ? 1.0 : 0.0) - _swayAmount) * (1.0 - std::exp(-SWAY_EASE_RATE * dt));
+    if (_doBob) { _swayPhase += dt * bobSpeed; }
 
     if (_doBob) {
         _bobPhase += dt * bobSpeed;
@@ -161,6 +168,19 @@ void player::cycle_hand(bool next)
 }
 
 auto player::hands() const -> weapon_hand { return _hands; }
+
+auto player::light_direction() const -> vec3_d
+{
+    // radians the light swings while walking
+    static constexpr f64 SWAY_SIDE {0.10};
+    static constexpr f64 SWAY_UP {0.08};
+
+    f64 const    swing {std::sin(_swayPhase)};
+    vec3_d const right {.X = -Direction.Y, .Y = Direction.X, .Z = 0.0};
+    vec3_d const up {.X = 0.0, .Y = 0.0, .Z = 1.0};
+    auto const   offset {(right * (swing * SWAY_SIDE)) + (up * ((std::abs(swing) - 0.5) * SWAY_UP))}; // down between the steps
+    return (_lightDirection.normalized() + (offset * _swayAmount)).normalized();
+}
 
 auto player::look_direction() const -> vec3_d { return vec3_d::Lift(Direction * std::cos(Pitch), std::sin(Pitch)); }
 

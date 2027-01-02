@@ -42,7 +42,7 @@ auto scene_renderer::draw(level& level, player const& player) -> std::span<u32>
                             .Camera  = {player, _buffer.Size.Width, _outputSize.Width * _view.drawing_scale(), _view.draw_plane_dist(), screenCenterY},
                             .View    = _view,
                             .Quality = _quality,
-                            .Viewer  = MakeViewer(player.Position, player.EyeZ, player.Settings.LightRange, player.Settings.LightIntensity)};
+                            .Viewer  = MakeViewer(player.Position, player.EyeZ, player.light_direction(), player.Settings.LightRange, player.Settings.LightIntensity)};
 
     _raycaster.draw(context, _buffer);
     if (_quality.ObjectShadows) { _objectRenderer.draw_contact_shadows(context, _buffer); }

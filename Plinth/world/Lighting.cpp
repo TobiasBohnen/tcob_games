@@ -487,6 +487,24 @@ auto lit_surface::at(point_d pos, f64 z, std::optional<vec3_d> const& normal) co
         total.B += light.B * strength;
     }};
 
+    // how much of the viewer's light reaches a point: all inside the cone, only the spill outside of it
+    static auto cone_strength {[](light_viewer const& source, point_d const& surPos, f64 surZ) -> f64 {
+        static constexpr f64 WIDTH {0.850};
+        static constexpr f64 HEIGHT {0.650};
+        static constexpr f64 INNER {0.5}; // the part of the oval at full strength, as a squared share of its size
+        static constexpr f64 SPILL {0.02};
+
+        auto const toSurface {point3_d::Lift(surPos, surZ) - point3_d::Lift(source.Light.Position, source.Light.Z)};
+        f64 const  ahead {source.Facing.dot(toSurface)};
+        if (ahead <= 0.0) { return SPILL; }
+
+        f64 const side {source.Right.dot(toSurface) / WIDTH};
+        f64 const rise {source.Up.dot(toSurface) / HEIGHT};
+        f64 const oval {((side * side) + (rise * rise)) / (ahead * ahead)}; // 1 on the outer edge
+        f64 const t {std::clamp((1.0 - oval) / (1.0 - INNER), 0.0, 1.0)};
+        return SPILL + ((1.0 - SPILL) * t * t * (3.0 - (2.0 * t)));
+    }};
+
     static auto tone_map {[](f64 x) -> f64 { return x / (1.0 + x); }};
 
     static constexpr f64 VIEWER_LIGHT_YIELD {0.85}; // how much of the viewer's own light the other lights push out where they are strong
@@ -511,7 +529,7 @@ auto lit_surface::at(point_d pos, f64 z, std::optional<vec3_d> const& normal) co
 
     // the viewer's light is white and would wash out the colors of the other lights: it gives way where they are strong
     f64 const others {std::min((0.2126 * total.R) + (0.7152 * total.G) + (0.0722 * total.B), 1.0)};
-    total += viewerLight * (1.0 - (VIEWER_LIGHT_YIELD * others));
+    total += viewerLight * (cone_strength(_viewer, pos, z) * (1.0 - (VIEWER_LIGHT_YIELD * others)));
 
     return {.R = tone_map(total.R), .G = tone_map(total.G), .B = tone_map(total.B)};
 }

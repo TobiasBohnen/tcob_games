@@ -69,6 +69,7 @@ public:
 
     auto bob_amount() const -> f64;
     auto roll_angle() const -> f64;
+    auto light_direction() const -> vec3_d;
     void cycle_hand(bool next);
     auto hands() const -> weapon_hand;
 
@@ -92,4 +93,8 @@ private:
 
     player_move _move {};
     seconds     _moveTime {};
+
+    vec3_d _lightDirection {};
+    f64    _swayPhase {0.0};
+    f64    _swayAmount {0.0};
 };

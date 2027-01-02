@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 
 ////////////////////////////////////////////////////////////
 
@@ -57,9 +58,13 @@ inline auto DitherTint(color_d tint, isize x, isize y) -> color_d
                                                     0.21875, 0.71875, 0.09375, 0.59375,
                                                     0.96875, 0.46875, 0.84375, 0.34375};
 
-    f64 const  invBands {1.0 / DITHERING_LIGHT_BANDS};
-    f64 const  threshold {BAYER_4X4[static_cast<usize>(((y & 3) << 2) | (x & 3))]};
-    auto const quantize {[&](f64 t) { return static_cast<f64>(static_cast<i32>((t * DITHERING_LIGHT_BANDS) + threshold)) * invBands; }}; // a tint is never negative, so truncating is flooring
+    f64 const invBands {1.0 / DITHERING_LIGHT_BANDS};
+    f64 const threshold {BAYER_4X4[static_cast<usize>(((y & 3) << 2) | (x & 3))]};
+
+    auto const quantize {[&](f64 t) {
+        f64 const band {static_cast<f64>(static_cast<i32>((std::sqrt(t) * DITHERING_LIGHT_BANDS) + threshold)) * invBands};
+        return band * band;
+    }};
     return color_d {.R = quantize(tint.R), .G = quantize(tint.G), .B = quantize(tint.B)};
 }
 

@@ -63,11 +63,15 @@ struct cell_light {
 struct light_viewer {
     point_d      Position {};
     light_params Light {};
+    vec3_d       Facing {}; // where the light cone of the viewer points, unit length
+    vec3_d       Right {};  // the axes across the cone, unit length
+    vec3_d       Up {};
 };
 
-inline auto MakeViewer(point_d pos, f64 eyeZ, f64 range, f64 intensity) -> light_viewer
+inline auto MakeViewer(point_d pos, f64 eyeZ, vec3_d const& facing, f64 range, f64 intensity) -> light_viewer
 {
-    return {.Position = pos, .Light = MakeLightParams(pos, eyeZ, range, intensity, COLOR_WHITE)};
+    auto const right {vec3_d {.X = -facing.Y, .Y = facing.X, .Z = 0.0}.normalized()};
+    return {.Position = pos, .Light = MakeLightParams(pos, eyeZ, range, intensity, COLOR_WHITE), .Facing = facing, .Right = right, .Up = facing.cross(right)};
 }
 
 inline constexpr f64 SEEN_MIN_LIGHT {0.02}; // a surface lit dimmer than this (brightest channel) does not count as seen

@@ -580,7 +580,7 @@ void Plinth::on_key_down(input::keyboard::event const& ev)
 #ifdef TCOB_DEBUG
 
     case input::scan_code::Q: {
-        _quality.HalfColumns = !_quality.HalfColumns;
+        _quality.Dithering = !_quality.Dithering;
         set_quality(_quality);
     } break;
 
